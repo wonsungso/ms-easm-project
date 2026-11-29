@@ -102,6 +102,14 @@ def test_unrelated_authentication_error_is_not_silently_retried() -> None:
     sleep.assert_not_called()
 
 
+@pytest.mark.parametrize("actions", [None, [None], "*/read"])
+def test_malformed_permission_arrays_are_not_treated_as_reader_permissions(actions: object) -> None:
+    from easm_agent.azure import rejects_broad_permissions
+
+    with pytest.raises(verify.AccessError):
+        rejects_broad_permissions([{"actions": actions}])
+
+
 @pytest.mark.parametrize("code,status,reason", [
     (403, "DENIED", "permission_denied"),
     (404, "FEATURE_UNAVAILABLE", "feature_unavailable"),
@@ -172,6 +180,58 @@ def test_pagination_collects_all_pages() -> None:
     assert verify.ReaderHTTP(credential(), session).list_arm(verify.ARM + "/test") == [
         {"id": "one"}, {"id": "two"},
     ]
+
+
+@pytest.mark.parametrize("next_link", [[], {"url": "next"}, 42, False])
+def test_arm_pagination_rejects_non_string_continuations(next_link: object) -> None:
+    session = Mock()
+    session.request.return_value = response(200, {"value": [], "nextLink": next_link})
+    with pytest.raises(verify.AccessError, match="pagination"):
+        verify.ReaderHTTP(credential(), session).list_arm(verify.ARM + "/test")
+
+
+def test_http_authentication_failure_is_sanitized_and_classified() -> None:
+    source = credential()
+    source.get_token.side_effect = ClientAuthenticationError("sensitive-token-and-account")
+    session = Mock()
+    with pytest.raises(verify.AccessError) as captured:
+        verify.ReaderHTTP(source, session).request("GET", verify.ARM + "/test")
+    assert captured.value.reason == "permission_denied"
+    assert "sensitive-token" not in str(captured.value)
+    session.request.assert_not_called()
+
+
+@pytest.mark.parametrize("initial_status", [401, 429])
+def test_http_retry_uses_current_credential_token(initial_status: int) -> None:
+    source = credential()
+    source.get_token.side_effect = lambda *_: SimpleNamespace(
+        token="old" if source.get_token.call_count == 1 else "new",
+    )
+    session = Mock()
+    session.request.side_effect = [response(initial_status), response(200)]
+    with patch.object(verify.time, "sleep"):
+        assert verify.ReaderHTTP(source, session).request("GET", verify.ARM + "/test") == {"value": []}
+    assert [call.kwargs["headers"]["Authorization"] for call in session.request.call_args_list] == [
+        "Bearer old", "Bearer new",
+    ]
+
+
+def test_unauthorized_unchanged_token_is_not_repeated() -> None:
+    session = Mock()
+    session.request.return_value = response(401)
+    with pytest.raises(verify.AccessError) as captured:
+        verify.ReaderHTTP(credential(), session).request("GET", verify.ARM + "/test")
+    assert captured.value.reason == "permission_denied"
+    assert session.request.call_count == 1
+
+
+@pytest.mark.parametrize("claims", [[], {"tid": None, "oid": PRINCIPAL}])
+def test_identity_invalid_claim_shapes_do_not_escape_as_attribute_errors(claims: object) -> None:
+    encoded = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+    source = credential()
+    source.get_token.return_value.token = f"header.{encoded}.signature"
+    with pytest.raises(verify.AccessError):
+        verify.verify_identity(source, TENANT, PRINCIPAL)
 
 
 def test_identity_must_match_expected_principal_and_tenant() -> None:

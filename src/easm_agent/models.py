@@ -894,8 +894,13 @@ def timestamp(value: object) -> datetime | None:
         return None
     from datetime import UTC
 
+    if isinstance(value, bool):
+        raise ValueError("Invalid evidence timestamp")
     if isinstance(value, (int, float)):
-        return datetime.fromtimestamp(value, tz=UTC)
+        try:
+            return datetime.fromtimestamp(value, tz=UTC)
+        except (OverflowError, OSError) as exc:
+            raise ValueError("Evidence timestamp out of range") from exc
     if isinstance(value, str):
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
         if parsed.tzinfo is None:

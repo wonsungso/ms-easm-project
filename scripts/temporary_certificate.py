@@ -1,3 +1,5 @@
+"""관리자 전용 일회성 진단 인증서 준비·정리. 수집기에서는 import하지 않는다."""
+
 from __future__ import annotations
 
 import base64

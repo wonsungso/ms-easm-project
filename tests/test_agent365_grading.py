@@ -56,7 +56,7 @@ def test_external_records_are_visible_without_26_fabricated_grades(tmp_path):
     findings = evaluate(data, resource_criteria(), {})
     assert len(findings) == 26
     source = next(row for row in findings if row.se_code == "OT-SY-23")
-    assert platform_scope("OT-SY-23", False, {}, source, data)["P5"] == "해당 없음"
+    assert platform_scope("OT-SY-23", False, {}, source, data)["P5"] == "미대상"
     from easm_agent.models import AssessmentMeasurement, Finding, TargetAssessment
 
     record = Finding(
@@ -73,7 +73,7 @@ def test_external_records_are_visible_without_26_fabricated_grades(tmp_path):
     assert book["1a_플랫폼 기준"]["F9"].value == 1
     assert book["1a_플랫폼 기준"]["B10"].value == "Snowflake Cortex Agents"
     assert book["1a_플랫폼 기준"]["I9"].value is None
-    assert book["2c_수집 매트릭스"]["I30"].value == "해당 없음"
+    assert book["2c_수집 매트릭스"]["I30"].value == "미대상"
 
 
 def test_connected_definition_adds_only_supported_measurements():

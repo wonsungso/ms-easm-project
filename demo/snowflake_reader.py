@@ -11,7 +11,7 @@ from typing import Any
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from demo.auth import restrict_directory
+from scripts.temporary_certificate import restrict_directory
 
 
 def reader_key(directory: Path) -> Path:

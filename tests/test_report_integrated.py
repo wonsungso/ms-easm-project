@@ -267,7 +267,8 @@ def test_custom_saved_criteria_and_historical_grades_are_not_regraded(tmp_path: 
     book = load_workbook(path)
     assert book[GRADES]["R6"].value == "수집 당시 사용자 지정 기준"
     assert book[RAW]["F7"].value is None
-    assert read_assessment(path).system_items[1].score == 3
+    assert book[GRADES]["U6"].value == 3
+    assert read_assessment(path).system_items[1].score is None
 
 
 def test_manual_inputs_apply_evidence_caps_and_survive_deck_refresh(tmp_path: Path) -> None:
@@ -366,11 +367,11 @@ def test_matrix_scope_for_combined_copilot_and_azure_checks() -> None:
     assert breakdown["P2"] == (0, 1)
     assert breakdown["P3"] == (1, 1)
     assert platform_scope("BI-SY-13", True, config) == {
-        "P1": "A", "P2": "A", "P3": "A", "P4": "해당 없음",
-        "P5": "해당 없음", "P6": "해당 없음", "P7": "해당 없음",
+        "P1": "A", "P2": "A", "P3": "A", "P4": "미대상",
+        "P5": "미대상", "P6": "미대상", "P7": "미대상",
     }
     assert platform_scope("BI-SY-13", False, config)["P2"] == "X"
-    assert platform_scope("BI-SY-13", True)["P2"] == "해당 없음"
+    assert platform_scope("BI-SY-13", True)["P2"] == "미대상"
 
 
 def test_matrix_method_uses_evidence_origin_not_file_transport() -> None:
@@ -388,14 +389,14 @@ def test_matrix_method_uses_evidence_origin_not_file_transport() -> None:
     config = load_criteria()["items"]["BI-SY-09"]
     assert platform_scope("BI-SY-09", True, config, finding, data)["P1"] == "A"
     finding.measurement.targets[0].observed["review_source"] = "official_admin_portal_read"
-    assert platform_scope("BI-SY-09", True, config, finding, data)["P1"] == "E"
+    assert platform_scope("BI-SY-09", True, config, finding, data)["P1"] == "△"
     url = "https://admin.powerplatform.microsoft.com/security/dataprotection/dlp"
     data.admin_evidence = [AdminReadResult(
         source="powerplatform.dlp_policies", command=url, module_version="portal", scope="test",
         completed=True, observed_at=NOW, object_count=0, detail="empty list",
         portal_pages=[{"url": url, "observed_at": NOW, "http_status": 200, "state": "empty", "object_count": 0}],
     )]
-    assert platform_scope("DS-SY-02", True, data=data)["P1"] == "E"
+    assert platform_scope("DS-SY-02", True, data=data)["P1"] == "△"
     assert platform_scope("DM-SY-01", True, data=data)["P1"] == "A"
 
 
@@ -414,7 +415,7 @@ def test_generated_export_status_is_not_preserved_after_collection_failure(tmp_p
     first, second = tmp_path / "success.xlsx", tmp_path / "failed.xlsx"
     write_workbook(data, [success], first)
     source = load_workbook(first)
-    assert source[MATRIX][f"E{row}"].value == "E"
+    assert source[MATRIX][f"E{row}"].value == "△"
     assert source[MATRIX][f"AA{row}"].value == "E"
     assert source[MATRIX][f"Z{row}"].value == f'=A{row}&" "&B{row}'
     source.close()
@@ -563,7 +564,7 @@ def test_builder_unsupported_identity_fields_are_not_marked_automatically_collec
         agent_id="builder", environment_id="env", platform="agent_builder",
         field_status={"entra_agent_id": FieldStatus(reason="feature_unavailable", detail="not applicable")},
     )]
-    assert platform_scope("DS-SY-03", True, data=data)["P2"] == "해당 없음"
+    assert platform_scope("DS-SY-03", True, data=data)["P2"] == "미대상"
 
 
 def test_matrix_sheet_shows_real_platform_breakdown_and_reconciles_unmapped_identities(tmp_path: Path) -> None:
@@ -604,7 +605,7 @@ def test_matrix_sheet_shows_real_platform_breakdown_and_reconciles_unmapped_iden
     book = load_workbook(path)
     matrix = book[MATRIX]
     assert matrix["E10"].value == "A" and matrix["F10"].value == "A" and matrix["G10"].value == "A"
-    assert matrix["H10"].value == "해당 없음"
+    assert matrix["H10"].value == "미대상"
     assert "P1 1/1 · P2 0/0 · P3 1/1" in matrix["Q10"].value
     assert "미귀속 1건 중 충족 0건" in matrix["Q10"].value
     platform = book["1a_플랫폼 기준"]
@@ -612,30 +613,109 @@ def test_matrix_sheet_shows_real_platform_breakdown_and_reconciles_unmapped_iden
         "=COUNTIF(INDEX('2c_수집 매트릭스'!$E$8:$K$33,0,"
         "MATCH($A5,'2c_수집 매트릭스'!$E$6:$K$6,0)),\"A\")"
     )
-    assert platform["L5"].value == "=M5+N5"
+    assert platform["L5"].value == "=M5+O5"
+    assert platform["P5"].value == (
+        "=COUNTIF(INDEX('2c_수집 매트릭스'!$E$8:$K$33,0,"
+        "MATCH($A5,'2c_수집 매트릭스'!$E$6:$K$6,0)),\"X\")"
+    )
+    assert platform["N4"].value is None and platform.column_dimensions["N"].hidden
+    assert platform["Q4"].value == "미대상" and not platform.column_dimensions["Q"].hidden
     assert platform["Q5"].value == (
         "=COUNTIF(INDEX('2c_수집 매트릭스'!$E$8:$K$33,0,"
-        "MATCH($A5,'2c_수집 매트릭스'!$E$6:$K$6,0)),\"해당 없음\")"
+        "MATCH($A5,'2c_수집 매트릭스'!$E$6:$K$6,0)),\"미대상\")"
     )
     assert matrix["L10"].value == '=COUNTIF(E10:K10,"A")'
 
 
-def test_manual_export_and_operator_review_markings_survive_regeneration(tmp_path: Path) -> None:
+def test_manual_operator_review_markings_survive_regeneration(tmp_path: Path) -> None:
     data = collection()
     path = tmp_path / "input.xlsx"
     write_workbook(data, [], path)
     book = load_workbook(path)
-    # A reviewer manually marks a platform cell as "Export"-verified and another as "운영자 확인".
-    book[MATRIX]["H8"] = "E"
+    book[MATRIX]["H8"] = "△"
     book[MATRIX]["I8"] = "△"
     book.save(path)
     regenerated = tmp_path / "output.xlsx"
     write_workbook(data, [], regenerated, interview_workbook=path)
     matrix = load_workbook(regenerated)[MATRIX]
-    assert matrix["H8"].value == "E"
+    assert matrix["H8"].value == "△"
     assert matrix["I8"].value == "△"
-    # A platform never manually marked keeps the automated classification (해당 없음 for this code).
-    assert matrix["J8"].value == "해당 없음"
+    assert matrix["J8"].value == "미대상"
+
+
+@pytest.mark.parametrize(
+    ("marker", "manual_score", "expected"),
+    [("△", 4, 4), ("△", None, None), ("A", 4, 2), ("X", 4, None), ("미대상", 4, None)],
+)
+def test_manual_system_score_requires_operator_marker(marker, manual_score, expected) -> None:
+    from easm_agent.report_values import build_report_values
+
+    book = load_workbook(assessment_template_path())
+    for column in "EFGHIJK":
+        book[MATRIX][f"{column}8"] = "X"
+    book[MATRIX]["E8"] = marker
+    book[GRADES]["U5"], book[GRADES]["V5"] = 2, 0.5
+    book[GRADES]["J5"] = manual_score
+    values = build_report_values(book)
+    assert values.cells[GRADES, "I5"] == 2
+    assert values.cells[GRADES, "K5"] == (expected if expected is not None else "N/A")
+    assert values.areas["DM"].system == expected
+    assert values.cells[GRADES, "G5"] == 0.5
+    if marker == "△":
+        assert values.cells[GRADES, "H5"] == (
+            "운영자 직접 확인 · L4" if expected == 4 else "수동 점수 미입력"
+        )
+
+
+@pytest.mark.parametrize("value", [0, 6, 2.5, True, "L4"])
+def test_manual_system_score_rejects_invalid_active_input(value) -> None:
+    from easm_agent.report_values import build_report_values
+
+    book = load_workbook(assessment_template_path())
+    book[MATRIX]["E8"], book[GRADES]["J5"] = "△", value
+    with pytest.raises(ValueError, match="J5.*1~5 정수"):
+        build_report_values(book)
+
+
+def test_unknown_collection_marker_cannot_silently_discard_a_score(tmp_path: Path) -> None:
+    from easm_agent.report_values import build_report_values
+
+    book = load_workbook(assessment_template_path())
+    book[MATRIX]["E8"], book[GRADES]["U5"] = "Z", 4
+    source = tmp_path / "invalid.xlsx"
+    book.save(source)
+    with pytest.raises(ValueError, match="E8.*A, △, X"):
+        build_report_values(book)
+    with pytest.raises(ValueError, match="E8.*A, △, X"):
+        write_workbook(collection(), [], tmp_path / "output.xlsx", interview_workbook=source)
+
+
+def test_manual_system_grade_survives_regeneration_and_preserves_api_evidence(tmp_path: Path) -> None:
+    data = collection()
+    finding = Finding(
+        se_code="DM-SY-01", scope="partial", level="L2", metric_value=0.5, rationale="API 구성",
+        measurement=AssessmentMeasurement(numerator=1, denominator=2, complete=True),
+    )
+    source, target = tmp_path / "manual.xlsx", tmp_path / "regenerated.xlsx"
+    write_workbook(data, [finding], source)
+    book = load_workbook(source)
+    book[MATRIX]["H8"], book[GRADES]["J5"] = "△", 4
+    book.save(source)
+    assert read_assessment(source).system_items[0].score == 4
+    write_workbook(data, [finding], target, interview_workbook=source)
+    output = load_workbook(target)
+    cached = load_workbook(target, data_only=True)
+    assert output[MATRIX]["H8"].value == "△"
+    assert output[GRADES]["J5"].value == 4
+    assert output[GRADES]["U5"].value == 2
+    assert output[RAW]["F5"].value == 1 and output[RAW]["F6"].value == 2
+    assert cached[GRADES]["I5"].value == 2 and cached[GRADES]["K5"].value == 4
+    assert cached[GRADES]["D35"].value == cached["7_보고서 산출"]["K5"].value == 4
+    assert cached[MATRIX]["W8"].value == "수동 판정"
+    item = read_assessment(target).system_items[0]
+    assert item.score == 4 and item.status == "운영자 직접 확인" and item.metric == "수동 L4"
+    validation = next(rule for rule in output[MATRIX].data_validations.dataValidation if "E8" in str(rule.sqref))
+    assert validation.formula1 == '"A,△,X,미대상"' and validation.showErrorMessage
 
 
 def test_sheet_tab_colors_group_overview_sy_interview_and_report_sheets() -> None:
@@ -713,6 +793,7 @@ def test_unrounded_gap_and_configured_threshold_control_correction() -> None:
         for column in "GHI":
             book[PROCESS][f"{column}{row}"] = "Y"
     book[GRADES]["U5"] = 2
+    book[MATRIX]["E8"] = "A"
     values = build_report_values(book)
     assert values.cells["7_보고서 산출", "F5"] == pytest.approx(1.4583333333333)
     assert values.areas["DM"].final == 3.5 and values.areas["DM"].status == "미보정"

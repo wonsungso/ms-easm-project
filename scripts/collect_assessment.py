@@ -1,0 +1,225 @@
+"""관리자 읽기 증적과 진단 SP 수집을 한 번에 실행한다."""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import uuid
+from collections.abc import Callable
+from contextlib import ExitStack
+from datetime import UTC, datetime
+from pathlib import Path
+
+from azure.core.exceptions import AzureError
+from azure.identity import CertificateCredential
+from pydantic import ValidationError
+
+from easm_agent.azure import verify_identity
+from easm_agent.models import AdminEvidenceExport, load_settings
+from easm_agent.report import RUN_PATTERN, latest_raw, load_result
+from scripts.certificate_path import resolve_certificate_path
+from scripts.setup_account import AzureCLI
+from scripts.temporary_certificate import TemporaryCertificate
+
+ROOT = Path(__file__).resolve().parents[1]
+Runner = Callable[[list[str], dict[str, str] | None], int]
+FRESH_ADMIN_SOURCES = {"powerplatform.environments", "powerplatform.dlp_policies"}
+
+
+def run_child(command: list[str], environment: dict[str, str] | None = None) -> int:
+    return subprocess.run([sys.executable, *command], cwd=ROOT, env=environment, check=False).returncode
+
+
+def retain_admin_sources(paths: list[Path], directory: Path) -> list[Path]:
+    retained = []
+    for index, path in enumerate(paths):
+        export = AdminEvidenceExport.model_validate_json(path.read_text(encoding="utf-8-sig"))
+        reads = [read for read in export.reads if read.source not in FRESH_ADMIN_SOURCES]
+        if not reads:
+            continue
+        if len(reads) == len(export.reads):
+            retained.append(path)
+            continue
+        target = directory / f"retained-admin-{index}.json"
+        target.write_text(export.model_copy(update={"reads": reads}).model_dump_json(indent=2), encoding="utf-8")
+        retained.append(target)
+    return retained
+
+
+def export_admin_evidence(
+    root: Path, tenant: str, directory: Path, runner: Runner = run_child,
+    *, previous_admin_files: list[Path] | None = None, evaluation_client_id: str | None = None,
+    evaluation_cli: Path | None = None, evaluation_project: Path | None = None,
+) -> dict[str, list[str]]:
+    directory.mkdir(parents=True, exist_ok=True)
+    if (evaluation_cli is None) != (evaluation_project is None):
+        raise ValueError("평가 CLI 읽기에는 실행 파일과 연결된 프로젝트를 함께 지정하세요.")
+    extra = ["--include-evaluations"]
+    if evaluation_client_id:
+        extra += ["--evaluation-client-id", evaluation_client_id]
+    if evaluation_cli:
+        extra += ["--evaluation-cli", str(evaluation_cli), "--evaluation-project", str(evaluation_project)]
+    files: dict[str, list[str]] = {
+        "admin_evidence_files": [str(path) for path in retain_admin_sources(previous_admin_files or [], directory)],
+    }
+    for script, key, options in (
+        ("export_copilot_inventory.py", "copilot_inventory_files", ["--approved", *extra]),
+        ("export_report_evidence.py", "report_evidence_files", ["--approved", "--conditional-access"]),
+        ("export_admin_environments.py", "admin_evidence_files", []),
+        ("export_dlp_policies.py", "admin_evidence_files", ["--approved"]),
+    ):
+        target = directory / (script.removesuffix(".py") + ".json")
+        status = runner([
+            str(root / "scripts" / script), "--tenant-id", tenant,
+            "--output", str(target), *options,
+        ], None)
+        if status not in (0, 2) or not target.is_file():
+            raise RuntimeError(f"관리자 읽기 내보내기 실패: {script}. 진단 SP·수동 값으로 대체하지 않습니다.")
+        files.setdefault(key, []).append(str(target))
+    return files
+
+
+def output_files(output: Path) -> list[Path]:
+    if not output.exists():
+        return []
+    if output.is_symlink():
+        raise ValueError("출력 폴더의 링크는 자동 정리하지 않습니다.")
+    paths = []
+    for entry in output.iterdir():
+        if entry.name.startswith("~$"):
+            raise ValueError("출력 Excel·PPT가 열려 있습니다. 닫은 뒤 다시 정리하세요.")
+        if entry.is_symlink():
+            raise ValueError("출력 폴더의 링크는 자동 정리하지 않습니다.")
+        if entry.is_dir() and RUN_PATTERN.fullmatch(entry.name):
+            children = list(entry.iterdir())
+            if any(child.name.startswith("~$") for child in children):
+                raise ValueError("출력 Excel·PPT가 열려 있습니다. 닫은 뒤 다시 정리하세요.")
+            if any(child.is_symlink() or not child.is_file() or child.suffix not in (".xlsx", ".pptx", ".json")
+                   for child in children):
+                raise ValueError("기존 실행 폴더에 보고서 외 파일이 있어 자동 정리하지 않습니다.")
+            paths.extend(children)
+        elif entry.is_file() and entry.suffix in (".xlsx", ".pptx", ".json"):
+            paths.append(entry)
+        else:
+            raise ValueError("출력 폴더에 보고서 외 항목이 있어 자동 정리하지 않습니다.")
+    return paths
+
+
+def run_collection(args: argparse.Namespace, root: Path = ROOT, runner: Runner = run_child) -> int:
+    setup = json.loads(args.setup_file.read_text(encoding="utf-8-sig"))
+    for key in ("tenant_id", "client_id", "principal_id"):
+        setup[key] = str(uuid.UUID(setup[key]))
+    current = AzureCLI().run("account", "show")
+    if current["tenantId"].casefold() != setup["tenant_id"]:
+        raise ValueError("관리자 Azure CLI 로그인 테넌트가 setup.json과 다릅니다. 해당 테넌트에 로그인하세요.")
+    if args.temporary_certificate and args.certificate_path:
+        raise ValueError("기존 인증서와 일회성 인증서 옵션은 함께 사용할 수 없습니다.")
+    settings = load_settings(args.config)
+    if args.clean_output and args.output_dir.resolve() in {
+        root.resolve(), Path.home().resolve(), Path(args.output_dir.anchor).resolve(),
+    }:
+        raise ValueError("저장소·홈·파일 시스템 루트는 출력 정리 대상으로 사용할 수 없습니다.")
+    previous = output_files(args.output_dir) if args.clean_output else []
+    previous_source = latest_raw(args.output_dir)
+    directory = root / ".easm-agent" / "collection" / datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    directory.mkdir(parents=True, exist_ok=False)
+    print("관리자 API 읽기 증적을 자동 준비합니다. Azure 수집은 진단 SP로 분리합니다.", flush=True)
+    files = export_admin_evidence(
+        root, setup["tenant_id"], directory, runner, previous_admin_files=settings.admin_evidence_files,
+        evaluation_client_id=args.evaluation_client_id,
+        evaluation_cli=args.evaluation_cli, evaluation_project=args.evaluation_project,
+    )
+    values = settings.model_dump(mode="json")
+    values.update(files)
+    values.update({
+        "tenant_id": setup["tenant_id"], "expected_principal_id": setup["principal_id"],
+        "subscriptions": setup.get("subscription_ids") or settings.subscriptions,
+        "agent365_registry": not args.skip_agent365,
+    })
+    config = directory / "collection.json"
+    config.write_text(json.dumps(values, ensure_ascii=False, indent=2), encoding="utf-8")
+    with ExitStack() as stack:
+        if args.temporary_certificate:
+            environment = stack.enter_context(TemporaryCertificate(setup))
+        else:
+            certificate = args.certificate_path or resolve_certificate_path(root)
+            password = os.environ.get("AZURE_CLIENT_CERTIFICATE_PASSWORD")
+            if password is None:
+                password = getpass.getpass("Step 2 인증서 암호 (암호가 없으면 Enter): ")
+            credential = stack.enter_context(CertificateCredential(
+                tenant_id=setup["tenant_id"], client_id=setup["client_id"],
+                certificate_path=str(certificate), password=password or None,
+            ))
+            verify_identity(credential, setup["tenant_id"], setup["principal_id"])
+            environment = os.environ.copy()
+            for key in ("AZURE_CLIENT_SECRET", "AZURE_FEDERATED_TOKEN_FILE"):
+                environment.pop(key, None)
+            environment.update({
+                "AZURE_TENANT_ID": setup["tenant_id"], "AZURE_CLIENT_ID": setup["client_id"],
+                "AZURE_CLIENT_CERTIFICATE_PATH": str(certificate),
+                "AZURE_CLIENT_CERTIFICATE_PASSWORD": password, "PYTHONIOENCODING": "utf-8",
+            })
+        command = ["-m", "easm_agent.cli", "collect", "--config", str(config),
+                   "--output-dir", str(args.output_dir)]
+        if args.criteria:
+            command += ["--criteria", str(args.criteria)]
+        status = runner(command, environment)
+        if status not in (0, 2):
+            raise RuntimeError("진단 SP 수집 실패. 기존 출력은 삭제하지 않았습니다.")
+    source = latest_raw(args.output_dir)
+    if source is None or source == previous_source:
+        raise RuntimeError("새 수집 결과 JSON을 찾을 수 없습니다.")
+    result = load_result(source.parent)
+    if result["collection"]["facts"].get("collection_startup_failed"):
+        raise RuntimeError("진단 인증·범위 확인에 실패했습니다. 기존 출력은 삭제하지 않았습니다.")
+    for item in result["manifest"]["files"]:
+        path = source.parent / item["path"]
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
+            raise RuntimeError("새 보고서 파일·검증 해시가 일치하지 않습니다.")
+    if args.clean_output:
+        for path in previous:
+            if path.parent != source.parent:
+                path.unlink()
+        for parent in {path.parent for path in previous}:
+            if parent != args.output_dir and parent != source.parent and not any(parent.iterdir()):
+                parent.rmdir()
+    print(f"통합 수집 완료: {source.parent}. 새 평가 실행·리소스 배포·역할 변경은 수행하지 않았습니다.", flush=True)
+    return status
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--setup-file", type=Path, default=ROOT / ".easm-agent" / "setup.json")
+    parser.add_argument("--config", type=Path, default=ROOT / "config" / "custom-config.yaml")
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "output")
+    parser.add_argument("--certificate-path", type=Path)
+    parser.add_argument("--temporary-certificate", action="store_true",
+                        help="승인된 진단 앱 소유 관리자만 일회성 인증서 추가·종료 후 정리")
+    parser.add_argument("--clean-output", action="store_true", help="새 결과 검증 후 기존 보고서만 삭제")
+    parser.add_argument("--skip-agent365", action="store_true")
+    parser.add_argument("--criteria", type=Path)
+    parser.add_argument("--evaluation-client-id")
+    parser.add_argument("--evaluation-cli", type=Path)
+    parser.add_argument("--evaluation-project", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        return run_collection(args)
+    except ValidationError as exc:
+        locations = [str(error["loc"]) for error in exc.errors(include_input=False)]
+        print("통합 수집 설정·증적 형식 오류: " + ", ".join(locations), file=sys.stderr)
+        return 1
+    except AzureError as exc:
+        print(f"통합 수집 인증·API 오류: {type(exc).__name__}. 기존 인증·권한을 확인하세요.", file=sys.stderr)
+        return 1
+    except (ValueError, KeyError, OSError, RuntimeError) as exc:
+        print(f"통합 수집 중단: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

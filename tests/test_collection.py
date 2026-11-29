@@ -46,6 +46,50 @@ def test_redaction_preserves_numeric_usage_and_masks_sensitive_content(tmp_path:
     assert store.sources()[0].target == "fixture"
 
 
+@pytest.mark.parametrize("relationship", ["owners", "sponsors"])
+def test_entra_relationship_evidence_stores_counts_without_personal_identifiers(tmp_path: Path, relationship: str) -> None:
+    store = EvidenceStore(tmp_path, NOW)
+    owner_id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    target = (
+        "https://graph.microsoft.com/v1.0/servicePrincipals/"
+        + PRINCIPAL + "/microsoft.graph.agentIdentity/" + relationship + "?$select=id,accountEnabled"
+    )
+    payload = {"value": [{"id": owner_id, "displayName": "Private Person", "accountEnabled": False}]}
+    path = Path(store.save(target, payload))
+    text = path.read_text(encoding="utf-8")
+    assert owner_id not in text and "Private Person" not in text
+    saved = json.loads(text)["response"]
+    assert saved["object_count"] == 1
+    assert saved["owners_all_disabled"] is (True if relationship == "owners" else None)
+    assert payload["value"][0]["id"] == owner_id
+
+
+@pytest.mark.parametrize("problem", ["kind", "type", "cursor"])
+def test_inventory_bad_fields_and_cursor_do_not_become_complete_empty_scope(problem: str) -> None:
+    from easm_agent.collect_inventory import InventoryCollector
+
+    row = {"id": "/account", "subscriptionId": TENANT,
+           "type": "microsoft.cognitiveservices/accounts", "kind": "AIServices"}
+    page = {"data": [row]}
+    if problem == "cursor":
+        page["$skipToken"] = []
+    else:
+        row[problem] = None
+    http = Mock()
+    http.list_arm.return_value = []
+    http.request.return_value = page
+    with pytest.raises(AccessError):
+        InventoryCollector(http, NOW).discover([TENANT])
+
+
+def test_enabled_subscription_without_verified_tenant_fails_explicitly(tmp_path: Path) -> None:
+    settings = Settings(tenant_id=TENANT, expected_principal_id=PRINCIPAL, evidence_dir=tmp_path)
+    with patch("easm_agent.collect.ReaderHTTP") as reader:
+        reader.return_value.list_arm.return_value = [{"subscriptionId": PRINCIPAL, "tenantId": None, "state": "Enabled"}]
+        with pytest.raises(AccessError, match="테넌트 ID"):
+            collect(settings, fake_credential(), NOW)
+
+
 def test_failed_request_does_not_reuse_previous_success_as_its_evidence(tmp_path: Path) -> None:
     from requests import ConnectionError
 
@@ -149,6 +193,75 @@ def test_foundry_data_pages_reject_cycles() -> None:
     http.request.return_value = {"data": [{"id": "a"}], "has_more": True, "last_id": "a"}
     with pytest.raises(AccessError, match="반복"):
         list_data(http, "https://fixture.services.ai.azure.com/api/projects/test", "/agents")
+
+
+@pytest.mark.parametrize("payload", [
+    {"data": [], "has_more": True, "last_id": "next"},
+    {"data": [{"id": "a"}], "has_more": "false", "last_id": "next"},
+    {"data": [{"id": "a"}], "has_more": True, "last_id": ["next"]},
+])
+def test_foundry_rejects_contradictory_or_malformed_page_metadata(payload: dict) -> None:
+    http = Mock()
+    http.request.return_value = payload
+    with pytest.raises(AccessError):
+        list_data(http, "https://fixture.services.ai.azure.com/api/projects/test", "/agents")
+    assert http.request.call_count == 1
+
+
+@pytest.mark.parametrize("bad_versions", [
+    [],
+    [{"name": "bad", "definition": {"tools": [False]}}],
+    [{"name": "bad", "definition": {"tools": []}, "created_at": 1e100}],
+])
+def test_foundry_bad_agent_does_not_discard_other_agents_or_evaluation_reads(bad_versions: list) -> None:
+    sid = "11111111-1111-4111-8111-111111111111"
+    project = f"/subscriptions/{sid}/resourceGroups/rg/providers/Microsoft.CognitiveServices/accounts/acc/projects/p"
+    settings = Settings(projects=[{
+        "subscription_id": sid, "resource_id": project,
+        "endpoint": "https://fixture.services.ai.azure.com/api/projects/p",
+    }])
+    http = Mock(subscription=sid, last_ref="fixture://agent")
+    with patch("easm_agent.collect_foundry.list_data", side_effect=[
+        [{"id": "bad", "name": "bad"}, {"id": "good", "name": "good"}],
+        bad_versions, [{"name": "good", "version": "1", "definition": {"tools": []}}], [],
+    ]) as read:
+        result = FoundryCollector(http, [], settings, NOW).discover([sid])
+    assert [agent.agent_id for agent in result.agents] == ["good"]
+    assert len(result.issues) == 1 and result.issues[0].collector == "foundry_agents"
+    assert result.issues[0].reason in ("error", "not_found")
+    assert read.call_count == 4
+    assert result.facts["evaluation_complete_projects"] == [project]
+
+
+def test_entra_failed_identity_does_not_prevent_later_identity_reads() -> None:
+    from easm_agent.collect_entra import EntraCollector
+
+    first = "11111111-1111-4111-8111-111111111111"
+    second = "22222222-2222-4222-8222-222222222222"
+
+    def read(url: str) -> list[dict]:
+        if url.endswith("/servicePrincipals/microsoft.graph.agentIdentity?$top=100"):
+            return [{"id": first}, {"id": second}]
+        if first + "/microsoft.graph.agentIdentity/owners" in url:
+            raise AccessError("permission_denied", "HTTP 403")
+        return []
+
+    http = Mock(subscription="", last_ref="fixture://identity")
+    http.list_graph.side_effect = read
+    result = EntraCollector(http, NOW, load_criteria()).discover()
+    assert [identity.identity_id for identity in result.entra_agent_identities] == [second]
+    assert result.facts["entra_agents_complete"] is False
+    assert len(result.issues) == 1 and result.issues[0].target.endswith(first)
+    assert result.issues[0].reason == "permission_denied"
+
+
+@pytest.mark.parametrize("invalid", [True, 1e100, float("inf")])
+def test_invalid_numeric_evidence_timestamp_is_not_an_epoch_or_uncaught_overflow(invalid: object) -> None:
+    from easm_agent.models import timestamp, try_timestamp
+
+    with pytest.raises(ValueError):
+        timestamp(invalid)
+    assert try_timestamp(invalid) is None
 
 
 @pytest.mark.parametrize("tools", [[], None])

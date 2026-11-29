@@ -53,7 +53,7 @@ def read_connections(path: Path, tenant: str, store: EvidenceStore, now: datetim
     ref = store.save(PORTAL_URL, export.model_dump(mode="json"))
     return [
         {**row.model_dump(mode="json"), "observed_at": export.observed_at.isoformat(),
-         "source": "official_admin_portal_read", "collection_method": "E", "evidence_refs": [ref]}
+         "source": "official_admin_portal_read", "collection_method": "△", "evidence_refs": [ref]}
         for row in export.connections
     ]
 

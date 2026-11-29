@@ -59,9 +59,13 @@ class SignalCollector:
                     })
                     continue
                 try:
+                    previous_issues = len(result.issues)
                     operation(sid, result)
-                    result.facts.setdefault(name + "_complete_subscriptions", []).append(sid)
-                except AccessError as exc:
+                    if len(result.issues) == previous_issues:
+                        completed = result.facts.setdefault(name + "_complete_subscriptions", [])
+                        if sid not in completed:
+                            completed.append(sid)
+                except (AccessError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
                     roles = {
                         "cost": ("Reader", "Cost Management Reader"),
                         "logs": ("Reader", "Log Analytics Reader"),
@@ -72,11 +76,12 @@ class SignalCollector:
                         "budgets": ("Reader", "Cost Management Reader"),
                         "defender_plans": ("Reader", "Security Reader"),
                     }[name]
-                    result.issues.append(issue(self.http, name, sid, exc, roles))
+                    failure = issue(self.http, name, sid, exc, roles)
+                    result.issues.append(failure)
                     if name == "cost":
                         for agent in self.base.agents:
                             if agent.subscription_id == sid and agent.cost_30d is None:
-                                agent.unavailable("cost_30d", exc.reason, str(exc))
+                                agent.unavailable("cost_30d", failure.reason, failure.detail)
         return result
 
     def ai_ids(self, sid: str) -> set[str]:
@@ -113,7 +118,17 @@ class SignalCollector:
                 raise AccessError("error", "비용 페이지 링크 반복")
             seen.add(url)
             properties = self.http.request("POST", url, body=body).get("properties") or {}
-            columns = {entry["name"].lower(): index for index, entry in enumerate(properties.get("columns", []))}
+            if not isinstance(properties, dict):
+                raise AccessError("error", "비용 properties 객체 형식 불일치")
+            column_rows = properties.get("columns")
+            if not isinstance(column_rows, list) or any(
+                not isinstance(entry, dict) or not isinstance(entry.get("name"), str) or not entry["name"]
+                for entry in column_rows
+            ):
+                raise AccessError("error", "비용 columns 배열 형식 불일치")
+            columns = {entry["name"].lower(): index for index, entry in enumerate(column_rows)}
+            if len(columns) != len(column_rows):
+                raise AccessError("error", "비용 columns 이름 중복")
             rows = properties.get("rows")
             if not isinstance(rows, list):
                 raise AccessError("error", "비용 rows 배열이 없음")
@@ -122,6 +137,8 @@ class SignalCollector:
                 if cost_key is None or any(key not in columns for key in ("resourceid", "currency")):
                     raise AccessError("error", "비용·리소스·통화 필수 열이 없음")
                 for row in rows:
+                    if not isinstance(row, list) or len(row) != len(columns):
+                        raise AccessError("error", "비용 행·열 길이 또는 배열 형식 불일치")
                     rid = str(row[columns["resourceid"]])
                     if rid.lower() not in ids:
                         raise AccessError("error", "요청 범위 밖 비용 리소스 응답")
@@ -131,7 +148,10 @@ class SignalCollector:
                         usage_date=str(row[columns["usagedate"]]) if "usagedate" in columns else None,
                         evidence_refs=[self.http.last_ref] if self.http.last_ref else [],
                     ))
-            url = properties.get("nextLink") or ""
+            next_link = properties.get("nextLink")
+            if next_link is not None and not isinstance(next_link, str):
+                raise AccessError("error", "비용 페이지 링크 형식 불일치")
+            url = next_link or ""
         if len(result.costs) == previous_count:
             raise AccessError("not_found", "지정 기간 비용 행이 없음; 청구 반영 지연 또는 사용 없음")
         result.facts.setdefault("cost_complete_subscriptions", []).append(sid)
@@ -193,7 +213,7 @@ class SignalCollector:
                         workspace_id=workspace, retention_days=retention,
                         evidence_refs=[value for value in (ref, self.http.last_ref) if value],
                     ))
-            except AccessError as exc:
+            except (AccessError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
                 result.issues.append(issue(self.http, "logs", rid, exc, ("Reader", "Log Analytics Reader")))
         for workspace, (customer_id, _) in workspaces.items():
             if not any(agent.platform in HOSTED_AGENT_PLATFORMS and agent.subscription_id == sid for agent in self.base.agents):
@@ -246,12 +266,13 @@ class SignalCollector:
                             result.facts["audit_activity_observed"] = True
                 if not table.get("rows"):
                     raise AccessError("not_found", "Agent 이벤트 없음; 계측/로그 유입 지연 확인 필요")
-            except AccessError as exc:
-                result.issues.append(issue(self.http, "agent_usage", workspace, exc, ("Log Analytics Reader",)))
+            except (AccessError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+                failure = issue(self.http, "agent_usage", workspace, exc, ("Log Analytics Reader",))
+                result.issues.append(failure)
                 for agent in self.base.agents:
                     if agent.subscription_id == sid and agent.usage_30d is None:
                         for field in ("usage_30d", "calls_90d", "last_used_at"):
-                            agent.unavailable(field, exc.reason, str(exc))
+                            agent.unavailable(field, failure.reason, failure.detail)
 
     def metrics(self, sid: str, result: Collection) -> None:
         signals = []
@@ -281,7 +302,7 @@ class SignalCollector:
                 )
                 signals.append({"resource_id": rid, "metrics": payload.get("value", []),
                                 "evidence_ref": self.http.last_ref})
-            except AccessError as exc:
+            except (AccessError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
                 result.issues.append(issue(self.http, "metrics", rid, exc, ("Reader", "Monitoring Reader")))
         result.facts["resource_metrics"] = signals
 

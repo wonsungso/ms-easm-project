@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -11,8 +12,8 @@ from openpyxl import load_workbook
 from pptx import Presentation
 
 from easm_agent.cli import main
-from easm_agent.deck_model import Assessment, read_assessment
-from easm_agent.models import Collection, Finding
+from easm_agent.deck_model import Assessment, Item, read_assessment
+from easm_agent.models import Collection, CostRecord, Finding, Issue
 from easm_agent.report import load_result
 from easm_agent.report_backdata import ReportMetric, metrics_by_key
 from easm_agent.report_biz_pptx import _measured_text, _walk, workbook_metrics
@@ -22,7 +23,7 @@ from easm_agent.report_pptx import (
     presentation_template_path,
     write_presentation,
 )
-from easm_agent.report_story import PENDING_LABEL, DeckData
+from easm_agent.report_story import DEFAULT_CUSTOMER, PENDING_LABEL, DeckData
 from scripts.import_report_template import import_template
 
 ROOT = Path(__file__).parents[1]
@@ -57,6 +58,25 @@ def test_default_is_the_approved_27_slide_business_template() -> None:
         root = etree.fromstring(archive.read("docProps/core.xml"))
         assert not root.xpath("//*[local-name()='creator' or local-name()='lastModifiedBy']/text()")
         assert not any(name.startswith("docMetadata/") for name in archive.namelist())
+
+
+def test_generated_deck_keeps_template_headings_and_updates_only_data_references(workbook: Path) -> None:
+    source = Presentation(presentation_template_path())
+    deck = Presentation(next(workbook.parent.glob("AI Agent Governance Readiness*.pptx")))
+
+    def heading(presentation: Presentation, page: int, shape_id: int) -> str:
+        return next(shape.text for shape in _walk(presentation.slides[page - 1].shapes) if shape.shape_id == shape_id)
+
+    for page, shape_id in (
+        (1, 8), (2, 2), (2, 3), (2, 15), (3, 4), (3, 6), (7, 4), (13, 4),
+        (15, 44577), (18, 28947), (19, 35778), (20, 36582), (22, 8), (27, 40874),
+    ):
+        assert heading(deck, page, shape_id) == heading(source, page, shape_id), (page, shape_id)
+    assert heading(deck, 1, 4) == "고객사 AI Agent Governance Readiness 진단"
+    assert heading(deck, 17, 28605) == "11. System Evidence 26개 항목별 판정 결과"
+    assert heading(deck, 18, 29002).strip() == "I. 월별 신규 생성 Agent 추이1)"
+    assert heading(deck, 20, 36524).strip() == "II. 고위험 민감 데이터 노출 유형"
+    assert heading(deck, 21, 36858).strip() == "I. 월별 Agent 소비 비용1)"
 
 
 def test_generated_deck_covers_all_26_codes_and_preserves_original_design_parts(workbook: Path) -> None:
@@ -116,7 +136,27 @@ def test_provided_manual_and_business_reference_prose_is_preserved(workbook: Pat
     for page in (2,):
         text = "\n".join(target.text for target in _walk(deck.slides[page].shapes) if target.has_text_frame)
         original = "\n".join(target.text for target in _walk(source.slides[page].shapes) if target.has_text_frame)
-        assert text == original.translate(str.maketrans({"\u2013": "-", "\u2014": "-"}))
+        assert text == original.replace("OOO", "고객사").translate(str.maketrans({"\u2013": "-", "\u2014": "-"}))
+
+
+@pytest.mark.parametrize(("customer", "expected"), [(DEFAULT_CUSTOMER, "고객사"), ("테스트 고객", "테스트 고객")])
+def test_customer_placeholders_are_replaced_throughout_visible_template(
+    workbook: Path, customer: str, expected: str,
+) -> None:
+    from easm_agent.report_biz_pptx import populate_minimal_deck
+
+    source = Presentation(presentation_template_path())
+    deck = Presentation(presentation_template_path())
+    data = DeckData(read_assessment(workbook), workbook_metrics(workbook), customer=customer)
+    populate_minimal_deck(list(deck.slides), data, workbook)
+    assert "OOO" not in all_text(deck)
+    for page, identifier in ((2, 5), (2, 13), (3, 4)):
+        original = next(s for s in _walk(source.slides[page].shapes) if s.shape_id == identifier)
+        actual = next(s for s in _walk(deck.slides[page].shapes) if s.shape_id == identifier)
+        assert actual.text == original.text.replace("OOO", expected)
+        assert (actual.left, actual.top, actual.width, actual.height) == (
+            original.left, original.top, original.width, original.height,
+        )
 
 
 def test_xlsx_only_conversion_retains_observed_api_values_without_raw_json(workbook: Path, tmp_path: Path) -> None:
@@ -127,6 +167,166 @@ def test_xlsx_only_conversion_retains_observed_api_values_without_raw_json(workb
     text = all_text(Presentation(output))
     assert "26개" in text and len(Presentation(output).slides) == 27
     assert "저장 API 관측" in text
+
+
+def test_xlsx_only_deck_uses_manual_grade_without_changing_api_measurement(workbook: Path, tmp_path: Path) -> None:
+    source, output = tmp_path / "manual.xlsx", tmp_path / "manual.pptx"
+    before = workbook_metrics(workbook)
+    book = load_workbook(workbook)
+    book["2c_수집 매트릭스"]["E8"] = "△"
+    book["3_SE 판정"]["J5"] = 4
+    book.save(source)
+    assert workbook_metrics(source) == before
+    write_presentation(source, output)
+    deck = Presentation(output)
+    table = next(target.table for target in deck.slides[16].shapes if target.has_table)
+    assert table.cell(1, 1).text == "수동 L4"
+    assert table.cell(1, 2).text == "L4"
+    assert read_assessment(source).areas["DM"].system == 4
+    assert "운영자 직접 확인" in all_text(deck)
+
+
+def test_pending_cost_displays_billing_reason_without_inventing_a_value(workbook: Path) -> None:
+    assessment = read_assessment(workbook)
+    item = next(item for item in assessment.system_items if item.code == "OT-SY-24")
+    item.score = None
+    data = DeckData(assessment, {"se.OT-SY-24": ReportMetric(
+        key="se.OT-SY-24", label="OT-SY-24", reason="not_found", limitation="비용 행 미제공",
+    )})
+    assert _measured_text(data, "OT-SY-24") == "N/A - 비용·청구 기록 미확보"
+    assert data.ratio("OT-SY-24") is None
+    data.metrics["se.OT-SY-24"].reason = "permission_denied"
+    assert "권한" in _measured_text(data, "OT-SY-24")
+    assert "청구 기록 미확보" not in _measured_text(data, "OT-SY-24")
+
+
+def test_pending_cost_with_positive_records_describes_partial_billing_scope(workbook: Path) -> None:
+    assessment = read_assessment(workbook)
+    next(item for item in assessment.system_items if item.code == "OT-SY-24").score = None
+    collection = Collection(
+        collected_at="2026-11-29T04:57:50Z",
+        subscriptions=["observed", "missing-a", "missing-b"],
+        costs=[CostRecord(subscription_id="observed", resource_id="/resource", amount=1, currency="USD")],
+        issues=[Issue(subscription_id=sub, collector="cost", target=sub,
+                                reason="not_found", detail="비용 행 없음")
+                for sub in ("missing-a", "missing-b")],
+    )
+    data = DeckData(assessment, {"se.OT-SY-24": ReportMetric(
+        key="se.OT-SY-24", label="OT-SY-24", reason="not_found", limitation="일부 구독 비용 행 없음",
+    )}, collection)
+    assert _measured_text(data, "OT-SY-24") == "N/A - PARTIAL - 일부 구독 청구 미확보"
+    assert data.pending_note("OT-SY-24") == "PARTIAL - 일부 구독 청구 미확보"
+    assert data.score("OT-SY-24") is None and data.ratio("OT-SY-24") is None
+    assert collection.costs[0].amount == 1
+
+
+def test_xlsx_only_pending_cost_keeps_partial_billing_and_saved_reason(
+    workbook: Path, tmp_path: Path,
+) -> None:
+    source = tmp_path / "partial-billing.xlsx"
+    book = load_workbook(workbook)
+    sheet = book["3_SE 판정"]
+    row = next(row for row in range(5, 31) if sheet.cell(row, 1).value == "OT-SY-24")
+    for column in (10, 21, 22):
+        sheet.cell(row, column).value = None
+    sheet.cell(row, 24).value = "not_found"
+    raw = book["8a_수집 Raw 데이터"]
+    raw.append(["subscription_id", "resource_id", "amount", "currency", "usage_date"])
+    raw.append(["observed", "/resource", 1, "USD", "20261128"])
+    book["8b_수집이슈 Raw 데이터"].append(
+        ["missing", "cost", "missing", "not_found", "비용 행 없음"],
+    )
+    book.save(source)
+    book.close()
+    data = DeckData(read_assessment(source), workbook_metrics(source))
+    assert data.metrics["se.OT-SY-24"].reason == "not_found"
+    assert _measured_text(data, "OT-SY-24") == "N/A - PARTIAL - 일부 구독 청구 미확보"
+    assert data.score("OT-SY-24") is None and data.ratio("OT-SY-24") is None
+
+
+def test_summary_and_roadmap_use_saved_scores_and_current_control_meanings(
+    workbook: Path,
+) -> None:
+    from easm_agent.report_biz_pptx import populate_minimal_deck
+
+    assessment = read_assessment(workbook)
+    metrics = workbook_metrics(workbook)
+    for code, reason in (("BI-SY-09", "permission_denied"), ("OT-SY-24", "not_found")):
+        next(item for item in assessment.system_items if item.code == code).score = None
+        metrics["se." + code] = ReportMetric(key="se." + code, label=code, reason=reason, limitation="조회 미완료")
+    # Deliberately unlike the old template's "systems absent" narrative.
+    assessment.areas["OE"].system = 4
+    assessment.areas["OT"].system = 5
+    data = DeckData(assessment, metrics, customer="테스트 고객")
+    deck = Presentation(presentation_template_path())
+    populate_minimal_deck(list(deck.slides), data, workbook)
+    summary = "\n".join(s.text for s in _walk(deck.slides[5].shapes) if s.has_text_frame)
+    assert "OOO" not in summary and "테스트 고객" in summary
+    assert "모두 부재" not in summary
+    assert "API" in summary and "운영 효과" in summary
+    matrix = next(s.table for s in deck.slides[16].shapes if s.has_table)
+    for row in matrix.rows:
+        for offset in (0, 3):
+            if row.cells[offset].text.startswith(("BI-SY-09", "OT-SY-24")):
+                assert row.cells[offset+2].text == "확인 중"
+    footer = next(s.text for s in deck.slides[16].shapes if s.shape_id == 28896)
+    assert "BI-SY-09" in footer and "권한" in footer and "OT-SY-24" in footer and "청구" in footer
+    plan = next(s.table for s in deck.slides[24].shapes if s.has_table)
+    rows = [row for row in plan.rows if row.cells[2].text in data.items]
+    assert rows
+    for row in rows:
+        item = data.items[row.cells[2].text]
+        assert item.title in row.cells[1].text
+        action = row.cells[4].text
+        if item.score is None:
+            assert action == "증적 확인 후 판정"
+        else:
+            assert "구성·기록 보완" in action
+            assert f"{data.l3_min(item.code):.0%}" in action
+    plan_text = "\n".join(cell.text for row in plan.rows for cell in row.cells)
+    assert not any(code in plan_text for code in (
+        "DP-SY-10", "DP-SY-12", "OE-SY-13", "OE-SY-15", "OT-SY-17", "OT-SY-19", "OT-SY-20",
+    ))
+
+
+def test_roadmap_phase_rows_are_unmerged_without_changing_table_geometry(workbook: Path) -> None:
+    from pptx.util import Inches
+
+    from easm_agent.report_biz_pptx import populate_minimal_deck
+
+    assessment = read_assessment(workbook)
+    for item in assessment.system_items:
+        item.score = None if item.code == "OT-SY-24" else 2 if item.code in ("DS-SY-02", "BI-SY-09") else 5
+    deck = Presentation(presentation_template_path())
+    target = next(s for s in deck.slides[24].shapes if s.has_table)
+    original_geometry = (target.left, target.top, target.width)
+    original_widths = [column.width for column in target.table.columns]
+    expected_height = (Inches(6.42) - target.top) // len(target.table.rows)
+    assert target.table.cell(1, 0).is_merge_origin and target.table.cell(1, 0).span_height == 3
+    populate_minimal_deck(list(deck.slides), DeckData(assessment, workbook_metrics(workbook)), workbook)
+    assert (target.left, target.top, target.width) == original_geometry
+    assert [column.width for column in target.table.columns] == original_widths
+    assert all(row.height == expected_height for row in target.table.rows)
+    for row in target.table.rows:
+        cell = row.cells[0]
+        assert not cell.is_merge_origin and not cell.is_spanned
+        assert cell.span_height == cell.span_width == 1
+    assert target.table.cell(1, 0).text == "Phase 1"
+    for index, code in ((2, "BI-SY-09"), (3, "DS-SY-02")):
+        assert target.table.cell(index, 2).text == code
+        assert target.table.cell(index, 0).text == "Phase 2"
+    payload = BytesIO()
+    deck.save(payload)
+    with ZipFile(payload) as archive:
+        slide = etree.fromstring(archive.read("ppt/slides/slide25.xml"))
+    ns = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
+    paragraphs = slide.xpath("//a:tbl/a:tr/a:tc[1]/a:txBody/a:p", namespaces=ns)
+    assert paragraphs
+    for paragraph in paragraphs:
+        tags = [etree.QName(child).localname for child in paragraph]
+        assert "pPr" not in tags or tags[0] == "pPr"
+        assert "endParaRPr" not in tags or tags[-1] == "endParaRPr"
+        assert tags == sorted(tags, key={"pPr": 0, "r": 1, "br": 1, "fld": 1, "endParaRPr": 2}.__getitem__)
 
 
 def test_entered_interview_values_and_actual_quotes_are_reflected_without_excel_cache(
@@ -209,11 +409,11 @@ def test_import_and_package_deck_round_trip_use_new_template(workbook: Path, tmp
     assert len(Presentation(output).slides) == 27
 
 
-@pytest.mark.parametrize(("numerator", "denominator", "expected"), [
-    (.4, .4006, "99.85%"), (.0000001, 1, "<0.01%"), (.99999, 1, ">99.99%·<100%"),
+@pytest.mark.parametrize(("numerator", "denominator", "score", "expected"), [
+    (.4, .4006, 4, "99.85%"), (.0000001, 1, 2, "<0.01%"), (.99999, 1, 4, ">99.99%·<100%"),
 ])
 def test_cost_display_explains_equal_rounded_amounts_without_rounding_to_full_compliance(
-    numerator: float, denominator: float, expected: str,
+    numerator: float, denominator: float, score: int, expected: str,
 ) -> None:
     code = "OT-SY-24"
     values = [
@@ -221,9 +421,28 @@ def test_cost_display_explains_equal_rounded_amounts_without_rounding_to_full_co
         (f"se.{code}.numerator", numerator, "USD"),
         (f"se.{code}.denominator", denominator, "USD"),
     ]
-    data = DeckData(Assessment([], {}, None, "판정 보류", "", []), {
+    cost_item = Item(
+        code=code, area="OT", kind="SY", row=5, text=code, levels=[""] * 5,
+        evidence="", score=score, status="API 측정", detail="", memo="",
+    )
+    data = DeckData(Assessment([cost_item], {}, None, "판정 보류", "", []), {
         key: ReportMetric(key=key, label=code, value=value, unit=unit,
                           status="observed", reason=None, limitation="통화 표시 정밀도 테스트")
         for key, value, unit in values
     })
     assert expected in _measured_text(data, code)
+
+
+def test_unscored_cost_does_not_display_preserved_api_ratio_as_a_final_measurement() -> None:
+    code = "OT-SY-24"
+    data = DeckData(Assessment([], {}, None, "판정 보류", "", []), {
+        key: ReportMetric(key=key, label=code, value=value, unit=unit,
+                          status="observed", reason=None, limitation="원천 보존·최종 미판정")
+        for key, value, unit in (
+            ("se." + code, .9, "ratio"),
+            (f"se.{code}.numerator", 9, "USD"), (f"se.{code}.denominator", 10, "USD"),
+        )
+    })
+    text = _measured_text(data, code)
+    assert text == "N/A - 조회 범위 확인"
+    assert "90%" not in text and "9/10" not in text

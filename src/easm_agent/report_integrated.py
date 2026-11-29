@@ -13,7 +13,8 @@ from typing import Any
 from openpyxl import load_workbook
 from openpyxl.cell.cell import MergedCell
 from openpyxl.comments import Comment
-from openpyxl.styles import Alignment, Border, PatternFill, Side
+from openpyxl.formatting.rule import CellIsRule
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import column_index_from_string, get_column_letter
 from openpyxl.workbook.workbook import Workbook
 from openpyxl.worksheet.datavalidation import DataValidation
@@ -63,12 +64,12 @@ SHEET_GUIDES = {
     "2b_세부 내역": "MS·이기종 전체 관측 대상의 소유자·생성·등록·배포 구성과 ID·모델·버전·지역을 통합 표시합니다.",
     MATRIX: "항목별 수집 범위 · 측정 대상 · 확인 상태와 판정을 표시합니다. "
             "API 정보 확인율은 전사 Agent 커버리지와 구분합니다. "
-            "수집 방식 - A API 자동 조회(승인된 위임 사용자 API 파일 포함) · E 관리 콘솔 화면·수동 내보내기 증적 · "
-            "△ 운영자 확인(담당자 확인 참고치, 판정 제외) · X 측정 불가(범위 내이나 조회 실패) · "
-            "해당 없음(플랫폼 측정 범위 밖 또는 API 필드 미지원, 사유는 비고·근거 참조).",
+            "A 자동수집 · △ 운영자 직접 확인 · X 수집 불가 · 미대상 수집 범위 밖(사유는 비고·근거 참조). "
+            "△가 있는 항목은 3_SE 판정 J열에 1~5를 입력하면 항목 전체의 최종 점수로 반영합니다.",
     GRADES: "System Evidence 26개 기준의 충족률과 L1~L5 판정을 표시합니다. "
-            "흰 셀은 수식이며 조회 실패 · 필수 값 미확인 · 빈 분모는 N/A로 남깁니다.",
-    "3a_단계 신뢰도": "단계별 API 정보 확인율 · 데이터 신뢰도 · 보정 적용 여부를 표시합니다. "
+            "△ 항목은 J열 수동 점수(1~5)가 K열 최종 판정에 반영됩니다. 수동 미입력·X·미대상은 N/A. "
+            "자동 판정·원천 충족률은 그대로 보존하며 흰 셀 수식은 수정하지 않습니다.",
+    "3a_단계 신뢰도": "단계별 자동·수동 점수 확인율 · 데이터 신뢰도 · 보정 적용 여부를 표시합니다. "
                      "프로세스 진단 ~ 최종 수준은 7_보고서 산출 값을 참조합니다.",
     "7_보고서 산출": "모든 값은 원천 시트의 참조 수식입니다. 보고서 표시값은 소수 첫째 자리로 반올림하며 "
                     "보정은 1_진단 개요 산정 기준값과 3a_단계 신뢰도를 따릅니다.",
@@ -184,6 +185,7 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
         "계산 열 - 흰 바탕 · 검정 글자. 입력·참조 값 열에도 수식이 포함될 수 있으므로 "
         "수식 입력줄에서 확인하고 수식은 직접 수정하지 않습니다."
     )
+    book[GUIDE]["C22"] = "A 자동수집 · △ 운영자 직접 확인(수동 점수 반영) · X 수집 불가 · 미대상 수집 범위 밖"
     matrix = book[MATRIX]
     for row in matrix.iter_rows():
         for cell in row:
@@ -194,12 +196,35 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
             cell.font = font
     matrix.data_validations.dataValidation.clear()
     scope_validation = DataValidation(
-        type="list", formula1='"A,E,△,X,해당 없음"', allow_blank=True, showDropDown=False,
+        type="list", formula1='"A,△,X,미대상"', allow_blank=False, showDropDown=False,
         showInputMessage=True, promptTitle="수집 방식",
-        prompt="A 자동 수집 · E Export\nX 조회 실패\n해당 없음 플랫폼 범위 밖·API 필드 미지원",
+        prompt="A 자동수집 · △ 운영자 직접 확인 · X 수집 불가 · 미대상 수집 범위 밖",
+        showErrorMessage=True, errorStyle="stop", errorTitle="수집 방식 확인",
+        error="A, △, X, 미대상 중 하나를 선택하세요.",
     )
     matrix.add_data_validation(scope_validation)
     scope_validation.add(f"E8:K{last_matrix_row}")
+    for key in list(matrix.conditional_formatting):
+        rules = matrix.conditional_formatting[key]
+        if str(key.sqref) == f"E8:K{last_matrix_row}":
+            kept = [
+                rule for rule in rules if not any(
+                    'SEARCH("E",' in formula or '"미대상"' in formula for formula in rule.formula
+                )
+            ]
+            del matrix.conditional_formatting[str(key.sqref)]
+            for rule in kept:
+                matrix.conditional_formatting.add(str(key.sqref), rule)
+    matrix.conditional_formatting.add(f"E8:K{last_matrix_row}", CellIsRule(
+        operator="equal", formula=['"미대상"'],
+        fill=PatternFill("solid", fgColor="FFF2F2F2"), font=Font(color="FF808080"),
+    ))
+    for row in matrix.iter_rows(min_row=8, max_row=last_matrix_row, min_col=5, max_col=11):
+        for cell in row:
+            if cell.value == "해당 없음":
+                cell.value = "미대상"
+            elif cell.value not in ("A", "△", "X", "미대상"):
+                cell.value = "X"
     matrix.column_dimensions["B"].width = 35
     matrix.column_dimensions["D"].width = 35
     matrix.column_dimensions["AA"].hidden = True
@@ -280,20 +305,42 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
     raw.freeze_panes = "F5"
     raw.print_area = "A1:K56"
     raw.print_title_rows = "1:4"
-    book[GRADES]["L4"] = "수집결과 근거"
+    grades = book[GRADES]
+    grades["J4"], grades["K4"], grades["L4"] = "수동 점수 (1~5)", "최종 판정", "수집결과 근거"
+    grades.data_validations.dataValidation.clear()
+    manual_validation = DataValidation(
+        type="whole", operator="between", formula1="1", formula2="5", allow_blank=True,
+        showInputMessage=True, promptTitle="△ 수동 점수",
+        prompt="매트릭스에 △가 있는 항목만 반영됩니다. 1~5 정수를 입력하세요.",
+        showErrorMessage=True, errorStyle="stop", errorTitle="수동 점수 확인",
+        error="수동 점수는 1~5 정수여야 합니다.",
+    )
+    grades.add_data_validation(manual_validation)
+    manual_validation.add(f"J5:J{4 + len(definitions)}")
+    for row in range(5, 5 + len(definitions)):
+        cell = grades[f"J{row}"]
+        font = copy(cell.font)
+        font.color = INPUT_FONT_COLOR
+        cell.font, cell.fill = font, copy(YELLOW)
     platform = book["1a_플랫폼 기준"]
-    platform["N4"] = "해당 없음"
+    platform["J4"], platform["L4"], platform["M4"], platform["N4"] = (
+        "자동수집 (A)", "운영자 직접 확인 (△)", "수집 불가 (X)", "미대상",
+    )
+    platform.column_dimensions["K"].hidden = True
+    platform.column_dimensions["N"].hidden = False
+    for row in range(4, 15):
+        platform[f"K{row}"] = None
     for row in range(5, 12):
-        for column, letter in (("J", "A"), ("K", "E"), ("L", "△"), ("M", "X"), ("N", "해당 없음")):
+        for column, letter in (("J", "A"), ("L", "△"), ("M", "X"), ("N", "미대상")):
             platform[f"{column}{row}"] = (
                 f"=COUNTIF(INDEX('{MATRIX}'!$E$8:$K${last_matrix_row},0,"
                 f"MATCH($A{row},'{MATRIX}'!$E$6:$K$6,0)),\"{letter}\")"
             )
-        platform[f"I{row}"] = f"=J{row}+K{row}"
+        platform[f"I{row}"] = f"=J{row}+L{row}"
     for row in (12, 13):
-        for column in "IJKLMN":
+        for column in "IJLMN":
             platform[f"{column}{row}"] = f'=SUMIF($C$5:$C$11,$C{row},{column}$5:{column}$11)'
-    for column in "IJKLMN":
+    for column in "IJLMN":
         platform[f"{column}14"] = f"=SUM({column}5:{column}11)"
     platform["H13"] = '=IF(AND(F14>0,ISNUMBER(F13)),F13/F14,"미확인")'
     # p.9 III "항목별 측정 범위 · 신뢰도" formulas were sized for the former 20-item range (rows 8:27);
@@ -495,15 +542,11 @@ def platform_scope(
     code: str, ready: bool, config: dict[str, Any] | None = None,
     finding: Finding | None = None, data: Collection | None = None,
 ) -> dict[str, str]:
-    """Classify each platform's collection status for one item.
-
-    "A" = this item's real measurement succeeded for a platform within its scope; "X" = the item
-    is within scope but the measurement genuinely failed/was incomplete (a real error, counted in
-    the "측정 불가" population); platforms outside this item's measurement scope are excluded from
-    the population entirely ("해당 없음") rather than counted as a failure.
-    """
+    """Separate failed reads (X) from explicitly excluded or absent populations (미대상)."""
+    if finding and finding.scope == "out_of_scope":
+        return dict.fromkeys(PLATFORM_CODES, "미대상")
     if config and config.get("registry_check"):
-        result = dict.fromkeys(PLATFORM_CODES, "해당 없음")
+        result = dict.fromkeys(PLATFORM_CODES, "미대상")
         platforms = {"P1": "copilot_studio", "P2": "agent_builder", "P3": "foundry",
                      "P5": "AmazonBedrock", "P6": "SnowflakeAI"}
         complete = bool(data and data.facts.get("agent365_registry_complete") is True)
@@ -524,7 +567,7 @@ def platform_scope(
         covered = {"P1", "P2", "P3"}
     else:
         covered = {"P3"}
-    result = {platform: ("A" if ready else "X") if platform in covered else "해당 없음"
+    result = {platform: ("A" if ready else "X") if platform in covered else "미대상"
               for platform in PLATFORM_CODES}
     if code in POWER_PLATFORM_CODES and ready and data:
         sources = {"powerplatform.environments"}
@@ -534,7 +577,7 @@ def platform_scope(
             "BI-SY-08": (),
         }[code])
         if any(read.source in sources and read.portal_pages for read in data.admin_evidence):
-            result["P1"] = result["P2"] = "E"
+            result["P1"] = result["P2"] = "△"
     if code in IDENTITY_CODES and data:
         builders = [agent for agent in data.copilot_agents if agent.platform == "agent_builder"]
         if builders and all(
@@ -542,7 +585,7 @@ def platform_scope(
             and agent.field_status["entra_agent_id"].reason == "feature_unavailable"
             for agent in builders
         ):
-            result["P2"] = "해당 없음"
+            result["P2"] = "미대상"
     if config and config.get("copilot_inventory_check") and finding and finding.measurement:
         for platform, origin in (("P1", "copilot_studio"), ("P2", "agent_builder")):
             targets = [
@@ -550,7 +593,7 @@ def platform_scope(
                 if target.observed.get("platform") == origin
             ]
             if targets and all(target.status == "excluded" for target in targets):
-                result[platform] = "해당 없음"
+                result[platform] = "미대상"
                 continue
             complete = data.facts.get("copilot_inventory_complete") if data else None
             if config["copilot_inventory_check"] == "blueprint" and data:
@@ -563,7 +606,7 @@ def platform_scope(
                     read.source == "powerplatform.environments" and read.completed for read in data.admin_evidence
                 )
             if targets:
-                source_kind = "E" if any(
+                source_kind = "△" if any(
                     target.observed.get("review_source") == "official_admin_portal_read" for target in targets
                 ) else "A"
                 result[platform] = source_kind if (
@@ -573,7 +616,7 @@ def platform_scope(
             elif complete is True and data and not any(
                 agent.platform == origin for agent in data.copilot_agents
             ):
-                result[platform] = "해당 없음"
+                result[platform] = "미대상"
     if data and finding and finding.measurement:
         from easm_agent.agent365_grading import CONNECTED_PLATFORMS
 
@@ -583,8 +626,10 @@ def platform_scope(
                 continue
             targets_ = [row for row in finding.measurement.targets
                         if row.observed.get("platform") == provider]
+            if not targets_ and not (config and config.get("connected_inventory_check")):
+                continue
             result[platform] = (
-                "해당 없음" if targets_ and all(row.status == "excluded" for row in targets_) else
+                "미대상" if targets_ and all(row.status == "excluded" for row in targets_) else
                 "A" if data.facts.get("agent365_registry_complete") is True and targets_
                 and all(row.status in ("compliant", "non_compliant") for row in targets_) else "X"
             )
@@ -731,19 +776,27 @@ def copy_manual_inputs(book: Workbook, source: Path) -> None:
     for address in ("B5", "B6", "B7", "B8", "B10", "B15", "B16", "B17", "B18", "B19",
                     "B34", "B35", "B36", "B37", "B38", "B39", "B40", "B41", "B43"):
         book["1_진단 개요"][address] = manual["1_진단 개요"][address].value
-    # E:K "Export"/"운영자 확인" markings are never computed by this system - only a manual reviewer
-    # can set them (e.g. after checking a management console export) - so they must be carried
-    # forward, or populate_integrated's automated A/X/해당없음 would silently erase the override.
-    for row in range(8, manual[MATRIX].max_row + 1):
-        marker = manual[MATRIX][f"AA{row}"].value
-        legacy = str(manual[MATRIX][f"Z{row}"].value or "")
+    grade_codes = {manual[GRADES].cell(row, 1).value: row for row in range(5, 31)}
+    if grade_codes.keys() != {book[GRADES].cell(row, 1).value for row in range(5, 31)}:
+        manual.close()
+        raise ValueError("수동 입력 원본의 SY 26개 코드가 템플릿과 다릅니다.")
+    from easm_agent.report_values import system_grade
+
+    for row in range(5, 31):
+        incoming_row = grade_codes[book[GRADES][f"A{row}"].value]
+        system_grade(manual, incoming_row)
+        book[GRADES][f"J{row}"] = manual[GRADES].cell(incoming_row, 10).value
+        matrix_row, source_row = row + 3, incoming_row + 3
+        marker = manual[MATRIX][f"AA{source_row}"].value
+        legacy = str(manual[MATRIX][f"Z{source_row}"].value or "")
         if marker is None and re.fullmatch(r"[E-K](?:,[E-K])*", legacy):
             marker = legacy
         automatic = set(str(marker or "").split(","))
+        score_entered = manual[GRADES][f"J{incoming_row}"].value not in (None, "")
         for column in "EFGHIJK":
-            value = manual[MATRIX][f"{column}{row}"].value
-            if value in ("E", "△") and column not in automatic:
-                book[MATRIX][f"{column}{row}"] = value
+            value = manual[MATRIX][f"{column}{source_row}"].value
+            if value in ("E", "△") and (column not in automatic or score_entered):
+                book[MATRIX][f"{column}{matrix_row}"] = "△"
     from easm_agent.report_layout import PLATFORM_ORDER, PLATFORM_SHEET
 
     reordered = manual[PLATFORM_SHEET]["G4"].value == "생성·등록·배포 확인"
@@ -788,7 +841,7 @@ def _unified_agent_details(book: Workbook, data: Collection) -> None:
             record.last_used_at.astimezone(KST).replace(tzinfo=None) if record.last_used_at else "미확인",
             record.region or "미확인",
             "있음" if record.owner_present is True else "없음" if record.owner_present is False else "미확인",
-            record.lifecycle_basis,
+            record.lifecycle_basis + ". 최근 사용: " + record.last_used_basis,
         )
         for column, value in enumerate(values, 1):
             cell = sheet.cell(row, column)
@@ -798,9 +851,14 @@ def _unified_agent_details(book: Workbook, data: Collection) -> None:
                 cell.data_type = "s"
             cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=False)
             if column in (9, 10) and not isinstance(value, str):
-                cell.number_format = EXTRACTED_FORMAT
+                cell.number_format = (
+                    "yyyy-mm-dd" if column == 10 and record.last_used_source == "agent365" else EXTRACTED_FORMAT
+                )
         sheet.cell(row, 2).comment = Comment("증적: " + "; ".join(record.evidence_refs), "EASM")
         sheet.cell(row, 8).comment = Comment(record.lifecycle_basis, "EASM")
+        sheet.cell(row, 10).comment = Comment(
+            record.last_used_basis + "\n증적: " + "; ".join(record.evidence_refs), "EASM",
+        )
         sheet.cell(row, 14, int(record.lifecycle_confirmed) if record.lifecycle_confirmed is not None else None)
     sheet["N36"] = "easm_lifecycle_confirmed"
     sheet.column_dimensions["N"].hidden = True
@@ -970,7 +1028,6 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
             f"저장된 {finding.level} 판정 - 측정값 확인 필요" if finding and finding.level != "N/A" else note
         ))
         put(GRADES, f"Y{row}", finding.next_step if finding else "수집 대상·권한 확인 후 재수집")
-        put(GRADES, f"J{row}", None)
         if config:
             put(GRADES, f"D{row}", config["title"])
             put(GRADES, f"F{row}", config["levels"]["L3"])
@@ -1053,14 +1110,14 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
                    if unattributed_total else "")
             ))
         scope_map = platform_scope(code, ready, config, finding, data)
-        automatic_exports = []
+        automatic_reviews = []
         for column, platform in zip("EFGHIJK", PLATFORM_CODES, strict=True):
             existing = book[MATRIX][f"{column}{matrix_row}"].value
-            value = existing if existing in ("E", "△") else scope_map[platform]
+            value = "△" if existing in ("E", "△") else scope_map[platform]
             put(MATRIX, f"{column}{matrix_row}", value)
-            if existing not in ("E", "△") and value == "E":
-                automatic_exports.append(column)
-        put(MATRIX, f"AA{matrix_row}", ",".join(automatic_exports) or None)
+            if existing not in ("E", "△") and value == "△":
+                automatic_reviews.append(column)
+        put(MATRIX, f"AA{matrix_row}", ",".join(automatic_reviews) or None)
         put(MATRIX, f"Z{matrix_row}", f'=A{matrix_row}&" "&B{matrix_row}')
         external = [
             target for target in measured.targets
@@ -1418,7 +1475,7 @@ def refresh_integrated_summary(path: Path, data: Collection) -> None:
     path.write_bytes(result_cell_updates(path, {"A2": SHEET_GUIDES[GUIDE]}, sheet_name=GUIDE))
 
 
-def save_integrated_package(path: Path, template: bytes) -> None:
+def save_integrated_package(path: Path, template: bytes, *, reorder_platform: bool = True) -> None:
     """Preserve template-only Office parts and cache saved API grades for headless readers."""
     from io import BytesIO
     from zipfile import ZIP_DEFLATED, ZipFile
@@ -1500,7 +1557,8 @@ def save_integrated_package(path: Path, template: bytes) -> None:
     workbook.close()
     from easm_agent.report_layout import reorder_platform_parts
 
-    reorder_platform_parts(parts)
+    if reorder_platform:
+        reorder_platform_parts(parts)
     with ZipFile(path, "w", ZIP_DEFLATED) as archive:
         for name, payload in parts.items():
             archive.writestr(name, payload)

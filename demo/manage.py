@@ -16,14 +16,21 @@ from azure.core.exceptions import AzureError
 from openai import OpenAIError
 
 from demo import defender, studio
-from demo.auth import TemporaryCertificate
-from demo.infrastructure import deploy, deployment_parameters, expected_agent_count, plan
+from demo.infrastructure import (
+    deploy,
+    deployment_parameters,
+    expected_agent_count,
+    foundry_projects,
+    plan,
+)
 from demo.saas import SaaSError, deploy_saas, load_verified_saas_receipt, preflight_saas
 from easm_agent.azure import redact
 from easm_agent.models import load_yaml
 from easm_agent.paths import state_path
 from easm_agent.report import load_result
+from scripts.collect_assessment import export_admin_evidence
 from scripts.setup_account import ROLES, AzureCLI, ensure_assignment, ensure_graph_roles
+from scripts.temporary_certificate import TemporaryCertificate
 
 
 def validate(cli: Any, setup: dict, options: dict, root: Path, prepare_providers: bool) -> int:
@@ -68,6 +75,22 @@ def validate(cli: Any, setup: dict, options: dict, root: Path, prepare_providers
                 cli.run("provider", "register", "--namespace", required, "--subscription", sid, "--wait")
         policies = cli.run("policy", "assignment", "list", "--scope", "/subscriptions/" + sid,
                            "--subscription", sid)
+        if index == 0 and options.get("preserve_primary_infrastructure", False):
+            existing_groups = cli.run("group", "list", "--subscription", sid)
+            existing_group = next((row for row in existing_groups if row["name"].casefold() == group["name"].casefold()), None)
+            if existing_group:
+                account_id = group["id"] + "/providers/Microsoft.CognitiveServices/accounts/" + lab["account_name"]
+                resources = cli.run("resource", "list", "--resource-group", group["name"], "--subscription", sid)
+                account = next((row for row in resources if row["id"].casefold() == account_id.casefold()), None)
+                if account:
+                    if (account.get("tags") or {}).get("easmagent-lab") != lab["lab_id"]:
+                        raise RuntimeError("유지할 기준 Foundry 계정의 소유 태그가 다릅니다.")
+                    proof["checks"].append({
+                        "subscription_id": sid, "existing_primary": "owned_and_retained",
+                        "policy_assignments_retrieved": len(policies), "destructive_preview": False,
+                    })
+                    proof_path.write_text(json.dumps(proof, ensure_ascii=False, indent=2), encoding="utf-8")
+                    continue
         parameters = deployment_parameters(lab, index)
         common = [
             "--subscription", sid, "--location", lab["region"],
@@ -192,8 +215,14 @@ def collect_live(
         "tenant_id": setup["tenant_id"], "expected_principal_id": setup["principal_id"],
         "subscriptions": setup["subscription_ids"],
         "evidence_dir": str(state_path(ROOT, "evidence")),
-        "projects": [{"subscription_id": setup["subscription_ids"][0],
-                      "resource_id": lab["project_id"], "endpoint": lab["project_endpoint"]}],
+        "projects": [
+            {"subscription_id": project["subscription_id"],
+             "resource_id": project["project_id"], "endpoint": project["project_endpoint"]}
+            for project in foundry_projects(lab)
+        ] if lab.get("projects") else [
+            {"subscription_id": setup["subscription_ids"][0],
+             "resource_id": lab["project_id"], "endpoint": lab["project_endpoint"]}
+        ],
         "allowed_models": [{"name": lab["model"], "version": lab["model_version"]}],
         "report_cost_history": True, "agent365_registry": agent365_registry,
     }
@@ -204,37 +233,17 @@ def collect_live(
         settings["admin_evidence_files"] = admin_files
     state = state_path(ROOT, "demo")
     state.mkdir(parents=True, exist_ok=True)
-    if "saas" in options:
+    collect_admin = options.get("collect_admin_evidence", "saas" in options)
+    if type(collect_admin) is not bool:
+        raise ValueError("collect_admin_evidence는 true 또는 false여야 합니다.")
+    if collect_admin:
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-        for script, key, suffix, extra in (
-            ("export_copilot_inventory.py", "copilot_inventory_files", "copilot", ["--include-evaluations"]),
-            ("export_report_evidence.py", "report_evidence_files", "conditional-access", ["--conditional-access"]),
-        ):
-            if script == "export_copilot_inventory.py" and options.get("copilot_evaluation_cli"):
-                extra = [
-                    *extra, "--evaluation-cli", options["copilot_evaluation_cli"],
-                    "--evaluation-project", options["copilot_evaluation_project"],
-                ]
-            export_path = state / f"{suffix}-{stamp}.json"
-            status = child([
-                str(ROOT / "scripts" / script), "--tenant-id", setup["tenant_id"],
-                "--approved", "--output", str(export_path), *extra,
-            ])
-            if status not in (0, 2) or not export_path.is_file():
-                raise RuntimeError("별도 관리자 증적 내보내기 실패; 진단 SP·수동 값으로 대체하지 않음")
-            settings[key] = [str(export_path)]
-        for script, extra in (
-            ("export_admin_environments.py", []),
-            ("export_dlp_policies.py", ["--approved"]),
-        ):
-            export_path = state / f"{script.removesuffix('.py')}-{stamp}.json"
-            status = child([
-                str(ROOT / "scripts" / script), "--tenant-id", setup["tenant_id"],
-                "--output", str(export_path), *extra,
-            ])
-            if status not in (0, 2) or not export_path.is_file():
-                raise RuntimeError("관리자 환경·DLP API 내보내기 실패")
-            settings.setdefault("admin_evidence_files", []).append(str(export_path))
+        settings.update(export_admin_evidence(
+            ROOT, setup["tenant_id"], state / ("admin-" + stamp), child,
+            previous_admin_files=[Path(path) for path in admin_files],
+            evaluation_cli=Path(options["copilot_evaluation_cli"]) if options.get("copilot_evaluation_cli") else None,
+            evaluation_project=Path(options["copilot_evaluation_project"]) if options.get("copilot_evaluation_project") else None,
+        ))
     config_path = state / "lab-collection.yaml"
     config_path.write_text(yaml.safe_dump(settings, allow_unicode=True), encoding="utf-8")
     projects_path = state / "lab-projects.json"

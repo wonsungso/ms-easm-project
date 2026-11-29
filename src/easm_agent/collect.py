@@ -92,7 +92,7 @@ def collect_subscription(
     except AccessError as exc:
         result.facts["inventory_complete"] = False
         result.issues.append(issue(http, "subscription", sid, exc, ("Reader",)))
-    except (ValueError, KeyError, TypeError, ClientAuthenticationError) as exc:
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError, ClientAuthenticationError) as exc:
         result.facts["inventory_complete"] = False
         result.issues.append(Issue(
             subscription_id=sid, collector="subscription", target=sid, reason="error",
@@ -116,10 +116,15 @@ def collect(settings: Settings, credential: Credential, now: datetime | None = N
         http = ReaderHTTP(credential)
         try:
             rows = http.list_arm(ARM + "/subscriptions?api-version=2022-12-01")
-            subscriptions = [
-                row["subscriptionId"].lower() for row in rows
-                if row.get("tenantId", "").lower() == settings.tenant_id and row.get("state") == "Enabled"
-            ]
+            subscriptions = []
+            for row in rows:
+                if row.get("state") != "Enabled":
+                    continue
+                if any(not isinstance(row.get(key), str) or not row[key]
+                       for key in ("subscriptionId", "tenantId")):
+                    raise AccessError("error", "활성 구독 응답의 구독·테넌트 ID 형식 미확인")
+                if row["tenantId"].lower() == settings.tenant_id:
+                    subscriptions.append(row["subscriptionId"].lower())
         finally:
             http.close()
     if not subscriptions:

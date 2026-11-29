@@ -21,10 +21,11 @@ from azure.ai.projects.models import (
     VersionSelector,
 )
 from azure.core.exceptions import ResourceNotFoundError
-from azure.identity import DefaultAzureCredential
+from azure.identity import AzureCliCredential
 from openai import OpenAI, RateLimitError
 from openai.types.responses import Response
 
+from demo.infrastructure import foundry_projects
 from demo.manage import ROOT, save
 from easm_agent.paths import state_path
 from scripts.setup_account import AzureCLI
@@ -164,15 +165,23 @@ def expand(*, administrator_cli: Any | None = None) -> None:
     state_file = receipts / "state.json"
     state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.is_file() else {"foundry": []}
     state = {"foundry": state["foundry"]}
-    with DefaultAzureCredential() as credential:
-        with AIProjectClient(
-            endpoint=lab["project_endpoint"], credential=credential, allow_preview=True,
-        ) as project:
-            for entry in (entry for entry in catalog if entry["platform"] == "foundry"):
+    projects = foundry_projects(lab)
+    with AzureCliCredential(tenant_id=setup["tenant_id"]) as credential:
+        for entry in (entry for entry in catalog if entry["platform"] == "foundry"):
+            slot = entry.get("subscription_index", 1)
+            if type(slot) is not int or not 1 <= slot <= len(projects):
+                raise ValueError("Agent의 승인된 Foundry 구독 번호가 잘못되었습니다.")
+            target = projects[slot - 1]
+            evaluation_directory = receipts if slot == 1 else receipts / f"subscription-{slot}"
+            with AIProjectClient(
+                endpoint=target["project_endpoint"], credential=credential, allow_preview=True,
+            ) as project:
                 try:
                     versions = list(project.agents.list_versions(agent_name=entry["id"]))
                 except ResourceNotFoundError:
                     versions = []
+                if any((version.metadata or {}).get("easmagent-lab") != lab["lab_id"] for version in versions):
+                    raise RuntimeError("동명 Foundry Agent의 데모 소유 태그가 다릅니다.")
                 match = next((
                     version for version in versions
                     if version.metadata and version.metadata.get("sample_revision") == agent_revision(entry)
@@ -194,6 +203,7 @@ def expand(*, administrator_cli: Any | None = None) -> None:
                 previous = next((
                     row for row in state["foundry"]
                     if row["agent_id"] == agent.id and row["agent_version"] == match.version
+                    and row.get("project_id", lab["project_id"]) == target["project_id"]
                     and row["smoke_status"] in ("completed", "skipped_tool_agent")
                     and (not entry["evaluate"] or row["evaluation_status"] == "completed")
                 ), None)
@@ -202,7 +212,7 @@ def expand(*, administrator_cli: Any | None = None) -> None:
                     continue
                 project.agents.update_details(agent_name=entry["id"], agent_endpoint=endpoint(match.version))
                 print("챗봇 endpoint 버전 연결: " + entry["id"], flush=True)
-                evaluation = evaluate_agent(project, entry, match.version, receipts) if entry["evaluate"] else None
+                evaluation = evaluate_agent(project, entry, match.version, evaluation_directory) if entry["evaluate"] else None
                 reply = None
                 if entry.get("agent_tool"):
                     # 도구 Agent는 구성만 수집 대상이다. 함수 호출/MCP 승인 요청은 text 답변이 없으므로 대화를 생략한다.
@@ -220,6 +230,7 @@ def expand(*, administrator_cli: Any | None = None) -> None:
                             raise RuntimeError("Foundry 챗봇 대화 확인 실패")
                         reply = response.output_text
                 row = {
+                    "project_id": target["project_id"], "subscription_index": slot,
                     "agent_id": agent.id, "agent_name": entry["name"], "agent_version": match.version,
                     "evaluation_run_id": evaluation["run_id"] if evaluation else None,
                     "evaluation_status": evaluation["status"] if evaluation else "not_run",
@@ -237,12 +248,113 @@ def expand(*, administrator_cli: Any | None = None) -> None:
     save(state_path(ROOT, "demo", "lab.json"), lab)
 
 
+def remove_source_copies(inventory_path: Path, confirmed_lab_id: str, approved_agents: list[str]) -> None:
+    setup = json.loads(state_path(ROOT, "setup.json").read_text(encoding="utf-8-sig"))
+    lab = json.loads(state_path(ROOT, "demo", "lab.json").read_text(encoding="utf-8"))
+    inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+    catalog = json.loads((ROOT / "demo" / "catalog.json").read_text(encoding="utf-8"))
+    projects = foundry_projects(lab)
+    entries = {entry["id"]: entry for entry in catalog if entry.get("subscription_index", 1) != 1}
+    if (
+        len(projects) != 3 or confirmed_lab_id != lab["lab_id"]
+        or inventory["lab_id"] != lab["lab_id"] or inventory["tenant_id"] != setup["tenant_id"]
+        or inventory["project_id"] != projects[0]["project_id"]
+        or len(approved_agents) != len(set(approved_agents)) or set(approved_agents) != entries.keys()
+    ):
+        raise ValueError("원본 Agent 삭제 승인·소유권 스냅샷·분산 대상이 일치하지 않습니다.")
+    cli = AzureCLI()
+    if cli.run("account", "show")["tenantId"].casefold() != setup["tenant_id"].casefold():
+        raise ValueError("원본 Agent 삭제 관리자의 테넌트가 다릅니다.")
+    for target in projects:
+        account = cli.run("rest", "--method", "GET", "--url",
+                          "https://management.azure.com" + target["account_id"] + "?api-version=2025-06-01")
+        if (account.get("tags") or {}).get("easmagent-lab") != confirmed_lab_id:
+            raise ValueError("원본 또는 대상 계정의 현재 소유 태그가 다릅니다.")
+    snapshots = {agent["name"]: agent for agent in inventory["agents"]}
+    cleanup_path = state_path(ROOT, "demo", "redistribution", "cleanup.json")
+    cleanup_path.parent.mkdir(parents=True, exist_ok=True)
+    previous = json.loads(cleanup_path.read_text(encoding="utf-8")) if cleanup_path.is_file() else {}
+    if previous and previous["source_project_id"] != projects[0]["project_id"]:
+        raise ValueError("기존 정리 영수증의 원본 프로젝트가 다릅니다.")
+    verified = {row["agent_id"]: row for row in previous.get("agents", [])
+                if row["status"] == "deleted_verified"}
+    removed = []
+    with AzureCliCredential(tenant_id=setup["tenant_id"]) as credential, AIProjectClient(
+        endpoint=projects[0]["project_endpoint"], credential=credential, allow_preview=True,
+    ) as source:
+        for name in approved_agents:
+            entry = entries[name]
+            target = projects[entry["subscription_index"] - 1]
+            with AIProjectClient(endpoint=target["project_endpoint"], credential=credential, allow_preview=True) as client:
+                version = next((
+                    item for item in client.agents.list_versions(agent_name=name)
+                    if (item.metadata or {}).get("sample_revision") == agent_revision(entry)
+                ), None)
+                expected_tools = [tool.as_dict() for tool in agent_tools(entry) or []]
+                if (
+                    version is None or (version.metadata or {}).get("easmagent-lab") != confirmed_lab_id
+                    or version.definition.model != entry.get("model_deployment", lab["deployment_name"])
+                    or version.definition.instructions != entry["instructions"]
+                    or [tool.as_dict() for tool in version.definition.tools or []] != expected_tools
+                    or bool(version.description) != bool(entry.get("description"))
+                    or client.agents.get(agent_name=name).id != name
+                ):
+                    raise RuntimeError("대상 Agent의 모델·지침·도구·설명·소유권 확인 실패: " + name)
+                receipts = [row for row in lab["chatbot_agents"]
+                            if row["agent_id"] == name and row.get("project_id") == target["project_id"]
+                            and row["agent_version"] == version.version
+                            and row["smoke_status"] in ("completed", "skipped_tool_agent")
+                            and (not entry["evaluate"] or row["evaluation_status"] == "completed")]
+                if len(receipts) != 1:
+                    raise RuntimeError("대상 Agent의 해당 프로젝트 실제 검증 영수증이 없습니다: " + name)
+            try:
+                versions = list(source.agents.list_versions(agent_name=name))
+            except ResourceNotFoundError:
+                versions = []
+            if not versions:
+                removed.append(verified.get(name, {"agent_id": name, "status": "already_absent"}))
+                save(cleanup_path, {"source_project_id": projects[0]["project_id"], "agents": removed})
+                continue
+            initial = snapshots.get(name)
+            if initial is None or {
+                (version.version, version.definition.model, (version.metadata or {}).get("easmagent-lab"))
+                for version in versions
+            } != {(version["version"], version["model"], version["lab_id"]) for version in initial["versions"]}:
+                raise RuntimeError("삭제 승인 이후 원본 Agent 버전·모델·소유권이 변경되었습니다: " + name)
+            if any((version.metadata or {}).get("easmagent-lab") != confirmed_lab_id for version in versions):
+                raise RuntimeError("원본 Agent의 데모 소유 태그가 다릅니다: " + name)
+            source.agents.delete(agent_name=name)
+            deadline = time.monotonic() + 120
+            while time.monotonic() < deadline:
+                try:
+                    source.agents.get(agent_name=name)
+                except ResourceNotFoundError:
+                    break
+                time.sleep(5)
+            else:
+                raise RuntimeError("원본 Agent 삭제 후 부재를 확인하지 못했습니다: " + name)
+            removed.append({"agent_id": name, "status": "deleted_verified", "verified_at": datetime.now(UTC).isoformat()})
+            save(cleanup_path, {"source_project_id": projects[0]["project_id"], "agents": removed})
+            print("이동한 원본 Agent 부재 확인: " + name, flush=True)
+    lab["source_cleanup_complete"] = True
+    save(state_path(ROOT, "demo", "lab.json"), lab)
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="관리자 전용: 승인된 Foundry Agent 샘플 8개 준비")
+    parser = argparse.ArgumentParser(description="관리자 전용: 승인된 3개 구독에 Foundry Agent 샘플 준비")
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--remove-source-copies", action="store_true")
+    parser.add_argument("--source-inventory", type=Path)
+    parser.add_argument("--confirm-lab-id")
+    parser.add_argument("--agents", nargs="+")
     args = parser.parse_args()
     if not args.apply:
         parser.error("승인한 샘플 변경에는 --apply가 필요합니다.")
+    if args.remove_source_copies:
+        if not args.source_inventory or not args.confirm_lab_id or not args.agents:
+            parser.error("원본 삭제에는 --source-inventory, --confirm-lab-id, --agents가 필요합니다.")
+        remove_source_copies(args.source_inventory, args.confirm_lab_id, args.agents)
+        return 0
     validation = state_path(ROOT, "demo", "validation.json")
     if not validation.is_file() or not json.loads(validation.read_text())["passed"]:
         raise RuntimeError("배포 전 검증이 필요합니다.")

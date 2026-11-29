@@ -62,14 +62,23 @@ class InventoryCollector:
                 if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
                     raise AccessError("error", "Resource Graph data 배열 형식 불일치")
                 for row in rows:
-                    if row.get("subscriptionId", "").lower() != sid:
+                    if any(not isinstance(row.get(field), str) or not row[field]
+                           for field in ("id", "type", "subscriptionId")):
+                        raise AccessError("error", "Resource Graph 리소스 ID·유형·구독 필수 문자열 형식 불일치")
+                    if row["subscriptionId"].lower() != sid:
                         raise AccessError("error", "요청 구독 밖 Resource Graph 응답")
+                    if row["type"].lower() == RESOURCE_TYPES[0] and (
+                        not isinstance(row.get("kind"), str) or not row["kind"]
+                    ):
+                        raise AccessError("error", "Azure AI 계정 kind 미확인 - 수집 대상 없음으로 추정하지 않음")
                     result.facts.setdefault("inventory_evidence", []).append({
                         "resource_id": row["id"],
                         "evidence_refs": [self.http.last_ref] if self.http.last_ref else [],
                     })
                 result.resources.extend(rows)
                 continuation = page.get("$skipToken")
+                if continuation is not None and not isinstance(continuation, str):
+                    raise AccessError("error", "Resource Graph 페이지 토큰 형식 불일치")
                 if not continuation:
                     if str(page.get("resultTruncated", "false")).lower() == "true":
                         raise AccessError("error", "Resource Graph 결과 잘림; 연속 토큰 없음")

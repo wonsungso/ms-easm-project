@@ -117,7 +117,7 @@ class ProposalCollector:
                         "BI-SY-11": "proposal_safety_complete", "OE-SY-20": "proposal_monitoring_complete",
                         "BI-SY-14": "proposal_policy_subscriptions",
                     }[name], []).append(sid)
-                except AccessError as exc:
+                except (AccessError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
                     result.issues.append(issue(self.http, "proposal_" + name, sid, exc, self.required_roles))
                     result.facts.setdefault("proposal_incomplete", []).append(name)
         result.facts["target_property_evidence"] = [

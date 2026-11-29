@@ -19,6 +19,7 @@ API 필드 미제공·조회 실패는 사유와 `null`로 보존합니다. **�
 | 아래 Step 1~6 | 준비·연결·수집·결과 확인·정리 |
 | [점검 항목 상세](docs/checklist.md) | 항목별 계산 방식·한계·확인 화면 |
 | [API 참고](docs/api-notes.md) | API·권한·평가·PPT 작성 계약 |
+| [PPTX 작성 지침](docs/pptx-skill.md) | Excel 근거·템플릿 제목 보존·경영진 문장 작성 기준 |
 | [이기종 에이전트 설정](docs/connected-platforms.md) | 기존 AWS·Snowflake 워크로드 연결·화면별 설정 |
 | [개발용 데모](demo/README.md) | 개발·검증 전용 테스트 환경. 고객 진단에는 불필요 |
 
@@ -195,52 +196,30 @@ bash setup.sh apply
 
 ## Step 5. <span style="background-color: #fff5b1; color: #24292f;">[MS EASM 관리자]</span> <span style="background-color: #ddf4ff; color: #24292f;">[Codespaces]</span> - 수집·보고서 확정
 
-| 수집 대상 | 인증·범위 |
-| --- | --- |
-| Microsoft Foundry·Entra Agent ID | Step 4의 진단 앱 읽기 권한. 기본 범위는 접근 가능한 활성 구독이며 `setup.json`에 구독을 지정하면 해당 범위 사용 |
-| Microsoft 365 Copilot Agent Builder·Copilot Studio | 별도 `Global Reader` 또는 `AI Reader` 사용자의 위임 읽기 내보내기 필요. V1 봇 제외 |
-| Agent 365 패키지(AWS·Snowflake 포함) | `CopilotPackages.Read.All` 애플리케이션 권한·관리자 동의 및 Agent 365 라이선스(E7 포함 가능) |
-| Power Platform 관리 구성(환경·역할·DLP) | 승인된 별도 관리자 읽기 증적. 진단 앱에 관리자 역할을 부여하지 않음 |
+[통합 수집 스크립트](scripts/collect_assessment.py) 실행 시 관리자 API 읽기, 진단 SP 수집, 평가·보고서 생성을 순서대로 실행합니다.
 
-### 관리자 위임 읽기 내보내기
+### 관리자 실행 명령
 
-승인 관리자 터미널에서 API를 읽어 JSON을 수집 환경으로 전달합니다. 도구는 프로젝트에 포함되며 고객 ZIP에는 없습니다. **API 조회 파일은 A, 실제 화면 증적은 E**입니다. 토큰·사람 정보·대화는 저장하지 않습니다.
-
-```powershell
-az login --tenant "<테넌트 ID>"
-```
-
-| 내보내기 | 명령 | 반영 항목 |
-| --- | --- | --- |
-| Copilot 인벤토리·기존 평가 | `python scripts\export_copilot_inventory.py --tenant-id "<테넌트 ID>" --output copilot-inventory.json --approved --include-evaluations --evaluation-client-id "<읽기 앱 Client ID>"` | DS-SY-04~06, BI-SY-09·10·12·13, DP-SY-15, OE-SY-19·22 |
-| 관리 환경 | `python scripts\export_admin_environments.py --tenant-id "<테넌트 ID>" --output environments.json` | DLP 분모·Copilot 지역 |
-| DLP 정책 | `python scripts\export_dlp_policies.py --tenant-id "<테넌트 ID>" --output dlp-policies.json --approved` | DS-SY-02 |
-
-- **평가 이력:** 새 평가를 실행하지 않습니다. 기본은 Standard 하니스이며 별도 읽기 앱은 `--evaluation-client-id`로 지정합니다. 성공한 빈 목록은 0건, 실패는 `null`입니다. 권한·공식 CLI 읽기는 [API 참고](docs/api-notes.md#copilot-인벤토리)를 따릅니다.
-- **실제 화면 증적:** 승인된 검토 화면은 `--copilot-review-file <검토증적.json>`으로 첨부합니다. 같은 Agent의 API 결과와 상충하면 판정을 보류합니다.
-- **수집 후 첨부:** `package --admin-evidence-file <파일> --tenant-id "<테넌트 ID>" --reassess`로 재평가합니다.
-- **Agent 365:** 기본 권한에 없으므로 승인된 관리자가 `customer-setup` 폴더에서 `bash setup.sh plan --agent365-reader` 확인 후 `bash setup.sh apply --agent365-reader`를 실행합니다. AWS·Snowflake는 [Step 1](#step-1) 완료 후 수집합니다.
-
-### 진단 앱 수집
-
-- **준비:** 고객이 반환한 `setup.json`을 저장소의 **.easm-agent/setup.json**으로 저장합니다.
-- **실행:** **Step 2에서 사용한 동일 Codespaces 터미널의 저장소 루트**에서 아래를 실행합니다. Step 2의 개인키 암호를 재입력합니다.
+1. 고객이 반환한 `setup.json`을 `.easm-agent/setup.json`에 저장합니다.
+2. **Step 2에서 사용한 동일 Codespaces 터미널의 저장소 루트**에서 실행합니다.
 
 ```bash
-export AZURE_TENANT_ID='<고객 테넌트 ID>'
-export AZURE_CLIENT_ID='<진단 앱의 애플리케이션(클라이언트) ID>'
-export AZURE_CLIENT_CERTIFICATE_PATH
-read -r -s -p 'Certificate password: ' AZURE_CLIENT_CERTIFICATE_PASSWORD; printf '\n'
-export AZURE_CLIENT_CERTIFICATE_PASSWORD
-unset AZURE_CLIENT_SECRET AZURE_FEDERATED_TOKEN_FILE
+# 고객 테넌트에 이미 로그인했다면 생략
+az login --tenant "<고객 테넌트 ID>" --use-device-code --allow-no-subscriptions
 
-AZURE_CLIENT_CERTIFICATE_PATH="$(python3 scripts/certificate_path.py)" &&
-bash scripts/setup.sh verify --certificate-path "$AZURE_CLIENT_CERTIFICATE_PATH" &&
-easm-agent collect --setup-file .easm-agent/setup.json \
-  --copilot-inventory-file copilot-inventory.json --agent365-registry --output-dir output
+# 수집은 이 명령 하나로 실행
+python3 -m scripts.collect_assessment
 ```
 
-환경·DLP 파일은 각각 `--admin-evidence-file <파일>`로 전달합니다. 사용하지 않는 선택 옵션은 생략합니다. `collect --copilot-only --tenant-id "<테넌트 ID>" --copilot-inventory-file <파일>`은 Azure·Graph를 호출하지 않습니다.
+Step 2 인증서 경로는 자동으로 찾으며 암호만 입력합니다. Windows 관리자 터미널에서는 `python -m scripts.collect_assessment`를 사용합니다. 기존 보고서를 정리하려면 `--clean-output`을 추가합니다. **새 결과 검증 후 기존 보고서만 삭제**하므로 수집 실패 시 기존 파일은 유지됩니다.
+
+| 자동 수행 | 실행 신원·조건 |
+| --- | --- |
+| Copilot 인벤토리·기존 평가, 환경·DLP, 조건부 접근 읽기 | 승인된 관리자 Azure CLI 로그인. 항목에 필요한 Global Reader·AI Reader·Power Platform 읽기 권한 필요 |
+| Foundry·Entra·Agent 365·비용·로그·보안 읽기 | Step 4에서 준비한 진단 SP와 기존 인증서. 구독은 setup.json 범위 사용 |
+| 26개 항목 평가·Excel·PPT·JSON 생성 | 미조회·권한 부족·빈 분모는 null·사유 유지. 새 평가 실행·리소스 배포·역할 부여 없음 |
+
+기존 인증서 대신 일회성 인증서가 필요한 **승인된 진단 앱 소유 관리자**는 `--temporary-certificate`를 사용할 수 있습니다. 이 옵션만 진단 앱에 임시 공개 인증서를 추가하고 종료 후 제거하며 개인키는 저장소 밖에 보관·정리합니다. 상세 읽기·평가 옵션은 [API 참고](docs/api-notes.md#관리자-읽기-내보내기)를 따릅니다.
 
 ![Codespaces 점검·수집 완료 예시](docs/imgs/21-codespaces-collection-success.png)
 
@@ -252,6 +231,8 @@ easm-agent collect --setup-file .easm-agent/setup.json \
 
 [PPT 템플릿](docs/assessment-report-template.pptx)의 디자인·수동 자료는 유지하며 API 측정값·종속 점수를 갱신합니다. 인터뷰·문서·인용은 API 검증 결과가 아닙니다.
 
+LLM으로 경영진용 사본을 작성할 때는 모델에 [PPTX 작성 지침](docs/pptx-skill.md)을 먼저 읽도록 지정합니다. 관리자가 문서를 수정하면 다음 작성 요청부터 변경된 기준을 적용할 수 있습니다. 자동 `deck` 명령은 LLM을 호출하지 않습니다.
+
 종료 코드는 `0` 정상, `2` 부분 수집·판정 보류입니다. 설정·템플릿·쓰기 오류는 실패로 종료합니다. `NOT_CHECKED`는 대상 없음·프로젝트 미지정이며 수집을 계속합니다. 조회 실패·빈 분모는 0이 아니라 사유와 함께 보존합니다.
 
 ### 중요 - 인터뷰 입력 후 PPT 재생성
@@ -260,12 +241,12 @@ easm-agent collect --setup-file .easm-agent/setup.json \
 
 | 구분 | 입력·결과 위치 |
 | --- | --- |
-| System Evidence 26개 | `2_SE 원천데이터` F열의 충족 분자·측정 분모, `3_SE 판정`의 결과·근거(자동 반영, 수기 조정 금지) |
+| System Evidence 26개 | API 분자·분모는 `2_SE 원천데이터` F열에 자동 기록. △ 항목의 수동 점수는 `3_SE 판정` J열에 입력하여 최종 판정에 반영 |
 | 인터뷰 54개 | `4_프로세스 점수` F열 응답 점수, G/H/I열 문서·시스템·개선 이력 확인, M열 근거 |
 | 문서·인용 | `5_문서 실사`, `6_인터뷰 기록` |
 | 수집 증적 | 뒤에 추가되는 `8_수집결과 근거`, `8a_수집 Raw 데이터`, `8b_수집이슈 Raw 데이터`, `8c_필드누락사유` |
 
-새 보고서는 수동 예시 대신 빈 입력란을 사용합니다. API 입력은 수기 조정하지 않으며, 미확인·빈 분모는 `N/A`와 사유로 남깁니다.
+API 분자·분모는 수기 조정하지 않습니다. △ 항목의 수동 판정은 API 원천과 구분하며, 미확인·빈 분모는 `N/A`와 사유로 남깁니다.
 
 | 순서 | 작업 |
 | --- | --- |
@@ -301,13 +282,21 @@ easm-agent deck --output-dir output --customer "<고객사명>"
 
 | 표기 | 의미 |
 | --- | --- |
-| A | API 자동 조회. 승인된 위임 사용자의 API 조회 파일 포함 |
-| E | Export. 실제 관리 화면 확인·수동 내보내기 증적 |
-| △ | 운영자 확인. 담당자 확인 참고치이며 판정에서 제외 |
-| X | 측정 불가. 측정 범위 안이나 조회 실패 |
-| 해당 없음 | 플랫폼이 측정 범위 밖이거나 API 필드 미지원. 구체 사유는 비고·근거·JSON에 유지 |
+| A | 자동수집. 승인된 위임 사용자의 API 조회 파일 포함 |
+| △ | 운영자 직접 확인. 해당 항목의 수동 점수를 최종 판정에 반영 |
+| X | 수집 대상이지만 조회 실패·권한 부족·필수 값 미확인으로 값을 확보하지 못함 |
+| 미대상 | 해당 항목·플랫폼을 수집 범위에 포함하지 않음. 적용 대상 없음·범위 밖·현재 수집 경로 없음 |
 
-**L5는 API 구성·기록 충족률 100%이며 조직 성숙도·실제 실행 성공이 아닙니다.** 패키지 수·플랫폼 원본 ID·Entra ID의 단위는 [API 참고](docs/api-notes.md#이기종-agent)를 따릅니다.
+**수동 점수 반영**
+
+1. `2c_수집 매트릭스`에서 대상 항목의 플랫폼 셀을 `△`로 선택합니다.
+2. `3_SE 판정`의 같은 항목 **J열(수동 점수)** 에 **1~5 정수** 를 입력합니다.
+3. K열 최종 판정·단계 평균·보고서 점수에 반영됩니다. 하나의 플랫폼만 △여도 **항목 전체 점수** 를 대체합니다.
+
+△인데 점수가 없으면 N/A입니다. △가 없으면 J열 점수는 무시하고 자동 판정을 사용합니다. X·미대상만 있는 항목은 N/A이며 두 표기의 사유를 구분해 보존합니다.
+자동 판정·API 분자·분모는 그대로 보존합니다. 재생성 시 `--interview-workbook "<수정한 Excel>"`로 입력본을 지정하면 수동 점수와 △를 유지합니다.
+
+**자동 판정 L5는 API 구성·기록 충족률 100%, 수동 L5는 운영자의 직접 판정입니다.** 둘 다 조직 성숙도·실제 실행 성공을 입증하지 않습니다. 패키지·Agent ID 단위는 [API 참고](docs/api-notes.md#이기종-agent)를 따릅니다.
 
 ### 종료 후 정리
 

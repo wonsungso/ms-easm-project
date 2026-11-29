@@ -35,10 +35,16 @@ def list_data(
         page = payload.get("data")
         if not isinstance(page, list) or not all(isinstance(row, dict) for row in page):
             raise AccessError("error", "Foundry v1 data 배열 형식 불일치")
+        if "has_more" in payload and type(payload["has_more"]) is not bool:
+            raise AccessError("error", "Foundry 페이지 has_more 형식 불일치")
+        if not page and payload.get("has_more") is True:
+            raise AccessError("error", "Foundry 빈 페이지와 has_more 응답 모순")
         rows.extend(page)
         if not page or payload.get("has_more") is False:
             break
         after = payload.get("last_id")
+        if after is not None and not isinstance(after, str):
+            raise AccessError("error", "Foundry 페이지 커서 형식 불일치")
         if not after:
             if payload.get("has_more"):
                 raise AccessError("error", "Foundry 페이지 커서 없음")
@@ -102,6 +108,60 @@ class FoundryCollector:
     ) -> None:
         self.http, self.resources, self.settings, self.now = http, resources, settings, now
 
+    def collect_agent(self, project: dict[str, Any], row: dict[str, Any], result: Collection) -> None:
+        endpoint = project["endpoint"]
+        if self.settings.foundry_profile == "classic_v1":
+            versions = [row]
+        else:
+            versions = list_data(self.http, endpoint, "/agents/" + quote(row["name"], safe="") + "/versions")
+        if not versions:
+            raise AccessError("not_found", "등록 Agent의 버전 목록이 비어 있음 - Agent 누락으로 처리하지 않음")
+        version = versions[0]
+        definition = version.get("definition") or version
+        metadata = version.get("metadata") or {}
+        if not isinstance(definition, dict) or not isinstance(metadata, dict):
+            raise AccessError("error", "Foundry Agent 정의·메타데이터 객체 형식 불일치")
+        tags = {**project["tags"], **{
+            key: value for key, value in metadata.items() if isinstance(value, str)
+        }}
+        model_name = definition.get("model")
+        matching = [
+            item for item in result.deployments
+            if item.name == model_name and project["id"].lower().startswith(item.account_id.lower() + "/")
+        ]
+        raw_tools = definition.get("tools")
+        if raw_tools is not None and (
+            not isinstance(raw_tools, list) or not all(isinstance(tool, dict) for tool in raw_tools)
+        ):
+            raise AccessError("error", "Foundry Agent tools 배열 형식 불일치")
+        tool_types = [
+            tool.get("type") or tool.get("kind") for tool in raw_tools
+        ] if isinstance(raw_tools, list) else None
+        if tool_types is not None and any(value is None for value in tool_types):
+            tool_types = None
+        record = AgentEvidence(
+            collected_at=self.now, tenant_id=self.settings.tenant_id,
+            subscription_id=project["subscriptionId"], platform="foundry",
+            resource_group=project["id"].split("/")[4],
+            agent_id=row["id"], agent_name=version.get("name") or row["name"],
+            agent_version=version.get("version"),
+            resource_id=project["id"], hosting_type="Microsoft Foundry Agent Service",
+            owner=redact(tags.get("owner")), sponsor=redact(tags.get("sponsor")),
+            tags=redact(tags), model=matching[0].model if len(matching) == 1 else model_name,
+            model_version=matching[0].version if len(matching) == 1 else None,
+            model_resource_id=matching[0].account_id if len(matching) == 1 else None,
+            guardrail_applied=True if len(matching) == 1 and matching[0].rai_policy else None,
+            tools=tool_types, created_at=timestamp(version.get("created_at")),
+            detection_confidence="tag",
+            evidence_refs=[self.http.last_ref] if self.http.last_ref else [],
+            se_codes=["DS-SY-04", "BI-SY-09", "BI-SY-10", "OE-SY-18", "OT-SY-23", "OT-SY-24"],
+        ).mark_unknowns()
+        record.unavailable(
+            "deployed_at", "not_found", "Agent 버전 생성 시각은 실제 운영 배포 시각의 증거가 아님",
+        )
+        result.agents.append(record)
+        result.proposal_observations.extend(self.tool_observations(project, record, raw_tools))
+
     def discover(self, subscriptions: Sequence[str]) -> Collection:
         result = Collection(collected_at=self.now)
         accounts = [
@@ -134,13 +194,18 @@ class FoundryCollector:
                         version_upgrade_option=properties.get("versionUpgradeOption"),
                         evidence_refs=[self.http.last_ref] if self.http.last_ref else [],
                     ))
-            except AccessError as exc:
+            except (AccessError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
                 deployment_complete = False
                 result.issues.append(issue(self.http, "model_deployments", rid, exc, ("Reader",)))
             if account.get("kind", "").lower() != "aiservices":
                 continue
             try:
-                for project in self.http.list_arm(ARM + rid + "/projects?api-version=2025-06-01"):
+                project_rows = self.http.list_arm(ARM + rid + "/projects?api-version=2025-06-01")
+            except (AccessError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+                result.issues.append(issue(self.http, "foundry_projects", rid, exc, self.required_roles))
+                project_rows = []
+            for project in project_rows:
+                try:
                     detail = self.http.request("GET", ARM + project["id"] + "?api-version=2025-06-01")
                     endpoints = (detail.get("properties") or {}).get("endpoints") or {}
                     candidates = [
@@ -155,8 +220,8 @@ class FoundryCollector:
                         "id": project["id"], "subscriptionId": sid, "endpoint": endpoint,
                         "tags": {**(account.get("tags") or {}), **(detail.get("tags") or {})},
                     }
-            except AccessError as exc:
-                result.issues.append(issue(self.http, "foundry_projects", rid, exc, self.required_roles))
+                except (AccessError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+                    result.issues.append(issue(self.http, "foundry_projects", rid, exc, self.required_roles))
         result.facts["deployment_inventory_complete"] = deployment_complete
         complete_projects = []
         for project in projects.values():
@@ -169,56 +234,13 @@ class FoundryCollector:
                     "/agents" if self.settings.foundry_profile == "agents_v1" else "/assistants",
                 )
                 for row in rows:
-                    if self.settings.foundry_profile == "classic_v1":
-                        versions = [row]
-                    else:
-                        versions = list_data(
-                            self.http, endpoint, "/agents/" + quote(row["name"], safe="") + "/versions",
-                        )
-                    for version in versions[:1]:
-                        definition = version.get("definition") or version
-                        metadata = version.get("metadata") or {}
-                        tags = {**project["tags"], **{
-                            key: value for key, value in metadata.items() if isinstance(value, str)
-                        }}
-                        model_name = definition.get("model")
-                        matching = [
-                            item for item in result.deployments
-                            if item.name == model_name and project["id"].lower().startswith(item.account_id.lower() + "/")
-                        ]
-                        raw_tools = definition.get("tools")
-                        tool_types = [
-                            tool.get("type") or tool.get("kind") for tool in raw_tools
-                        ] if isinstance(raw_tools, list) else None
-                        if tool_types is not None and any(value is None for value in tool_types):
-                            tool_types = None
-                        record = AgentEvidence(
-                            collected_at=self.now, tenant_id=self.settings.tenant_id,
-                            subscription_id=project["subscriptionId"], platform="foundry",
-                            resource_group=project["id"].split("/")[4],
-                            agent_id=row["id"], agent_name=version.get("name") or row["name"],
-                            agent_version=version.get("version"),
-                            resource_id=project["id"], hosting_type="Microsoft Foundry Agent Service",
-                            owner=redact(tags.get("owner")), sponsor=redact(tags.get("sponsor")),
-                            tags=redact(tags), model=matching[0].model if len(matching) == 1 else model_name,
-                            model_version=matching[0].version if len(matching) == 1 else None,
-                            model_resource_id=matching[0].account_id if len(matching) == 1 else None,
-                            guardrail_applied=True if len(matching) == 1 and matching[0].rai_policy else None,
-                            tools=tool_types,
-                            created_at=timestamp(version.get("created_at")),
-                            detection_confidence="tag",
-                            evidence_refs=[self.http.last_ref] if self.http.last_ref else [],
-                            se_codes=["DS-SY-04", "BI-SY-09", "BI-SY-10", "OE-SY-18", "OT-SY-23", "OT-SY-24"],
-                        ).mark_unknowns()
-                        record.unavailable(
-                            "deployed_at", "not_found",
-                            "Agent 버전 생성 시각은 실제 운영 배포 시각의 증거가 아님",
-                        )
-                        result.agents.append(record)
-                        result.proposal_observations.extend(
-                            self.tool_observations(project, record, raw_tools),
-                        )
-            except AccessError as exc:
+                    try:
+                        self.collect_agent(project, row, result)
+                    except (AccessError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+                        result.issues.append(issue(
+                            self.http, "foundry_agents", project["id"], exc, self.required_roles,
+                        ))
+            except (AccessError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
                 result.issues.append(issue(self.http, "foundry_agents", project["id"], exc, self.required_roles))
             try:
                 evaluations = list_data(self.http, endpoint, "/openai/v1/evals", api_version=None)
@@ -239,7 +261,7 @@ class FoundryCollector:
                             evidence_refs=[self.http.last_ref] if self.http.last_ref else [],
                         ))
                 complete_projects.append(project["id"])
-            except AccessError as exc:
+            except (AccessError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
                 result.issues.append(issue(self.http, "foundry_evaluations", project["id"], exc, self.required_roles))
         result.facts["evaluation_complete_projects"] = complete_projects
         result.facts["foundry_project_ids"] = [project["id"] for project in projects.values()]

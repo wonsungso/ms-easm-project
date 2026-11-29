@@ -6,9 +6,17 @@ import hashlib
 import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Literal
 
 from easm_agent.agent365_grading import CONNECTED_PLATFORMS
-from easm_agent.models import HOSTED_AGENT_PLATFORMS, Collection, CostHistoryEvidence
+from easm_agent.api_grading import agent_blueprint_ids
+from easm_agent.models import (
+    HOSTED_AGENT_PLATFORMS,
+    AgentEvidence,
+    Collection,
+    CopilotAgentEvidence,
+    CostHistoryEvidence,
+)
 
 
 @dataclass(frozen=True)
@@ -27,8 +35,70 @@ class AgentReportRecord:
     lifecycle_basis: str
     created_at: datetime | None
     last_used_at: datetime | None
+    last_used_source: Literal["native", "agent365"] | None
+    last_used_basis: str
     region: str | None
     evidence_refs: tuple[str, ...]
+
+
+def _linked_usage(
+    data: Collection, agent: AgentEvidence | CopilotAgentEvidence,
+) -> tuple[datetime | None, str, tuple[str, ...]]:
+    if isinstance(agent, AgentEvidence) and agent.last_used_at is not None:
+        return agent.last_used_at, "Agent별 원천 사용 기록 우선", tuple(agent.evidence_refs)
+    if not all(data.facts.get(key) for key in ("agent365_registry_complete", "entra_agents_complete")):
+        return None, "미확인 - 등록부 또는 Graph Agent ID 목록 조회 미완료", ()
+    identities = {identity.identity_id.casefold(): identity for identity in data.entra_agent_identities}
+    if len(identities) != len(data.entra_agent_identities):
+        return None, "미확인 - Graph Agent ID 중복", ()
+    link_refs: set[str] = set()
+    if isinstance(agent, AgentEvidence):
+        if agent.platform != "foundry" or not all(
+            data.facts.get(key) for key in ("entra_blueprints_complete", "agent_inventory_complete")
+        ):
+            return None, "미확인 - Foundry·에이전트 ID 청사진 조회 미완료", ()
+        blueprints = {blueprint.blueprint_id.casefold(): blueprint for blueprint in data.entra_blueprints}
+        blueprint_ids = agent_blueprint_ids(agent, data.entra_blueprints)
+        if len(blueprints) != len(data.entra_blueprints) or len(blueprint_ids) != 1:
+            return None, "미확인 - 구독·계정·프로젝트·Agent의 청사진 연결 없음 또는 모호", ()
+        blueprint_id = next(iter(blueprint_ids))
+        matches = [identity for identity in identities.values()
+                   if (identity.blueprint_id or "").casefold() == blueprint_id]
+        if len(matches) != 1 or sum(
+            blueprint_id in agent_blueprint_ids(other, data.entra_blueprints) for other in data.agents
+        ) != 1:
+            return None, "미확인 - 청사진과 원본 Agent ID의 연결 모호", ()
+        identity = matches[0]
+        platform = "Foundry"
+        link_refs.update(blueprints[blueprint_id].evidence_refs)
+    else:
+        identity = identities.get((agent.entra_agent_id or "").casefold())
+        if identity is None or sum(
+            (other.entra_agent_id or "").casefold() == identity.identity_id.casefold()
+            for other in data.copilot_agents
+        ) != 1:
+            return None, "미확인 - 원본 Bot의 Entra Agent ID 연결 없음 또는 모호", ()
+        platform = {
+            "copilot_studio": "Copilot Studio", "agent_builder": "Microsoft 365 Copilot Agent Builder",
+        }.get(agent.platform)
+        if platform is None:
+            return None, "미확인 - 원본 Copilot 플랫폼 미분류", ()
+    link_refs.update(identity.evidence_refs)
+    packages = [package for package in data.agent365_packages
+                if (package.agent_identity_id or "").casefold() == identity.identity_id.casefold()]
+    if len(packages) != 1 or packages[0].platform != platform:
+        return None, "미확인 - 등록 패키지 ID 연결 없음·모호 또는 플랫폼 불일치", ()
+    package = packages[0]
+    link_refs.update(package.evidence_refs)
+    link_refs.update(package.detail_evidence_refs)
+    refs = tuple(sorted(link_refs))
+    if not package.detail_read_completed:
+        return None, "미확인 - 등록 패키지 상세 ID·버전 검증 미완료", refs
+    if package.last_used_at is None or "last_used_at" in package.field_status:
+        return None, "미확인 - 연결된 등록 패키지의 lastUsedDateTime 미확인", refs
+    if package.last_used_at > data.collected_at:
+        return None, "미확인 - 등록 패키지 사용 시각이 수집 시각보다 미래", refs
+    return package.last_used_at, "Agent 365 패키지 사용 기록 - 정확한 Agent 실행 시각·성공 여부는 별도 확인", refs
 
 
 def agent_report_records(data: Collection) -> list[AgentReportRecord]:
@@ -45,6 +115,7 @@ def agent_report_records(data: Collection) -> list[AgentReportRecord]:
             continue
         foundry_registered = agent.platform == "foundry" and bool(agent.agent_id)
         deployed = agent.deployed_at is not None
+        last_used_at, last_used_basis, usage_refs = _linked_usage(data, agent)
         records.append(AgentReportRecord(
             platform=agent.platform, name=agent.agent_name,
             identifier_sha256=hashlib.sha256(agent.agent_id.encode()).hexdigest(),
@@ -57,13 +128,15 @@ def agent_report_records(data: Collection) -> list[AgentReportRecord]:
             lifecycle_basis=(
                 "Foundry Agent 생성·등록 확인. 실제 배포·채널 게시·실행 성공은 별도 확인"
                 if foundry_registered else "호스트의 배포 기록 기준. 실제 실행 성공은 별도 확인"),
-            created_at=agent.created_at, last_used_at=agent.last_used_at,
+            created_at=agent.created_at, last_used_at=last_used_at, last_used_basis=last_used_basis,
+            last_used_source="native" if agent.last_used_at is not None else "agent365" if last_used_at else None,
             region=regions.get((agent.resource_id or agent.model_resource_id or "").casefold()),
-            evidence_refs=tuple(agent.evidence_refs),
+            evidence_refs=tuple(sorted(set(agent.evidence_refs) | set(usage_refs))),
         ))
     for agent in data.copilot_agents:
         published = True if agent.last_published_at is not None else (
             False if "last_published_at" not in agent.field_status else None)
+        last_used_at, last_used_basis, usage_refs = _linked_usage(data, agent)
         records.append(AgentReportRecord(
             platform=agent.platform, name=agent.display_name or agent.agent_id,
             identifier_sha256=hashlib.sha256(agent.agent_id.encode()).hexdigest(),
@@ -74,9 +147,10 @@ def agent_report_records(data: Collection) -> list[AgentReportRecord]:
                 "미게시 확인" if published is False else "게시 상태 미확인"),
             lifecycle_confirmed=published,
             lifecycle_basis="Copilot 게시 시각 기준. 실제 실행·활동 기록과 구분",
-            created_at=agent.created_at, last_used_at=None,
+            created_at=agent.created_at, last_used_at=last_used_at, last_used_basis=last_used_basis,
+            last_used_source="agent365" if last_used_at else None,
             region=environment_regions.get(agent.environment_id.casefold()),
-            evidence_refs=tuple(agent.evidence_refs),
+            evidence_refs=tuple(sorted(set(agent.evidence_refs) | set(usage_refs))),
         ))
     for package in data.agent365_packages:
         if package.platform not in CONNECTED_PLATFORMS:
@@ -96,6 +170,10 @@ def agent_report_records(data: Collection) -> list[AgentReportRecord]:
             lifecycle_basis="Agent 365 원본 ID 연결 기준. 원본 Published 상태: "
                 + (metadata.published_status or "미확인") + ". 원본 서비스 실행 성공은 별도 확인",
             created_at=metadata.created_at or package.created_at, last_used_at=package.last_used_at,
+            last_used_source="agent365" if package.last_used_at else None,
+            last_used_basis=(
+                "Agent 365 패키지 사용 기록 - 원본 서비스 실행 성공은 별도 확인"
+                if package.last_used_at else "미확인 - 등록 패키지의 lastUsedDateTime 미확인"),
             region=metadata.region, evidence_refs=tuple(package.detail_evidence_refs or package.evidence_refs),
         ))
     return records

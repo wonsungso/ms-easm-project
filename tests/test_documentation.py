@@ -140,15 +140,18 @@ def test_setup_success_example_masks_identifiers_and_covers_all_grants() -> None
     assert screenshot["account_identifiers_masked"] is True
 
 
-def test_ms_collection_step_uses_existing_certificate_without_shell_variable_dependency() -> None:
+def test_ms_collection_step_uses_unified_script_without_manual_exports() -> None:
     readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
     step4 = readme.split("## Step 5.", 1)[1].split("## Step 6.", 1)[0]
     assert "저장소 루트" in step4
     assert "Step 2에서 사용한 동일 Codespaces 터미널" in step4
-    assert 'AZURE_CLIENT_CERTIFICATE_PATH="$(python3 scripts/certificate_path.py)" &&' in step4
+    assert "python3 -m scripts.collect_assessment" in step4
+    assert "Step 2 인증서 경로는 자동으로 찾으며" in step4
     assert "read -r -p '위 인증서의 전체 경로: '" not in step4
     assert "$cert_dir" not in step4
-    assert 'bash scripts/setup.sh verify --certificate-path "$AZURE_CLIENT_CERTIFICATE_PATH" &&' in step4
+    assert "export_copilot_inventory.py" not in step4
+    assert "export_admin_environments.py" not in step4
+    assert "export_dlp_policies.py" not in step4
     assert "(docs/imgs/21-codespaces-collection-success.png)" in step4
 
 
@@ -217,14 +220,17 @@ def test_consolidated_document_links_and_collapsed_demo_are_preserved() -> None:
     root = Path(__file__).parents[1]
     docs = root / "docs"
     assert {path.name for path in docs.glob("*.md")} == {
-        "api-notes.md", "checklist.md", "connected-platforms.md",
+        "api-notes.md", "checklist.md", "connected-platforms.md", "pptx-skill.md",
     }
-    for path in [root / "README.md", *docs.glob("*.md"), *(root / "demo").glob("*.md")]:
+    entry_points = (root / "README.md", root / "AGENTS.md", root / ".github" / "copilot-instructions.md")
+    for path in [*entry_points, *docs.glob("*.md"), *(root / "demo").glob("*.md")]:
         for target in re.findall(r"!?\[[^\]]*\]\(([^)]+)\)", path.read_text(encoding="utf-8")):
             target = unquote(target.split("#", 1)[0].strip("<>"))
             if not target or "://" in target or target.startswith("mailto:"):
                 continue
             assert (path.parent / target).exists(), (path.name, target)
+    for path in entry_points:
+        assert "docs/pptx-skill.md)" in path.read_text(encoding="utf-8")
     readme = (root / "README.md").read_text(encoding="utf-8")
     assert readme.count("<details>") == 3
     assert "<details open" not in readme

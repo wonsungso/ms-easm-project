@@ -23,11 +23,25 @@ from easm_agent import report_narrative as story
 from easm_agent.deck_model import AREAS, _score
 from easm_agent.report_backdata import ReportMetric
 from easm_agent.report_integrated import GRADES, KST, PROCESS, RAW, is_integrated
-from easm_agent.report_story import DEFAULT_CUSTOMER, PENDING_LABEL, DeckData, pct
+from easm_agent.report_story import PENDING_LABEL, DeckData, pct
 
 BIZ_SLIDE_COUNT = 27
 PENDING = PENDING_LABEL
-FOOTNOTE = "API 구성·기록의 조회 범위만 평가하며 정책 승인·실효성·전사 성숙도를 증명하지 않습니다."
+FOOTNOTE = "자동 판정은 API 구성·기록, 수동 판정은 운영자 직접 확인입니다. 정책 승인·실효성·전사 성숙도를 증명하지 않습니다."
+
+# Title and section slots in the approved template, not metric labels or narrative callouts.
+BUSINESS_HEADING_IDS = (
+    (4, 8), (2, 3, 10, 15), (4, 6, 13, 14, 15, 17, 19, 22, 57), (4, 6, 14, 59, 60, 62, 44800, 44802),
+    (24077, 2, 4, 5), (2, 23799, 23844, 23882, 16, 23913, 23948, 23987),
+    (4, 8, 9, 11, 13, 14), (24077, 2, 5, 16), (24077, 2, 59, 24210), (24077, 2, 6, 19),
+    (24077,), (24077,), (4, 8, 9, 11, 13, 14), (24077, 24128, 24184, 24277),
+    (24077, 44575, 44577, 44580, 44584), (24695, 24784, 26830, 28309), (28605, 28612, 28624, 44304),
+    (28947, 29002, 30807, 31522), (31921, 32088, 35421, 35778), (36149, 36156, 36524, 36582),
+    (36783, 36858, 39120, 40395), (4, 8, 9, 11, 13, 14), (24077, 2, 24195),
+    (40874, 6, 45, 52, 59, 45250), (40874, 41073, 41588, 41802, 4, 7, 10),
+    (40874, 43757, 43787, 43841, 43882, 43927, 44002),
+    (40874, 6, 57, 58, 8, 51, 53, 55, 44175, 44177, 44180),
+)
 
 
 @dataclass(frozen=True)
@@ -78,6 +92,12 @@ def workbook_metrics(path: Path) -> dict[str, ReportMetric]:
             code = str(book[GRADES].cell(row, 1).value)
             grade = _score(book[GRADES].cell(row, 21).value)
             ratio = book[GRADES].cell(row, 22).value if grade is not None else None
+            if grade is None:
+                metrics["se." + code] = ReportMetric.model_validate({
+                    "key": "se." + code, "label": code,
+                    "reason": book[GRADES].cell(row, 24).value,
+                    "limitation": str(book[GRADES].cell(row, 13).value or "저장 API 원천 미확인"),
+                })
             first = (row - 5) * 2 + 5
             unit = book[RAW].cell(first, 7).value
             if book[RAW]["M4"].value == "easm_measurement_unit":
@@ -95,6 +115,20 @@ def workbook_metrics(path: Path) -> dict[str, ReportMetric]:
                 metrics[key] = ReportMetric(
                     key=key, label=code, value=value, unit=str(metric_unit), status="observed",
                     reason=None, limitation="저장 Excel의 API 관측값. 실시간 재수집 아님",
+                )
+        if "8a_수집 Raw 데이터" in book.sheetnames and "8b_수집이슈 Raw 데이터" in book.sheetnames:
+            rows = list(book["8a_수집 Raw 데이터"].values)
+            has_cost = any(
+                tuple(row[:5]) == ("subscription_id", "resource_id", "amount", "currency", "usage_date")
+                and index + 1 < len(rows) and isinstance(rows[index + 1][2], (int, float))
+                for index, row in enumerate(rows)
+            )
+            issues = [row[3] for row in book["8b_수집이슈 Raw 데이터"].values if row[1] == "cost"]
+            if has_cost and issues:
+                metrics["cost.billing_scope"] = ReportMetric(
+                    key="cost.billing_scope", label="청구 관측 범위", status="observed", reason=None,
+                    value="partial_missing" if all(reason == "not_found" for reason in issues) else "partial_unavailable",
+                    limitation="저장 Excel의 비용 행과 구독별 비용 수집 이슈. 전체 금액 분모는 미확인",
                 )
     book.close()
     return metrics
@@ -131,6 +165,11 @@ def _number(value: float | int | None, *, level: bool = False) -> str:
 
 
 def _measured_text(data: DeckData, code: str) -> str:
+    item = data.items.get(code)
+    if item and item.status in ("운영자 직접 확인", "수동 점수 미입력"):
+        return item.metric or PENDING
+    if code == "OT-SY-24" and data.score(code) is None:
+        return "N/A - " + data.pending_reason(code)
     value = data.fraction(code) or PENDING
     ratio = data.ratio(code)
     if ratio is None:
@@ -156,6 +195,49 @@ def _walk(shapes: Iterable[BaseShape]) -> Iterator[BaseShape]:
         yield target
         if isinstance(target, GroupShape):
             yield from _walk(target.shapes)
+
+
+def preserve_business_headings(
+    template: Iterable[Slide], output: Iterable[Slide], customer: str, control_count: int,
+) -> None:
+    """Restore the template's heading paragraphs without changing layout or body text."""
+    for page, (source, target, ids) in enumerate(zip(template, output, BUSINESS_HEADING_IDS, strict=True), 1):
+        source_shapes = {shape.shape_id: shape for shape in _walk(source.shapes) if shape.has_text_frame}
+        target_shapes = {shape.shape_id: shape for shape in _walk(target.shapes) if shape.has_text_frame}
+        for identifier in ids:
+            if identifier not in source_shapes or identifier not in target_shapes:
+                raise ValueError(f"{page}번 슬라이드의 고정 제목이 없습니다: {identifier}")
+            original = deepcopy(source_shapes[identifier]._element.find(qn("p:txBody")))
+            if original is None:
+                raise ValueError(f"{page}번 슬라이드에 제목 본문이 없습니다: {identifier}")
+            rules = [(r"OOO", customer), (r"20\s*개(?=\s*항목)", f"{control_count}개")]
+            if (page, identifier) in ((18, 29002), (18, 30807), (20, 36524), (21, 36858), (21, 39120)):
+                rules.append((r"\s*\([A-Z]{2}-SY-\d+\)", ""))
+            if page == 13:
+                rules.extend([(r"7개 Agent 플랫폼 \(MS 3 · 비 MS 4\) ", ""), (r"12~14\.", "12~15.")])
+            if (page, identifier) == (15, 44580):
+                rules.append((r"\s*\('보통 · 낮음'.*?\)", ""))
+            for paragraph in original.findall(qn("a:p")):
+                for pattern, replacement in rules:
+                    runs = [node for node in paragraph.iter(qn("a:t")) if node.text]
+                    combined = "".join(node.text for node in runs)
+                    for match in reversed(list(re.finditer(pattern, combined))):
+                        # The template can split a single heading variable across formatted runs.
+                        offset = 0
+                        for node in runs:
+                            text = node.text or ""
+                            stop = offset + len(text)
+                            if offset < match.end() and stop > match.start():
+                                start = max(0, match.start() - offset)
+                                end = min(len(text), match.end() - offset)
+                                node.text = text[:start] + (replacement if offset <= match.start() else "") + text[end:]
+                            offset = stop
+                            if stop >= match.end():
+                                break
+            body = target_shapes[identifier]._element.find(qn("p:txBody"))
+            if body is None:
+                raise ValueError(f"{page}번 결과 슬라이드에 제목 본문이 없습니다: {identifier}")
+            body.getparent().replace(body, original)
 
 
 def _remove(slide: Slide, identifiers: tuple[int, ...]) -> None:
@@ -207,7 +289,7 @@ def _manual_note(slide: Slide, identifier: int = 24610) -> None:
 def _executive(slide: Slide, data: DeckData) -> None:
     done = sum(item.score is not None for item in data.assessment.interview_items)
     _replace(slide, {
-        4: f"1. System Evidence 26개 중 {len(data.scored)}개 API 판정을 확인했습니다.",
+        4: f"1. System Evidence 26개 중 {len(data.scored)}개 최종 판정을 확인했습니다.",
         5: f"(L3 이상 {data.passed}개 · 판정 보류 {len(data.pending)}개 · 조회 범위 내 구성·기록 기준)",
         6: f"2. 수동 인터뷰 54개 중 {done}개 응답이 입력되었습니다.",
         7: "(미입력 영역은 프로세스 부재·과대 응답으로 판정하지 않습니다.)",
@@ -460,16 +542,20 @@ def _scope_pages(slides: list[Slide], data: DeckData) -> None:
     _table(slides[14], 12, rows)
     _table(slides[14], 16, [["코드·항목", "관측 범위", "측정 상태·한계", "정보 확인"]] + [
         [item.code + " " + story.topic(data, item.code), item.metric or PENDING,
-         "API 분모별 확인", "확인" if item.score is not None else PENDING]
+         "운영자 직접 확인" if item.status == "운영자 직접 확인" else "API 분모별 확인",
+         "확인" if item.score is not None else PENDING]
         for item in list(data.items.values())[:7]
     ])
     _replace(slides[14], {
         24053: "플랫폼별 관측 목록과 26개 API 평가를 구분합니다. 환경·프로젝트·리소스·금액 분모를 전사 Agent 커버리지로 합산하지 않습니다.",
         44580: "III. 항목별 측정 범위 예시 (전체 26개는 다음 판정 표)",
-        44596: f"판정 확인 {len(data.scored)}개\n필수 정보 확인 범위의 API 판정",
-        44604: f"판정 보류 {len(data.pending)}개\n권한·필드·분모 확인 필요",
+        44596: f"판정 확인 {len(data.scored)}개\n자동·수동 최종 판정",
+        44604: f"판정 보류 {len(data.pending)}개\n" + (
+            data.pending_reason("OT-SY-24") if len(data.pending) == 1 and data.pending[0].code == "OT-SY-24"
+            else "권한·필드·분모 확인 필요"
+        ),
         44613: "전사 커버리지 확인 중\n플랫폼별 적용 범위 별도",
-        44624: "미관측·실패·빈 분모는 확인 중입니다.\n운영자 설명은 API 원천을 대체하지 않습니다.\nAPI 구성 존재로 정책 실효성·승인·자동 집행을 추론하지 않습니다.",
+        44624: "미관측·실패·빈 분모는 확인 중입니다.\n수동 판정은 API 원천과 구분하여 표시합니다.\n구성 존재로 정책 실효성·승인·자동 집행을 추론하지 않습니다.",
         24610: FOOTNOTE,
     })
 
@@ -478,8 +564,8 @@ def _system_pages(slides: list[Slide], data: DeckData) -> None:
     from easm_agent.report_pptx import replace_text, shape
 
     slide = slides[15]
-    _replace(slide, {24652: f"System Evidence 26개 중 {len(data.scored)}개 API 판정을 확인했습니다. 인터뷰 입력 여부와 구분하며 전사 성숙도·정책 실효성을 단정하지 않습니다.",
-                     6: f"API 판정 {len(data.scored)}/26개",
+    _replace(slide, {24652: f"System Evidence 26개 중 {len(data.scored)}개 최종 판정을 확인했습니다. 자동·수동 원천을 구분하며 전사 성숙도·정책 실효성을 단정하지 않습니다.",
+                     6: f"최종 판정 {len(data.scored)}/26개",
                      7: "미확인 항목은 평균에서 제외", 8: "구성·기록 범위만 평가", 28602: FOOTNOTE})
     for area, bar_id, label_id, info_id in zip(
         data.assessment.areas.values(), (25460, 25640, 25829, 26027, 26234, 26450),
@@ -497,7 +583,7 @@ def _system_pages(slides: list[Slide], data: DeckData) -> None:
         data.groups(), (27070, 27319, 27577, 27844, 28120), (27152, 27404, 27665, 4, 28214), strict=True,
     ):
         _replace(slide, {label_id: key + " " + label, score_id: _number(data.average(codes), level=True)})
-    rows = [["Lifecycle 단계", "API 실측", "최저 판정 항목", "관측값·범위"]]
+    rows = [["Lifecycle 단계", "최종 평가", "최저 판정 항목", "관측값·범위"]]
     for prefix, _, korean, english, _ in AREAS:
         items = [item for item in data.scored if item.area == prefix]
         lowest = min(items, key=lambda item: (item.score, item.code)) if items else None
@@ -531,11 +617,15 @@ def _system_pages(slides: list[Slide], data: DeckData) -> None:
             target.width = target.height = 0
     _replace(slide, {
         28603: story.headline_matrix(data), 28605: "11. System Evidence 26개 항목별 판정 결과",
-        28872: f"API 구성·기록 평가\n확인 {len(data.scored)}개 · 보류 {len(data.pending)}개\n정책 실효성·조직 전체 성숙도와 구분",
+        28872: f"자동·수동 최종 평가\n확인 {len(data.scored)}개 · 보류 {len(data.pending)}개\n정책 실효성·조직 전체 성숙도와 구분",
         44339: "확인", 44378: f"{len(data.scored)}개",
         44399: "보류", 44444: f"{len(data.pending)}개",
         44468: "전사 범위", 44519: PENDING, 44546: "API 분모별 원천·범위 확인", 28896: FOOTNOTE,
     })
+    reasons = [f"{code}: {data.pending_reason(code)}"
+               for code in ("BI-SY-09", "OT-SY-24") if data.score(code) is None]
+    if reasons:
+        replace_text(shape(slide, 28896), "※ " + " · ".join(reasons), size=8.5)
 
 
 def _cross_and_business(slides: list[Slide], data: DeckData) -> None:
@@ -659,7 +749,7 @@ def populate_business_deck(slides: list[Slide], data: DeckData, workbook: Path) 
     shape(slides[17], 29157).width = Inches(3)
     _replace(slides[18], {44574: "ID·Agent 모집단별 관측"})
     _table(slides[17], 58, [["API 항목", "충족 / 측정 분모", "L3 하한", "판정"]] + [
-        [code, data.fraction(code) or PENDING, f"{data.l3_min(code):.0%}", data.level(code)]
+        [code, _measured_text(data, code), f"{data.l3_min(code):.0%}", data.level(code)]
         for code in ("DM-SY-01", "DS-SY-02", "BI-SY-08")
     ])
     _table(slides[20], 64, [["API 항목", "충족 / 측정 분모", "L3 하한", "판정"]] + [
@@ -691,7 +781,7 @@ def populate_business_deck(slides: list[Slide], data: DeckData, workbook: Path) 
         7: "Phase 2 · 구성 개선 검토", 8: "담당·범위·증적 합의",
         10: "Phase 3 · 운영 효과 검증", 11: "고객 지표로 효과 확인",
         42244: _number(data.assessment.overall, level=True),
-        42357: "현재 API 평균 (참고)\n후속 목표·기간은 고객 협의",
+        42357: "현재 최종 점수 평균 (참고)\n후속 목표·기간은 고객 협의",
         41802: "III. 목표 수준 (고객 협의)",
         43666: "개선 범위·기간·목표는 검토안이며 이행 성과를 보장하지 않습니다.",
     })
@@ -755,6 +845,7 @@ def populate_minimal_deck(slides: list[Slide], data: DeckData, workbook: Path) -
                 if target.has_text_frame:
                     text = re.sub(r"20\s*개(?=\s*(?:항목|SY|System))", "26개", target.text)
                     text = text.replace("System Evidence 20개", "System Evidence 26개")
+                    text = text.replace("OOO", data.name)
                     if text != target.text:
                         replace_text(target, text.replace("\v", "\n"))
         _replace(slides[0], {
@@ -769,9 +860,6 @@ def populate_minimal_deck(slides: list[Slide], data: DeckData, workbook: Path) -
                     "인터뷰·문서: 제공 Excel 입력 유지\n"
                     "실제 실행 성공·보안 효과와 구분",
             })
-        if data.name != DEFAULT_CUSTOMER:
-            target = shape(slides[0], 4)
-            replace_text(target, target.text.replace("OOO", data.name))
         shape(slides[0], 11).height = Inches(1.3)
         _scope_pages(slides, data)
         _system_pages(slides, data)
@@ -818,6 +906,10 @@ def populate_minimal_deck(slides: list[Slide], data: DeckData, workbook: Path) -
             14: "3.  데이터 · 비용 통제 : " + _measured_text(data, "OT-SY-24"),
         })
         _replace(slides[5], {
+            23790: f"{data.name} 종합 수준 {final} - 프로세스 {process}, API 구성·기록 {system}을 구분합니다.\n"
+                   f"운영 API {_number(values.areas['OE'].system, level=True)} · "
+                   f"최적화 API {_number(values.areas['OT'].system, level=True)}. "
+                   "미확인 값은 보류하며 운영 효과·절차 부재를 단정하지 않습니다.",
             12: "System 실측 (26개 항목)",
             15: "괴리 보정 단계",
             23930: _measured_text(data, "OT-SY-24"),
@@ -972,6 +1064,33 @@ def populate_minimal_deck(slides: list[Slide], data: DeckData, workbook: Path) -
             61: data.fact("BI-SY-13") + "\n" + data.fact("OE-SY-16"),
             45252: data.fact("DM-SY-01") + "\n" + data.fact("BI-SY-08"),
         })
+        # The supplied roadmap predates the current criteria and cannot be relabelled:
+        # its orphan, exposure and registry recommendations have different meanings.
+        priorities = sorted(
+            (item for item in data.items.values() if item.score is None or item.score < 3),
+            key=lambda item: (item.score is not None, item.score or 0, item.code),
+        )[:8]
+        plan = [
+            ["Phase 1" if item.score is None else "Phase 2",
+             item.title,
+             item.code, "고객 협의",
+             "증적 확인 후 판정" if item.score is None else
+             f"구성·기록 보완\nL3 충족률 {data.l3_min(item.code):.0%} 이상"]
+            for item in priorities
+        ]
+        for row in _table_shape(slides[24], 3).table.rows:
+            if row.cells[0].is_merge_origin:
+                row.cells[0].split()
+        _table(slides[24], 3, [["단계", "개선 과제", "대상 항목", "주관", "검토 조치·기준"]] + (
+            plan or [["Phase 3", "현 구성·기록 증적 정기 재점검", "전체 항목", "고객 협의", "API 범위 유지 확인"]]
+        ))
+        _replace(slides[24], {
+            40776: "현행 평가 기준의 항목명·후속 조치를 바탕으로 구성·기록 보완과 미확인 원천 조회를 검토합니다. 운영 효과·기간·목표는 고객과 별도 합의합니다.",
+            4: "Phase 1 · 증적 확인", 5: "미확인 원천·조회 범위 확인",
+            7: "Phase 2 · 구성·기록 보완", 8: "현행 항목별 후속 조치 검토",
+            10: "Phase 3 · 정기 재점검", 11: "운영 효과는 별도 검증",
+        })
+        _fit_table(slides[24], 3, 6.42, 7.5)
         candidates = sorted(data.scored, key=lambda item: (item.score, item.code))[:5]
         _table(slides[25], 7, [["대상 영역", "관측 근거", "API 수준", "검토 단계"]] + [
             [story.topic(data, item.code), data.fact(item.code), f"L{item.score}", "고객 협의"]

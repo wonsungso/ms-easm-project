@@ -76,7 +76,8 @@ def test_common_checks_replace_native_population_and_keep_ownership_separate():
     for code in REGISTRY_CHECKS:
         scope = platform_scope(code, findings[code].measurement.complete, config["items"][code], findings[code], data)
         assert scope["P3"] == scope["P5"] == "A"
-        assert scope["P1"] == "해당 없음"
+        assert scope["P1"] == "미대상"
+        assert scope["P4"] == scope["P7"] == "미대상"
     assert platform_breakdown("DM-SY-01", findings["DM-SY-01"], {}, config["items"]["DM-SY-01"])["P3"] == (1, 1)
     crosschecks = {row.se_code: row for row in crosscheck_agent365(data, config)}
     for code in REGISTRY_CHECKS:
@@ -129,6 +130,9 @@ def test_default_assessment_surfaces_registry_access_failures(reason):
     for code in REGISTRY_CHECKS:
         assert findings[code].reason == reason and findings[code].level == "N/A"
         assert findings[code].measurement.numerator is findings[code].measurement.denominator is None
+        scope = platform_scope(code, False, criteria()["items"][code], findings[code], data)
+        assert scope["P1"] == scope["P3"] == scope["P5"] == "X"
+        assert scope["P4"] == scope["P7"] == "미대상"
 
 
 def test_default_profile_is_self_contained_and_validates_common_checks():
@@ -153,7 +157,7 @@ def test_report_uses_current_labels_api_time_and_real_platform_breakdown(tmp_pat
     assert book[RAW]["F5"].value == book[RAW]["F6"].value == 2
     assert book[RAW]["I5"].value == NOW.replace(tzinfo=None) + timedelta(hours=9)
     assert "Agent 365" in book[RAW]["H5"].value and "Power Platform" not in book[RAW]["H5"].value
-    assert book[MATRIX]["E8"].value == "해당 없음" and book[MATRIX]["G8"].value == book[MATRIX]["I8"].value == "A"
+    assert book[MATRIX]["E8"].value == "미대상" and book[MATRIX]["G8"].value == book[MATRIX]["I8"].value == "A"
     assert "환경 공통" not in book[MATRIX]["Q8"].value
     metrics = metrics_by_key(data, findings, "live")
     assert metrics["criteria.profile"].value == "agent365_registry"

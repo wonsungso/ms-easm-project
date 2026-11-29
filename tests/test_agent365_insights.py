@@ -68,7 +68,7 @@ def test_connection_screen_evidence_checks_tenant_time_and_never_becomes_api_evi
     path = tmp_path / "connections.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
     store = EvidenceStore(tmp_path / "evidence", NOW)
-    assert read_connections(path, "test-tenant", store, NOW)[0]["collection_method"] == "E"
+    assert read_connections(path, "test-tenant", store, NOW)[0]["collection_method"] == "△"
     with pytest.raises(ValueError, match="테넌트"):
         read_connections(path, "other", store, NOW)
     with pytest.raises(ValueError, match="24시간"):

@@ -52,7 +52,7 @@ class EntraCollector:
         ):
             try:
                 operation(result)
-            except AccessError as exc:
+            except (AccessError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
                 result.issues.append(issue(self.http, name, "tenant", exc, roles))
         return result
 
@@ -60,40 +60,64 @@ class EntraCollector:
         return [self.http.last_ref] if self.http.last_ref else []
 
     def blueprints(self, result: Collection) -> None:
+        complete = True
+        seen: set[str] = set()
         for row in self.http.list_graph(V1 + "/applications/microsoft.graph.agentIdentityBlueprint?$top=100"):
-            result.entra_blueprints.append(EntraBlueprint(
-                blueprint_id=guid(row.get("appId") or row.get("id")), display_name=row.get("displayName"),
-                created_at=try_timestamp(row.get("createdDateTime")), tags=text_list(row.get("tags")),
-                evidence_refs=self.ref(),
-            ))
-        result.facts["entra_blueprints_complete"] = True
+            try:
+                blueprint_id = guid(row.get("appId") or row.get("id"))
+                if blueprint_id.casefold() in seen:
+                    raise AccessError("error", "Graph 에이전트 ID 청사진 중복")
+                seen.add(blueprint_id.casefold())
+                result.entra_blueprints.append(EntraBlueprint(
+                    blueprint_id=blueprint_id, display_name=row.get("displayName"),
+                    created_at=try_timestamp(row.get("createdDateTime")), tags=text_list(row.get("tags")),
+                    evidence_refs=self.ref(),
+                ))
+            except (AccessError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+                complete = False
+                result.issues.append(issue(
+                    self.http, "entra_blueprints", "tenant", exc, ("AgentIdentityBlueprint.Read.All",),
+                ))
+        result.facts["entra_blueprints_complete"] = complete
 
     def agent_identities(self, result: Collection) -> None:
+        complete = True
+        seen: set[str] = set()
         for row in self.http.list_graph(V1 + "/servicePrincipals/microsoft.graph.agentIdentity?$top=100"):
-            identity_id = guid(row.get("id"))
-            base = V1 + f"/servicePrincipals/{identity_id}"
-            owners = self.http.list_graph(
-                base + "/microsoft.graph.agentIdentity/owners?$select=id,accountEnabled&$top=100",
-            )
-            sponsors = self.http.list_graph(base + "/microsoft.graph.agentIdentity/sponsors?$select=id&$top=100")
-            roles = self.app_roles(identity_id)
-            result.entra_agent_identities.append(EntraAgentIdentity(
-                identity_id=identity_id, display_name=row.get("displayName"),
-                blueprint_id=row.get("agentIdentityBlueprintId"),
-                created_at=try_timestamp(row.get("createdDateTime")), account_enabled=row.get("accountEnabled"),
-                owner_count=len(owners), sponsor_count=len(sponsors),
-                owners_all_disabled=(
-                    False if any(owner.get("accountEnabled") is True for owner in owners) else
-                    True if owners and all(owner.get("accountEnabled") is False for owner in owners) else None
-                ),
-                app_roles=roles,
-                overprivileged_roles=[
-                    role for role in roles
-                    if any(fnmatch.fnmatchcase(role, pattern) for pattern in self.patterns)
-                ],
-                evidence_refs=self.ref(),
-            ))
-        result.facts["entra_agents_complete"] = True
+            target = "tenant"
+            try:
+                identity_id = guid(row.get("id"))
+                target = V1 + f"/servicePrincipals/{identity_id}"
+                if identity_id.casefold() in seen:
+                    raise AccessError("error", "Graph Agent ID 중복")
+                seen.add(identity_id.casefold())
+                owners = self.http.list_graph(
+                    target + "/microsoft.graph.agentIdentity/owners?$select=id,accountEnabled&$top=100",
+                )
+                sponsors = self.http.list_graph(target + "/microsoft.graph.agentIdentity/sponsors?$select=id&$top=100")
+                roles = self.app_roles(identity_id)
+                result.entra_agent_identities.append(EntraAgentIdentity(
+                    identity_id=identity_id, display_name=row.get("displayName"),
+                    blueprint_id=row.get("agentIdentityBlueprintId"),
+                    created_at=try_timestamp(row.get("createdDateTime")), account_enabled=row.get("accountEnabled"),
+                    owner_count=len(owners), sponsor_count=len(sponsors),
+                    owners_all_disabled=(
+                        False if any(owner.get("accountEnabled") is True for owner in owners) else
+                        True if owners and all(owner.get("accountEnabled") is False for owner in owners) else None
+                    ),
+                    app_roles=roles,
+                    overprivileged_roles=[
+                        role for role in roles
+                        if any(fnmatch.fnmatchcase(role, pattern) for pattern in self.patterns)
+                    ],
+                    evidence_refs=self.ref(),
+                ))
+            except (AccessError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+                complete = False
+                result.issues.append(issue(
+                    self.http, "entra_agents", target, exc, ("AgentIdentity.Read.All", "Application.Read.All"),
+                ))
+        result.facts["entra_agents_complete"] = complete
 
     def app_roles(self, identity_id: str) -> list[str]:
         names: list[str] = []

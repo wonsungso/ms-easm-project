@@ -22,7 +22,7 @@ bash scripts/setup.sh login
 bash demo/run.sh --apply
 ```
 
-Foundry Agent 11개·합성 평가 5건을 준비합니다. 배포 전 테스트·Ruff·Bicep·ARM validate/what-if를 확인하며 삭제 계획은 차단합니다. 증거는 `.easm-agent/demo/validation.json`에 저장합니다. **USD 100은 예산이며 과금 상한이 아닙니다.**
+Foundry Agent 11개를 3개 구독에 **4/4/3**으로 분산하고, 평가 대상 5개는 실제 합성 평가를 수행합니다. 계정·프로젝트·로그는 구독별로 분리하며 추가 mini 모델은 구독 3에만 배포합니다. 배포 전 테스트·Ruff·Bicep·ARM validate/what-if를 확인하며 삭제 계획은 차단합니다. 증거는 `.easm-agent/demo/validation.json`에 저장합니다. **USD 100은 예산이며 과금 상한이 아닙니다.**
 
 ## 개별 명령과 재개
 
@@ -32,6 +32,7 @@ Foundry Agent 11개·합성 평가 5건을 준비합니다. 배포 전 테스트
 | 사전 검증 | `python -m demo.manage validate --prepare-providers` |
 | 인프라 재사용 배포 | `python -m demo.manage deploy --apply --reuse-infrastructure` |
 | Foundry Agent 준비·평가 | `python -m demo.agents --apply` |
+| 분산 후 원본 Agent 정리 | `python -m demo.agents --apply --remove-source-copies --source-inventory "<승인 전 조회 JSON>" --confirm-lab-id "<lab_id>" --agents <승인된 Agent 이름 목록>` |
 | 기존 환경에 API 샘플 추가·수집 | `bash demo/run-samples.sh` |
 | SaaS 코드 배포·검증 | `python -m demo.manage saas --apply` (실패한 Studio 초안은 `--reconcile`로 읽기 전용 재검증) |
 | Reader 수집 | `python -m demo.manage collect` |
@@ -43,10 +44,12 @@ Foundry Agent 11개·합성 평가 5건을 준비합니다. 배포 전 테스트
 | 운영 | 규칙 |
 | --- | --- |
 | 재개 | 실패한 단계만 재실행. 소유 태그·영수증 없는 리소스는 생성·변경하지 않음 |
+| 분산·삭제 | [catalog.json](catalog.json)의 `subscription_index`가 배치 기준. 새 위치의 같은 정의·실제 검증과 원본의 승인 전 버전을 대조한 뒤 승인된 원본 Agent만 삭제. 계정·모델·공유 리소스는 유지 |
 | 인증 | 수집용 임시 인증서·저장소 밖 개인키만 준비하고 종료 후 정리 |
 | 추가 읽기 권한 | 실제 403에만 제한적으로 적용. `auto_grant_needed_read_roles: false`로 비활성화 |
 | Agent 365 | 관리자 `setup.sh --agent365-reader` 준비 후 `agent365_registry: true` 설정 |
 | 상태 분리 | `EASM_AGENT_STATE_DIR`·`EASM_AGENT_LAB_CONFIG`에 별도 절대 경로 지정 |
+| Azure 전용 실행 | SaaS 배포 설정을 포함하지 않고 `collect_admin_evidence: true`로 환경·DLP·Copilot 읽기 내보내기만 활성화 가능 |
 | 결과 | [실행별 출력](../README.md#step-5). `verify`는 읽기만 수행 |
 
 ### API 샘플 추가와 반복 배포
@@ -60,6 +63,7 @@ Foundry Agent 11개·합성 평가 5건을 준비합니다. 배포 전 테스트
 | Agent Builder | 기존 UI 작성 Agent를 유지·수집. 공개 신규 생성 API가 확인되지 않아 Toolkit으로 대체하지 않음 |
 
 - 설정은 `.easm-agent/demo/samples-config.json`이며 다른 환경은 `--config <파일>`로 지정합니다.
+- 분산 배포 상태의 프로젝트를 재사용하며, 실제 평가 영수증은 프로젝트별로 분리합니다. 다른 프로젝트의 같은 버전 번호를 완료 평가로 재사용하지 않습니다.
 - 기존 Azure CLI·msagent 인증이 필요합니다. 새 환경·라이선스·관리자 역할은 만들지 않습니다.
 - 환경·DLP·평가 이력은 **별도 관리자 API로 자동 내보내기**합니다. 새 Studio ID가 인벤토리에 반영된 뒤 진단 SP로 수집하며 실패·빈 분모는 `null`을 유지합니다.
 

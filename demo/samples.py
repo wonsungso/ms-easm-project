@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -16,6 +17,7 @@ from azure.identity import AzureCliCredential
 from pydantic import BaseModel, ConfigDict
 
 from demo.agents import agent_revision, agent_tools, endpoint, evaluate_agent, sample_response
+from demo.infrastructure import foundry_projects
 from demo.manage import ROOT, collect_live, save
 from demo.saas import json_object, require, run_cli
 from demo.studio import environment_url, publish_draft
@@ -71,12 +73,14 @@ def configuration(path: Path, root: Path, cli: AzureCLI) -> SampleConfig:
         executables = list((root / ".easm-agent" / "tools" / "m365-automation" / "msagent").rglob(
             "Microsoft.Agents.Hosting.Cli.exe",
         ))
-        require(len(projects) == len(environments) == len(executables) == 1,
-                "configuration", "기존 Foundry 프로젝트·Studio 환경·CLI를 각각 하나로 지정하세요.")
+        primary = [project for project in projects
+                   if project["project_id"].split("/")[2] == setup["subscription_ids"][0]]
+        require(len(projects) in (1, 3) and len(primary) == len(environments) == len(executables) == 1,
+                "configuration", "승인된 Foundry 프로젝트와 기준 구독·Studio 환경·CLI를 확인하세요.")
         options = load_yaml(root / "demo" / "config.yaml")
         config = SampleConfig(
-            tenant_id=setup["tenant_id"], project_id=projects[0]["project_id"],
-            project_endpoint=projects[0]["endpoint"], model_deployment=options["deployment_name"],
+            tenant_id=setup["tenant_id"], project_id=primary[0]["project_id"],
+            project_endpoint=primary[0]["endpoint"], model_deployment=options["deployment_name"],
             studio_environment_id=next(iter(environments)), msagent_executable=executables[0],
         )
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -99,6 +103,21 @@ def studio_command(root: Path, config: SampleConfig, phase: str, *args: str) -> 
     return result
 
 
+def sample_projects(config: SampleConfig, root: Path) -> list[dict[str, Any]]:
+    path = state_path(root, "demo", "lab.json")
+    if path.is_file():
+        lab = json.loads(path.read_text(encoding="utf-8"))
+        if lab.get("projects") is not None:
+            projects = foundry_projects(lab)
+            require(projects[0]["project_id"] == config.project_id, "foundry_configuration",
+                    "샘플의 기준 프로젝트와 분산 배포 상태가 다릅니다.")
+            return projects
+    return [{
+        "subscription_index": 1, "project_id": config.project_id,
+        "project_endpoint": config.project_endpoint,
+    }]
+
+
 def preflight(config: SampleConfig, root: Path, cli: AzureCLI) -> tuple[str, str]:
     auth = studio_command(root, config, "studio_auth", "auth", "status")
     require(auth.get("signedIn") is True and auth.get("tenantId", "").casefold() == config.tenant_id.casefold(),
@@ -117,13 +136,30 @@ def preflight(config: SampleConfig, root: Path, cli: AzureCLI) -> tuple[str, str
                       "https://management.azure.com" + account_id + "?api-version=2025-06-01")
     lab_id = account.get("tags", {}).get("easmagent-lab")
     require(isinstance(lab_id, str) and bool(lab_id), "foundry_project", "데모 소유 태그 미확인")
-    models = cli.run("rest", "--method", "GET", "--url",
-                     "https://management.azure.com" + account_id + "/deployments?api-version=2024-10-01")["value"]
     catalog = json.loads((root / "demo" / "catalog.json").read_text(encoding="utf-8"))
-    required_models = {entry.get("model_deployment", config.model_deployment)
-                       for entry in catalog if entry["id"].startswith("easm-demo-")}
-    require(required_models <= {row["name"] for row in models},
-            "foundry_models", "샘플이 참조하는 기존 모델 배포가 없습니다.")
+    projects = sample_projects(config, root)
+    setup = json.loads(state_path(root, "setup.json").read_text(encoding="utf-8-sig"))
+    for target in projects:
+        require(target["project_id"].split("/")[2] in setup["subscription_ids"],
+                "foundry_scope", "승인 구독 밖의 샘플 프로젝트")
+        target_project = cli.run("rest", "--method", "GET", "--url",
+                                "https://management.azure.com" + target["project_id"] + "?api-version=2025-06-01")
+        require(target["project_endpoint"] in target_project["properties"]["endpoints"].values(),
+                "foundry_project", "분산 프로젝트의 실제 endpoint 불일치")
+        target_account_id = target["project_id"].rsplit("/projects/", 1)[0]
+        target_account = cli.run("rest", "--method", "GET", "--url",
+                                "https://management.azure.com" + target_account_id + "?api-version=2025-06-01")
+        require(target_account.get("tags", {}).get("easmagent-lab") == lab_id,
+                "foundry_owner", "분산 프로젝트의 데모 소유 태그 불일치")
+        models = cli.run("rest", "--method", "GET", "--url",
+                        "https://management.azure.com" + target_account_id + "/deployments?api-version=2024-10-01")["value"]
+        required_models = {
+            entry.get("model_deployment", config.model_deployment) for entry in catalog
+            if entry["id"].startswith("easm-demo-")
+            and (len(projects) == 1 or entry.get("subscription_index", 1) == target["subscription_index"])
+        }
+        require(required_models <= {row["name"] for row in models},
+                "foundry_models", "샘플이 참조하는 기존 모델 배포가 없습니다.")
     return lab_id, environment_url(cli, config.studio_environment_id)
 
 
@@ -132,11 +168,19 @@ def foundry_samples(config: SampleConfig, root: Path, lab_id: str, directory: Pa
     entries = [entry for entry in catalog if entry["platform"] == "foundry" and entry["id"].startswith("easm-demo-")]
     require(len(entries) == 3, "foundry_samples", "추가 Foundry 샘플 정의는 3개여야 합니다.")
     results = []
-    with AzureCliCredential(tenant_id=config.tenant_id) as credential, AIProjectClient(
-        endpoint=config.project_endpoint, credential=credential, allow_preview=True,
-    ) as project:
+    projects = sample_projects(config, root)
+    with AzureCliCredential(tenant_id=config.tenant_id) as credential, ExitStack() as stack:
+        clients = {target["subscription_index"]: stack.enter_context(AIProjectClient(
+            endpoint=target["project_endpoint"], credential=credential, allow_preview=True,
+        )) for target in projects}
         for entry in entries:
-            receipt_path = directory / (entry["id"] + ".json")
+            slot = 1 if len(projects) == 1 else entry.get("subscription_index", 1)
+            require(slot in clients, "foundry_scope", "샘플의 분산 대상 프로젝트가 없습니다.")
+            project = clients[slot]
+            target = projects[slot - 1]
+            sample_directory = directory if len(projects) == 1 else directory / f"subscription-{slot}"
+            sample_directory.mkdir(parents=True, exist_ok=True)
+            receipt_path = sample_directory / (entry["id"] + ".json")
             previous = json.loads(receipt_path.read_text(encoding="utf-8")) if receipt_path.is_file() else None
             try:
                 versions = list(project.agents.list_versions(agent_name=entry["id"]))
@@ -158,6 +202,7 @@ def foundry_samples(config: SampleConfig, root: Path, lab_id: str, directory: Pa
                 )
             project.agents.update_details(agent_name=entry["id"], agent_endpoint=endpoint(version.version))
             result = {
+                "project_id": target["project_id"], "subscription_index": slot,
                 "agent_id": project.agents.get(agent_name=entry["id"]).id,
                 "agent_version": version.version, "model": version.definition.model,
                 "description_present": bool(version.description),
@@ -168,7 +213,7 @@ def foundry_samples(config: SampleConfig, root: Path, lab_id: str, directory: Pa
                 result["evaluation"] = previous.get("evaluation")
                 result["smoke_status"] = previous.get("smoke_status")
             if entry["evaluate"] and result["evaluation"] is None:
-                result["evaluation"] = evaluate_agent(project, entry, version.version, directory)
+                result["evaluation"] = evaluate_agent(project, entry, version.version, sample_directory)
             if not entry.get("agent_tool") and result["smoke_status"] == "skipped_tool_agent":
                 with project.get_openai_client(agent_name=entry["id"]).with_options(
                     timeout=90, max_retries=1,
@@ -181,8 +226,11 @@ def foundry_samples(config: SampleConfig, root: Path, lab_id: str, directory: Pa
             save(receipt_path, result)
             results.append(result)
             print("Foundry API 샘플 확인:", entry["id"], flush=True)
-        names = {row.name for row in project.agents.list()}
-        require({entry["id"] for entry in entries} <= names, "foundry_verify", "새 Foundry Agent 목록 미확인")
+        for slot, project in clients.items():
+            names = {row.name for row in project.agents.list()}
+            expected = {entry["id"] for entry in entries
+                        if len(projects) == 1 or entry.get("subscription_index", 1) == slot}
+            require(expected <= names, "foundry_verify", "새 Foundry Agent 목록 미확인")
     return results
 
 
@@ -276,6 +324,14 @@ def collect_results(config: SampleConfig, root: Path, cli: AzureCLI,
         "model": model["name"], "model_version": model["version"],
         "chatbot_agents": samples["foundry"],
     }
+    runtime_path = state_path(root, "demo", "lab.json")
+    if runtime_path.is_file():
+        runtime = json.loads(runtime_path.read_text(encoding="utf-8"))
+        if runtime.get("projects") is not None:
+            require(runtime["project_id"] == config.project_id and runtime["lab_id"] == lab_id,
+                    "foundry_collection", "수집 프로젝트와 분산 배포 상태가 다릅니다.")
+            lab["projects"], lab["groups"] = foundry_projects(runtime), runtime["groups"]
+            lab["workspace_id"] = runtime["workspace_id"]
     options = {
         "agent365_registry": True, "collect_all_subscriptions": True,
         "auto_grant_needed_read_roles": False, "saas": {},

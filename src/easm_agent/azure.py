@@ -177,8 +177,19 @@ class ReaderHTTP:
             raise ValueError("승인되지 않은 POST API입니다.")
         if re.search(r"/(?:listkeys|listsecrets|listcredentials)(?:/|$)", path):
             raise ValueError("비밀 조회 API는 금지합니다.")
-        token = credential_token(self.credential, audience).token
+        rejected_token: str | None = None
         for attempt in range(4):
+            try:
+                token = credential_token(self.credential, audience).token
+            except ClientAuthenticationError as exc:
+                raise AccessError(
+                    "permission_denied", "수집 자격증명 토큰 발급 실패 - 인증 오류 원문·토큰 미출력",
+                ) from exc
+            if rejected_token is not None and token == rejected_token:
+                raise AccessError(
+                    "permission_denied", "HTTP 401; 동일 토큰으로 재요청하지 않음 - 기존 인증 확인 필요",
+                    status_code=401,
+                )
             try:
                 response = self.session.request(
                     method, url, json=body,
@@ -222,6 +233,11 @@ class ReaderHTTP:
                     )
                 response.close()
                 time.sleep(max(seconds, 2**attempt))
+                continue
+            if code == 401 and rejected_token is None and attempt < 3:
+                self.capture_error(url, response)
+                response.close()
+                rejected_token = token
                 continue
             if code in (401, 403):
                 self.capture_error(url, response)
@@ -273,7 +289,10 @@ class ReaderHTTP:
             if not isinstance(page, list) or not all(isinstance(item, dict) for item in page):
                 raise AccessError("error", "목록 응답에 value 배열이 없습니다.")
             values.extend(page)
-            url = payload.get("nextLink") or ""
+            next_link = payload.get("nextLink")
+            if next_link is not None and not isinstance(next_link, str):
+                raise AccessError("error", "비정상 pagination 링크 형식")
+            url = next_link or ""
         return values
 
     def list_graph(self, url: str) -> list[dict[str, Any]]:
@@ -346,6 +365,23 @@ class EvidenceStore:
         self._sources: list[EvidenceSource] = []
 
     def save(self, target: str, payload: Any, subscription: str = "") -> str:
+        parsed = urlparse(target)
+        if parsed.hostname == "graph.microsoft.com" and re.fullmatch(
+            r"/v1\.0/serviceprincipals/[0-9a-f-]+/microsoft\.graph\.agentidentity/(owners|sponsors)",
+            parsed.path.lower(),
+        ):
+            page = payload.get("value") if isinstance(payload, dict) else None
+            valid = isinstance(page, list) and all(isinstance(row, dict) for row in page)
+            payload = {
+                "object_count": len(page) if valid else None,
+                "owners_all_disabled": (
+                    False if any(row.get("accountEnabled") is True for row in page) else
+                    True if page and all(row.get("accountEnabled") is False for row in page) else None
+                ) if valid and parsed.path.lower().endswith("/owners") else None,
+                "pagination_continues": bool(payload.get("@odata.nextLink")) if isinstance(payload, dict) else None,
+                "http_status": payload.get("http_status") if isinstance(payload, dict) else None,
+                "projection": "owner/sponsor counts only; personal IDs and content omitted",
+            }
         filename = hashlib.sha256(target.encode()).hexdigest()[:16] + "-" + uuid.uuid4().hex[:8] + ".json"
         path = self.path / filename
         path.write_text(json.dumps(redact({
@@ -369,8 +405,13 @@ class EvidenceStore:
             return [source.model_copy(deep=True) for source in self._sources]
 
 
-def issue(http: ReaderHTTP, collector: str, target: str, error: AccessError,
+def issue(http: ReaderHTTP, collector: str, target: str, error: Exception,
           roles: tuple[str, ...]) -> Issue:
+    if not isinstance(error, AccessError):
+        error = AccessError(
+            "permission_denied" if isinstance(error, ClientAuthenticationError) else "error",
+            f"수집 인증·응답 처리 실패: {type(error).__name__} - 원문·자격증명 미출력",
+        )
     return Issue(
         subscription_id=http.subscription or None, collector=collector, target=target,
         reason=error.reason, detail=str(error), required_roles=list(roles),
@@ -383,6 +424,10 @@ def verify_identity(credential: Credential, tenant: str, principal: str) -> None
     try:
         segment = token.split(".")[1]
         claims = json.loads(base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)))
+        if not isinstance(claims, dict) or not all(
+            isinstance(claims.get(key), str) for key in ("tid", "oid")
+        ):
+            raise ValueError("Invalid identity claims")
         if claims.get("tid", "").lower() != tenant or claims.get("oid", "").lower() != principal:
             raise AccessError("permission_denied", "현재 자격증명이 지정한 수집 계정/테넌트와 다릅니다.")
     except (IndexError, ValueError, TypeError) as exc:
@@ -392,7 +437,10 @@ def verify_identity(credential: Credential, tenant: str, principal: str) -> None
 def rejects_broad_permissions(permissions: list[dict[str, Any]]) -> bool:
     for permission in permissions:
         for field in ("actions", "dataActions"):
-            for action in permission.get(field, []):
+            actions = permission.get(field, [])
+            if not isinstance(actions, list) or not all(isinstance(action, str) for action in actions):
+                raise AccessError("error", "권한 응답의 actions·dataActions 배열 형식 불일치")
+            for action in actions:
                 value = action.lower()
                 if (
                     value == "*"

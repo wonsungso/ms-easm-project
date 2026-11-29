@@ -109,6 +109,44 @@ def test_resource_graph_paginates_and_rejects_repeated_cursor() -> None:
         collector.graph(SID, "Resources")
 
 
+def test_signal_response_error_does_not_abort_unrelated_collection_steps() -> None:
+    http = Mock(subscription=SID, last_ref="fixture://cost")
+    http.request.return_value = {"properties": {
+        "columns": [{"name": name} for name in ("PreTaxCost", "ResourceId", "Currency", "UsageDate")],
+        "rows": [[1]],
+    }}
+    base = Collection(collected_at=NOW, resources=[{
+        "id": ACCOUNT, "subscriptionId": SID, "type": "Microsoft.CognitiveServices/accounts", "kind": "AIServices",
+    }])
+    collector = SignalCollector(http, base, NOW, load_criteria(), {})
+    with patch.object(collector, "logs"), patch.object(collector, "metrics"), patch.object(
+        collector, "security",
+    ), patch.object(collector, "secure_score"), patch.object(collector, "policies"), patch.object(
+        collector, "budgets",
+    ), patch.object(collector, "defender_plans"):
+        result = collector.discover([SID])
+    assert [(failure.collector, failure.reason) for failure in result.issues] == [("cost", "error")]
+    assert result.facts["metrics_complete_subscriptions"] == [SID]
+    assert "cost_complete_subscriptions" not in result.facts
+
+
+def test_nested_metric_failure_does_not_mark_metrics_complete() -> None:
+    http = Mock(subscription=SID, last_ref="fixture://metrics")
+    http.list_arm.side_effect = AccessError("permission_denied", "HTTP 403")
+    base = Collection(collected_at=NOW, resources=[{
+        "id": ACCOUNT, "subscriptionId": SID, "type": "Microsoft.CognitiveServices/accounts", "kind": "AIServices",
+    }])
+    collector = SignalCollector(http, base, NOW, load_criteria(), {})
+    with patch.object(collector, "costs"), patch.object(collector, "logs"), patch.object(
+        collector, "security",
+    ), patch.object(collector, "secure_score"), patch.object(collector, "policies"), patch.object(
+        collector, "budgets",
+    ), patch.object(collector, "defender_plans"):
+        result = collector.discover([SID])
+    assert [(failure.collector, failure.reason) for failure in result.issues] == [("metrics", "permission_denied")]
+    assert "metrics_complete_subscriptions" not in result.facts
+
+
 def test_tool_observations_keep_per_mcp_mode_and_safe_https_flags_without_url_secrets() -> None:
     collector = FoundryCollector(Mock(last_ref="fixture://agent"), [], Settings(), NOW)
     record = AgentEvidence(collected_at=NOW, platform="foundry", agent_id="a", agent_name="a",

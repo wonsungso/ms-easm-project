@@ -92,16 +92,55 @@ def _numeric(book: Workbook, address: str, *, integer: bool = False) -> float:
     return float(value)
 
 
+def system_grade(book: Workbook, row: int) -> tuple[int | None, bool]:
+    markers = [book["2c_수집 매트릭스"].cell(row + 3, column).value for column in range(5, 12)]
+    for column, marker in enumerate(markers, 5):
+        if marker not in ("A", "△", "X", "미대상", "E", "해당 없음", "미확인", None, ""):
+            raise ValueError(f"2c_수집 매트릭스!{chr(64 + column)}{row + 3}: 수집 방식은 A, △, X, 미대상이어야 합니다.")
+    if "△" in markers:
+        value = book[GRADES][f"J{row}"].value
+        if value is None or value == "":
+            return None, True
+        if type(value) not in (int, float) or not float(value).is_integer() or not 1 <= value <= 5:
+            raise ValueError(f"{GRADES}!J{row}: △ 항목의 수동 점수는 1~5 정수여야 합니다.")
+        return int(value), True
+    return (_score(book[GRADES][f"U{row}"].value) if any(value in ("A", "E") for value in markers) else None), False
+
+
 def configure_calculation_formulas(book: Workbook) -> None:
     gate = f'=IF(COUNT(\'{GRADES}\'!$U$5:$U$30)=0,"판정 보류",'
-    for name in (REPORT, "3a_단계 신뢰도"):
+    for name in (GRADES, REPORT, "3a_단계 신뢰도"):
         for row in book[name]:
             for cell in row:
                 if isinstance(cell.value, str) and cell.value.startswith(gate):
                     cell.value = "=" + cell.value[len(gate):-1]
     for row in range(5, 31):
+        matrix_row = row + 3
+        manual = f'COUNTIF(\'2c_수집 매트릭스\'!E{matrix_row}:K{matrix_row},"△")>0'
+        automatic = f'COUNTIF(\'2c_수집 매트릭스\'!E{matrix_row}:K{matrix_row},"A")>0'
+        valid = f'IFERROR(AND(ISNUMBER(J{row}),J{row}>=1,J{row}<=5,J{row}=INT(J{row})),FALSE)'
+        book[GRADES][f"I{row}"] = f'=IF(ISNUMBER(U{row}),U{row},"N/A")'
+        book[GRADES][f"K{row}"] = (
+            f'=IF({manual},IF({valid},J{row},"N/A"),IF({automatic},I{row},"N/A"))'
+        )
         book[GRADES][f"G{row}"] = f'=IF(ISNUMBER(V{row}),V{row},"{PENDING}")'
-        book[GRADES][f"H{row}"] = f'=IF(ISNUMBER(G{row}),TEXT(G{row},"0.00%"),"{PENDING}")'
+        book[GRADES][f"H{row}"] = (
+            f'=IF({manual},IF(ISNUMBER(K{row}),"운영자 직접 확인 · L"&K{row},'
+            f'IF(J{row}="","수동 점수 미입력","수동 점수 오류")),'
+            f'IF(ISNUMBER(G{row}),TEXT(G{row},"0.00%"),"{PENDING}"))'
+        )
+        matrix = book["2c_수집 매트릭스"]
+        matrix[f"U{matrix_row}"] = f"='{GRADES}'!I{row}"
+        matrix[f"V{matrix_row}"] = f"='{GRADES}'!K{row}"
+        matrix[f"W{matrix_row}"] = (
+            f'=IF(COUNTIF(E{matrix_row}:K{matrix_row},"△")>0,'
+            f'IF(ISNUMBER(V{matrix_row}),"수동 판정","수동 점수 미입력"),'
+            f'IF(ISNUMBER(V{matrix_row}),"자동 판정","판정 보류"))'
+        )
+        matrix[f"Y{matrix_row}"] = (
+            f'=IF(AND(COUNTIF(E{matrix_row}:K{matrix_row},"△")=0,\'{GRADES}\'!J{row}<>""),'
+            '"수동 점수 미적용","OK")'
+        )
     for row in range(5, 11):
         score_row = row + 30
         book[GRADES][f"D{score_row}"] = (
@@ -121,15 +160,16 @@ def configure_calculation_formulas(book: Workbook) -> None:
         )
         for target, source in zip("IJKLM", "CDEFH", strict=True):
             book[REPORT][f"{target}{row}"] = f'=IF(ISNUMBER({source}{row}),ROUND({source}{row},1),"{PENDING}")'
-        count = f'COUNTIFS(\'{GRADES}\'!$B$5:$B$30,B{row},\'{GRADES}\'!$U$5:$U$30,">=1")'
+        count = f'COUNTIFS(\'{GRADES}\'!$B$5:$B$30,B{row},\'{GRADES}\'!$K$5:$K$30,">=1")'
         confidence = book["3a_단계 신뢰도"]
+        confidence["D4"] = "점수 확인율"
         confidence[f"C{row}"] = f'=COUNTIF(\'{GRADES}\'!$B$5:$B$30,B{row})'
         confidence[f"D{row}"] = f'=IF(C{row}>0,{count}/C{row},"{PENDING}")'
         confidence[f"E{row}"] = (
             f'=IF(D{row}>=\'1_진단 개요\'!$B$40,"높음",'
             f'IF(D{row}>=\'1_진단 개요\'!$B$41,"보통","낮음"))'
         )
-        confidence[f"F{row}"] = f'="API "&{count}&"/"&C{row}&"개 확인"'
+        confidence[f"F{row}"] = f'="점수 "&{count}&"/"&C{row}&"개 확인 (자동·수동)"'
         confidence[f"G{row}"] = (
             f'=IF(AND({count}>0,MATCH(E{row},{{"낮음","보통","높음"}},0)>='
             'MATCH(\'1_진단 개요\'!$B$43,{"낮음","보통","높음"},0)),"가능","보류")'
@@ -245,20 +285,60 @@ def build_report_values(book: Workbook) -> ReportValues:
             raise ValueError(f"{GRADES}!A{row}: SY 26개 코드가 올바르지 않습니다.")
         grade_rows[code] = row
         system_totals[prefix] = system_totals.get(prefix, 0) + 1
-        score = _score(book[GRADES].cell(row, 21).value)
-        ratio = book[GRADES].cell(row, 22).value if score is not None else None
+        score, operator = system_grade(book, row)
+        automatic_score = _score(book[GRADES].cell(row, 21).value)
+        ratio = book[GRADES].cell(row, 22).value if automatic_score is not None else None
         result.cells[GRADES, f"A{row}"] = code
         result.cells[GRADES, f"D{row}"] = str(book[GRADES].cell(row, 4).value or "")
         result.cells[GRADES, f"G{row}"] = ratio
-        result.cells[GRADES, f"H{row}"] = f"{ratio:.2%}" if type(ratio) in (float, int) else None
+        result.cells[GRADES, f"H{row}"] = (
+            f"운영자 직접 확인 · L{score}" if operator and score is not None else
+            "수동 점수 미입력" if operator else
+            f"{ratio:.2%}" if type(ratio) in (float, int) else None
+        )
         first = (row-5)*2+5
         result.cells["2_SE 원천데이터", f"F{first}"] = book["2_SE 원천데이터"].cell(first, 6).value
         result.cells["2_SE 원천데이터", f"F{first+1}"] = book["2_SE 원천데이터"].cell(first+1, 6).value
-        result.cells[GRADES, f"I{row}"] = score if score is not None else "N/A"
+        result.cells[GRADES, f"I{row}"] = automatic_score if automatic_score is not None else "N/A"
         result.cells[GRADES, f"K{row}"] = score if score is not None else "N/A"
+        matrix_row = row + 3
+        result.cells["2c_수집 매트릭스", f"U{matrix_row}"] = result.cells[GRADES, f"I{row}"]
+        result.cells["2c_수집 매트릭스", f"V{matrix_row}"] = result.cells[GRADES, f"K{row}"]
+        result.cells["2c_수집 매트릭스", f"W{matrix_row}"] = (
+            "수동 판정" if operator and score is not None else "수동 점수 미입력" if operator else
+            "자동 판정" if score is not None else "판정 보류"
+        )
+        result.cells["2c_수집 매트릭스", f"Y{matrix_row}"] = (
+            "수동 점수 미적용" if not operator and book[GRADES][f"J{row}"].value not in (None, "") else "OK"
+        )
         if score is not None:
             system.setdefault(prefix, []).append(score)
             group_scores.setdefault(str(book[GRADES].cell(row, 3).value), []).append(score)
+    platform = book["1a_플랫폼 기준"]
+    canonical = "생성·등록·배포" in str(platform["G4"].value or "")
+    count_columns = dict(zip(("A", "△", "X", "미대상"), ("M", "O", "P", "Q") if canonical else ("J", "L", "M", "N"), strict=True))
+    total_column = "L" if canonical else "I"
+    matrix = book["2c_수집 매트릭스"]
+    counts: dict[tuple[str, int], int] = {}
+    for row in range(5, 12):
+        columns = [index for index in range(5, 12) if matrix.cell(6, index).value in (
+            platform[f"A{row}"].value, f"='{platform.title}'!A{row}",
+        )]
+        if len(columns) != 1:
+            raise ValueError(f"2c_수집 매트릭스: {platform[f'A{row}'].value} 플랫폼 코드 연결 형식 불일치")
+        column = columns[0]
+        markers = [matrix.cell(index, column).value for index in range(8, 34)]
+        for marker, letter in count_columns.items():
+            counts[letter, row] = markers.count(marker)
+            result.cells[platform.title, f"{letter}{row}"] = counts[letter, row]
+        counts[total_column, row] = markers.count("A") + markers.count("△")
+        result.cells[platform.title, f"{total_column}{row}"] = counts[total_column, row]
+    for letter in (*count_columns.values(), total_column):
+        for total_row in (12, 13, 14):
+            result.cells[platform.title, f"{letter}{total_row}"] = sum(
+                counts[letter, row] for row in range(5, 12)
+                if total_row == 14 or platform[f"C{row}"].value == platform[f"C{total_row}"].value
+            )
     raw_areas, process_areas, finals = [], [], []
     for index, (prefix, _, _, _english, _) in enumerate(AREAS):
         area = AreaScore(prefix)
@@ -321,7 +401,7 @@ def build_report_values(book: Workbook) -> ReportValues:
         for column, value in {
             "C": area.system_total, "D": coverage if area.system_total else None,
             "E": "높음" if coverage >= high else "보통" if coverage >= medium else "낮음",
-            "F": f"API {area.system_scored}/{area.system_total}개 확인",
+            "F": f"점수 {area.system_scored}/{area.system_total}개 확인 (자동·수동)",
             "G": "가능" if system_value is not None and coverage >= minimum else "보류",
             "H": area.interview, "I": area.system,
             "J": round1(difference) if difference is not None else None,

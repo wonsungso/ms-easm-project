@@ -15,7 +15,6 @@ import pytest
 
 from demo import diagnostics as remote
 from demo.agents import agent_revision, agent_tools
-from demo.auth import GraphCertificates, TemporaryCertificate
 from demo.infrastructure import (
     AdminARM,
     configure_diagnostic_reader,
@@ -26,6 +25,7 @@ from demo.manage import cleanup_main as cleanup
 from demo.manage import lab_config_path, main
 from easm_agent.models import load_yaml
 from easm_agent.paths import state_path
+from scripts.temporary_certificate import GraphCertificates, TemporaryCertificate
 
 ROOT = Path(__file__).parents[1]
 
@@ -151,6 +151,31 @@ def test_demo_collect_rejects_non_boolean_agent365_option(tmp_path: Path) -> Non
         collect_live(setup_values(), {}, Mock(), {"agent365_registry": "true"})
 
 
+def test_azure_only_collection_exports_admin_evidence_without_saas_deployment(tmp_path: Path) -> None:
+    from demo.manage import collect_live
+
+    calls = []
+    lab = {"project_id": "project", "project_endpoint": "endpoint", "model": "model", "model_version": "1"}
+
+    def export(command, environment=None):
+        calls.append(command)
+        path = Path(command[command.index("--output") + 1])
+        path.write_text("{}", encoding="utf-8")
+        return 0
+
+    with patch("demo.manage.ROOT", tmp_path), patch("demo.manage.child", side_effect=export), patch(
+        "demo.manage.TemporaryCertificate", side_effect=RuntimeError("stop before authentication"),
+    ), pytest.raises(RuntimeError, match="stop before authentication"):
+        collect_live(setup_values(), lab, Mock(), {"collect_admin_evidence": True})
+    assert {Path(command[0]).name for command in calls} == {
+        "export_copilot_inventory.py", "export_report_evidence.py",
+        "export_admin_environments.py", "export_dlp_policies.py",
+    }
+    assert "--include-evaluations" in calls[0]
+    settings = load_yaml(tmp_path / ".easm-agent" / "demo" / "lab-collection.yaml")
+    assert len(settings["admin_evidence_files"]) == 2
+
+
 def test_evaluation_submits_all_three_synthetic_samples(tmp_path: Path) -> None:
     from demo.agents import TEST_CASES, evaluate_agent
 
@@ -249,8 +274,8 @@ def test_certificate_cleanup_preserves_existing_keys_and_parent_environment(
     directory = tmp_path / "temporary"
     directory.mkdir()
     cli = FakeCLI()
-    with patch("demo.auth.tempfile.mkdtemp", return_value=str(directory)), patch(
-        "demo.auth.restrict_directory",
+    with patch("scripts.temporary_certificate.tempfile.mkdtemp", return_value=str(directory)), patch(
+        "scripts.temporary_certificate.restrict_directory",
     ), TemporaryCertificate(setup_values(), registry=cli) as environment:
         private_file = Path(environment["AZURE_CLIENT_CERTIFICATE_PATH"])
         assert private_file.is_file()
@@ -267,8 +292,8 @@ def test_certificate_cleanup_also_runs_after_collection_failure(tmp_path: Path) 
     directory = tmp_path / "temporary"
     directory.mkdir()
     cli = FakeCLI()
-    with patch("demo.auth.tempfile.mkdtemp", return_value=str(directory)), patch(
-        "demo.auth.restrict_directory",
+    with patch("scripts.temporary_certificate.tempfile.mkdtemp", return_value=str(directory)), patch(
+        "scripts.temporary_certificate.restrict_directory",
     ), pytest.raises(ValueError, match="fixture collection failure"):
         with TemporaryCertificate(setup_values(), registry=cli):
             raise ValueError("fixture collection failure")
@@ -280,8 +305,8 @@ def test_acl_failure_does_not_register_any_credential(tmp_path: Path) -> None:
     directory = tmp_path / "temporary"
     directory.mkdir()
     cli = FakeCLI()
-    with patch("demo.auth.tempfile.mkdtemp", return_value=str(directory)), patch(
-        "demo.auth.restrict_directory", side_effect=RuntimeError("ACL failure"),
+    with patch("scripts.temporary_certificate.tempfile.mkdtemp", return_value=str(directory)), patch(
+        "scripts.temporary_certificate.restrict_directory", side_effect=RuntimeError("ACL failure"),
     ), pytest.raises(RuntimeError, match="ACL failure"):
         with TemporaryCertificate(setup_values(), registry=cli):
             pytest.fail("must not enter")
@@ -292,13 +317,113 @@ def test_acl_failure_does_not_register_any_credential(tmp_path: Path) -> None:
 def test_lab_plan_deploys_foundry_only_and_keeps_collection_scope() -> None:
     options = load_yaml(ROOT / "demo" / "config.yaml")
     result = plan(setup_values(), options)
-    assert len(result["groups"]) == 1
-    assert result["groups"][0]["subscription_id"] == setup_values()["subscription_ids"][0]
+    assert len(result["groups"]) == 3
+    assert [group["subscription_id"] for group in result["groups"]] == setup_values()["subscription_ids"]
     assert result["region"] == options["region"]
     assert result["after_run"] == "retain"
     assert result["capacity"] == 1
     assert result["budget_usd"] == 100
     assert "PRIVATE KEY" not in json.dumps(result)
+
+
+def test_reader_collection_uses_all_deployed_foundry_projects(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from demo.manage import collect_live
+
+    monkeypatch.delenv("EASM_AGENT_STATE_DIR", raising=False)
+    setup = setup_values()
+    groups = [
+        {"subscription_id": sid, "id": f"/subscriptions/{sid}/resourceGroups/rg-{index}"}
+        for index, sid in enumerate(setup["subscription_ids"], 1)
+    ]
+    projects = [{
+        "subscription_index": index, "subscription_id": group["subscription_id"],
+        "project_id": group["id"] + f"/providers/Microsoft.CognitiveServices/accounts/account-{index}/projects/project",
+        "project_endpoint": f"https://account-{index}.services.ai.azure.com/api/projects/project",
+    } for index, group in enumerate(groups, 1)]
+    lab = {"groups": groups, "projects": projects, "model": "model", "model_version": "1"}
+    with patch("demo.manage.ROOT", tmp_path), patch(
+        "demo.manage.TemporaryCertificate", side_effect=RuntimeError("stop before authentication"),
+    ), pytest.raises(RuntimeError, match="stop before authentication"):
+        collect_live(setup, lab, Mock(), {})
+    settings = load_yaml(tmp_path / ".easm-agent" / "demo" / "lab-collection.yaml")
+    assert settings["projects"] == [
+        {"subscription_id": project["subscription_id"], "resource_id": project["project_id"],
+         "endpoint": project["project_endpoint"]} for project in projects
+    ]
+
+
+@pytest.mark.parametrize("owner_matches", [False, True])
+@pytest.mark.parametrize("tool_type", [None, "function", "mcp"])
+def test_source_agent_deletion_requires_verified_destination(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                          owner_matches: bool, tool_type: str | None) -> None:
+    from types import SimpleNamespace
+
+    from azure.ai.projects.models import PromptAgentDefinition
+    from azure.core.exceptions import ResourceNotFoundError
+
+    from demo.agents import remove_source_copies
+
+    monkeypatch.delenv("EASM_AGENT_STATE_DIR", raising=False)
+    groups = [
+        {"subscription_id": f"s{index}", "id": f"/subscriptions/s{index}/resourceGroups/rg"}
+        for index in range(1, 4)
+    ]
+    projects = [{
+        "subscription_index": index, "subscription_id": group["subscription_id"],
+        "account_id": group["id"] + f"/providers/Microsoft.CognitiveServices/accounts/a{index}",
+        "project_id": group["id"] + f"/providers/Microsoft.CognitiveServices/accounts/a{index}/projects/p",
+        "project_endpoint": f"https://a{index}.services.ai.azure.com/api/projects/p",
+    } for index, group in enumerate(groups, 1)]
+    entry = {"id": "moved", "subscription_index": 2, "instructions": "synthetic", "evaluate": False}
+    if tool_type:
+        entries = json.loads((ROOT / "demo" / "catalog.json").read_text(encoding="utf-8"))
+        entry["agent_tool"] = next(
+            row["agent_tool"] for row in entries if (row.get("agent_tool") or {}).get("type") == tool_type
+        )
+    definition = PromptAgentDefinition(model="model", instructions="synthetic", tools=agent_tools(entry))
+    source_version = SimpleNamespace(version="1", definition=definition, metadata={"easmagent-lab": "owned"})
+    target_version = SimpleNamespace(
+        version="1", definition=definition, description=None,
+        metadata={"easmagent-lab": "owned" if owner_matches else "other", "sample_revision": agent_revision(entry)},
+    )
+    state = tmp_path / ".easm-agent"
+    (state / "demo").mkdir(parents=True)
+    (tmp_path / "demo").mkdir()
+    (state / "setup.json").write_text('{"tenant_id":"tenant"}', encoding="utf-8")
+    (tmp_path / "demo" / "catalog.json").write_text(json.dumps([entry]), encoding="utf-8")
+    lab = {"lab_id": "owned", "groups": groups, "projects": projects, "deployment_name": "model",
+           "chatbot_agents": [{"agent_id": "moved", "project_id": projects[1]["project_id"],
+                              "agent_version": "1", "smoke_status": "completed", "evaluation_status": "not_run"}]}
+    (state / "demo" / "lab.json").write_text(json.dumps(lab), encoding="utf-8")
+    inventory = tmp_path / "inventory.json"
+    inventory.write_text(json.dumps({
+        "lab_id": "owned", "tenant_id": "tenant", "project_id": projects[0]["project_id"],
+        "agents": [{"name": "moved", "versions": [{"version": "1", "model": "model", "lab_id": "owned"}]}],
+    }), encoding="utf-8")
+    source, target = MagicMock(), MagicMock()
+    source.__enter__.return_value, target.__enter__.return_value = source, target
+    source.agents.list_versions.return_value = [source_version]
+    source.agents.get.side_effect = ResourceNotFoundError("removed")
+    target.agents.list_versions.return_value = [target_version]
+    target.agents.get.return_value = SimpleNamespace(id="moved")
+    cli = Mock()
+    cli.run.side_effect = lambda *args: {"tenantId": "tenant"} if args[0] == "account" else {
+        "tags": {"easmagent-lab": "owned"},
+    }
+    with patch("demo.agents.ROOT", tmp_path), patch("demo.agents.AzureCLI", return_value=cli), patch(
+        "demo.agents.AzureCliCredential",
+    ), patch("demo.agents.AIProjectClient", side_effect=lambda **kwargs: (
+        source if kwargs["endpoint"] == projects[0]["project_endpoint"] else target
+    )):
+        if not owner_matches:
+            with pytest.raises(RuntimeError, match="대상 Agent"):
+                remove_source_copies(inventory, "owned", ["moved"])
+            source.agents.delete.assert_not_called()
+        else:
+            remove_source_copies(inventory, "owned", ["moved"])
+            source.agents.delete.assert_called_once_with(agent_name="moved")
+            receipt = json.loads((state / "demo" / "redistribution" / "cleanup.json").read_text(encoding="utf-8"))
+            assert receipt["agents"][0]["status"] == "deleted_verified"
 
 
 def test_demo_plan_does_not_require_diagnostic_identity() -> None:
@@ -343,13 +468,16 @@ def test_fresh_demo_expansion_creates_receipt_parents(tmp_path: Path) -> None:
     demo = tmp_path / ".easm-agent" / "demo"
     demo.mkdir(parents=True)
     (demo.parent / "setup.json").write_text(json.dumps(setup_values()), encoding="utf-8")
-    (demo / "lab.json").write_text(json.dumps({"lab_id": "fresh-demo"}), encoding="utf-8")
+    (demo / "lab.json").write_text(json.dumps({
+        "lab_id": "fresh-demo", "groups": [{"subscription_id": "sub"}],
+        "project_id": "project", "project_endpoint": "endpoint", "workspace_id": "workspace",
+    }), encoding="utf-8")
     (tmp_path / "demo").mkdir()
     (tmp_path / "demo" / "catalog.json").write_text("[]", encoding="utf-8")
     cli = Mock()
     cli.run.return_value = {"tenantId": setup_values()["tenant_id"]}
     with patch("demo.agents.ROOT", tmp_path), patch("demo.agents.AzureCLI", return_value=cli), patch(
-        "demo.agents.DefaultAzureCredential", side_effect=RuntimeError("stop before cloud"),
+        "demo.agents.AzureCliCredential", side_effect=RuntimeError("stop before cloud"),
     ), pytest.raises(RuntimeError, match="stop before cloud"):
         expand()
     assert (demo / "chatbot-expansion" / "fresh-demo").is_dir()
@@ -406,7 +534,7 @@ def test_cleanup_dry_run_does_not_delete_owned_groups(tmp_path: Path) -> None:
 
 
 def test_graph_login_setup_without_diagnostic_sp_cannot_modify_certificates() -> None:
-    with patch("demo.auth.DefaultAzureCredential"):
+    with patch("scripts.temporary_certificate.DefaultAzureCredential"):
         registry = GraphCertificates()
         with patch.object(registry, "request") as request, pytest.raises(ValueError, match="client_id"):
             registry.certificates()
@@ -432,8 +560,8 @@ def test_graph_certificate_operations_preserve_all_existing_keys() -> None:
         }
         return Mock(status_code=200, content=b"json", json=Mock(return_value=payload))
 
-    with patch("demo.auth.DefaultAzureCredential"), patch(
-        "demo.auth.requests.request", side_effect=request,
+    with patch("scripts.temporary_certificate.DefaultAzureCredential"), patch(
+        "scripts.temporary_certificate.requests.request", side_effect=request,
     ):
         registry = GraphCertificates("33333333-3333-4333-8333-333333333333")
         certificate = Mock()
@@ -450,7 +578,7 @@ def test_graph_certificate_operations_preserve_all_existing_keys() -> None:
 
 
 def test_graph_does_not_replace_unknown_existing_certificate_content() -> None:
-    with patch("demo.auth.DefaultAzureCredential"):
+    with patch("scripts.temporary_certificate.DefaultAzureCredential"):
         registry = GraphCertificates("33333333-3333-4333-8333-333333333333")
         registry.object_id = "22222222-2222-4222-8222-222222222222"
         with patch.object(registry, "request") as request, pytest.raises(RuntimeError, match="보존할 수 없어"):
@@ -561,7 +689,14 @@ def test_demo_configuration_yields_mixed_model_allowlist_results() -> None:
         "subscription_ids": ["11111111-1111-4111-8111-111111111111"] * 3,
     }, options)
     parameters = dict(item.split("=", 1) for item in deployment_parameters(lab, 0))
-    assert json.loads(parameters["extraModels"]) == extra
+    assert json.loads(parameters["extraModels"]) == []
+    second = dict(item.split("=", 1) for item in deployment_parameters(lab, 1))
+    third = dict(item.split("=", 1) for item in deployment_parameters(lab, 2))
+    assert json.loads(second["extraModels"]) == []
+    assert json.loads(third["extraModels"]) == [
+        {key: value for key, value in item.items() if key != "subscription_index"} for item in extra
+    ]
+    assert len({parameters["accountName"], second["accountName"], third["accountName"]}) == 3
     assert "collect_entra" not in options
 
 

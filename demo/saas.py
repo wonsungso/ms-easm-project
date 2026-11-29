@@ -18,9 +18,9 @@ from uuid import UUID
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from demo.auth import restrict_directory
 from easm_agent.paths import state_path
 from scripts.setup_account import cli_prefix
+from scripts.temporary_certificate import restrict_directory
 
 TOOLKIT_VERSION = "1.1.19"
 MSAGENT_VERSION = "0.2.128-beta"

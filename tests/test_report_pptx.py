@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -73,7 +74,8 @@ FIXTURE = ROOT / "tests" / "fixtures" / "three_subscriptions.json"
 CODES = tuple(load_criteria()["items"])
 NOW = datetime(2026, 11, 19, 7, 55, tzinfo=UTC)
 FORBIDDEN = re.compile(
-    r"N/A|feature_unavailable|not_found|permission_denied|license_missing|Excel|Backdata|증적 색인|"
+    r"(?<!OT-SY-24 )N/A|(?<=OT-SY-24 )N/A(?! - [가-힣])|"
+    r"feature_unavailable|not_found|permission_denied|license_missing|Excel|Backdata|증적 색인|"
     r"가상|예시|실제 고객|실측 별도|API 증적 별도|사유 코드"
 )
 pytestmark = pytest.mark.usefixtures("legacy_report_template", "legacy_presentation_template")
@@ -288,6 +290,30 @@ def test_replacement_does_not_use_tiny_spacer_fonts_for_visible_text() -> None:
     assert [paragraph.runs[0].font.size.pt for paragraph in target.text_frame.paragraphs] == [14, 11, 11]
 
 
+def test_replacing_empty_styled_cell_serializes_valid_paragraph_order() -> None:
+    from pptx.oxml.ns import qn
+
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[6])
+    target = slide.shapes.add_table(1, 1, Inches(1), Inches(1), Inches(2), Inches(1))
+    cell = target.table.cell(0, 0)
+    paragraph = cell.text_frame.paragraphs[0]
+    end = etree.SubElement(paragraph._p, qn("a:endParaRPr"), sz="750", b="1", lang="ko-KR")
+    properties = dict(end.attrib)
+    replace_text(cell, "Phase 2")
+    cell.text_frame.paragraphs[0].space_before = Pt(0)
+    payload = BytesIO()
+    deck.save(payload)
+    with ZipFile(payload) as archive:
+        xml = etree.fromstring(archive.read("ppt/slides/slide1.xml"))
+    ns = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
+    serialized = xml.xpath("//a:tc/a:txBody/a:p", namespaces=ns)[0]
+    assert [etree.QName(child).localname for child in serialized] == ["pPr", "r", "endParaRPr"]
+    assert dict(serialized.find(qn("a:endParaRPr")).attrib) == properties
+    assert dict(serialized.find(qn("a:r")).find(qn("a:rPr")).attrib) == properties
+    assert serialized.find(qn("a:r")).find(qn("a:t")).text == "Phase 2"
+
+
 def test_domains_and_groups_partition_every_system_evidence_item() -> None:
     domain_codes = [code for *_rest, codes in DOMAINS for code in codes]
     assert sorted(domain_codes) == sorted(CODES)
@@ -434,6 +460,7 @@ def test_story_without_collection_keeps_plain_wording_and_hides_missing_charts()
     presentation = build_all(data)
     text = slide_text(presentation)
     assert not FORBIDDEN.search(text)
+    assert "※ OT-SY-24 N/A - " in text
     assert "신규 에이전트 등록 이력은 등록 목록 수집 후 표시됩니다" in text
     assert "사용 지표 수집 후 표시됩니다" in text
 

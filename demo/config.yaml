@@ -10,6 +10,7 @@ model_sku: GlobalStandard
 model_capacity: 1
 retention_days: 90
 after_run: retain
+preserve_primary_infrastructure: true
 auto_grant_needed_read_roles: true
 collect_all_subscriptions: true
 # Agent 365 라이선스와 별도 승인된 CopilotPackages.Read.All 동의가 있을 때만 활성화한다.
@@ -36,6 +37,7 @@ saas:
 # 허용 모델(주 모델)에 없는 모델 - 모델 허용 비율을 낮춰 평가 결과를 다양하게 만든다
 extra_models:
   - deploymentName: governance-extra-model
+    subscription_index: 3
     model: gpt-4.1-mini
     version: "2025-04-14"
     sku: GlobalStandard

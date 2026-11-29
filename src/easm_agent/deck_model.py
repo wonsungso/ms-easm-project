@@ -168,7 +168,7 @@ def read_assessment(path: Path) -> Assessment:
     from easm_agent.report_integrated import GRADES, PROCESS, is_integrated
 
     if is_integrated(book):
-        from easm_agent.report_values import build_report_values
+        from easm_agent.report_values import build_report_values, system_grade
 
         contract = build_report_values(book)
         items = []
@@ -190,17 +190,20 @@ def read_assessment(path: Path) -> Assessment:
             code = _text(sheet.cell(row, 1).value)
             if not re.fullmatch(r"[A-Z]{2}-SY-\d+", code):
                 raise ValueError(f"통합 템플릿의 System Evidence 코드가 올바르지 않습니다: {code}")
-            score = _score(sheet.cell(row, 21).value)
+            score, operator = system_grade(book, row)
             value = sheet.cell(row, 22).value
             items.append(Item(
                 code=code, area=code[:2], kind="SY", row=row,
                 text=_text(sheet.cell(row, 4).value),
                 levels=[_text(sheet.cell(row, column).value) for column in range(16, 21)],
                 evidence=_text(sheet.cell(row, 5).value), score=score,
-                status="판정 보류" if score is None else "수집됨",
+                status="수동 점수 미입력" if operator and score is None else
+                       "운영자 직접 확인" if operator else "판정 보류" if score is None else "수집됨",
                 detail=_text(sheet.cell(row, 13).value),
                 memo=_text(sheet.cell(row, 25).value),
-                metric=f"{value:.2%}" if type(value) in (float, int) else "",
+                metric=f"수동 L{score}" if operator and score is not None else
+                       "수동 점수 미입력" if operator else
+                       f"{value:.2%}" if type(value) in (float, int) else "",
             ))
         summary = _text(book["0_안내"]["A2"].value)
         book.close()

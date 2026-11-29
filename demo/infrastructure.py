@@ -19,6 +19,7 @@ from azure.ai.projects.models import (
     ResponsesProtocolConfiguration,
     VersionSelector,
 )
+from azure.core.credentials import TokenCredential
 from azure.core.exceptions import HttpResponseError, ResourceNotFoundError
 from azure.identity import DefaultAzureCredential
 from openai import APIStatusError
@@ -33,7 +34,7 @@ OPENAI_USER = "5e0bd9bd-7b93-4f28-af87-19fc36ad61bd"
 
 
 class AdminARM:
-    def __init__(self, credential: DefaultAzureCredential, groups: list[str], create_missing: bool = True) -> None:
+    def __init__(self, credential: TokenCredential, groups: list[str], create_missing: bool = True) -> None:
         self.credential, self.groups = credential, [group.lower() for group in groups]
         self.session = requests.Session()
         self.create_missing = create_missing
@@ -100,12 +101,14 @@ def plan(setup: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
     region = options["region"]
     if len(setup["subscription_ids"]) != 3:
         raise ValueError("승인된 3개 구독 설정이 필요합니다.")
+    if type(options.get("preserve_primary_infrastructure", False)) is not bool:
+        raise ValueError("preserve_primary_infrastructure는 true 또는 false여야 합니다.")
     identity = setup["tenant_id"] + (setup.get("account_name") or setup["client_id"]) + str(options.get("generation", ""))
     lab_id = hashlib.sha256(identity.encode()).hexdigest()[:10]
     groups = [
         {"subscription_id": sid, "name": f"{options['resource_group_prefix']}-{index:02d}",
          "id": f"/subscriptions/{sid}/resourceGroups/{options['resource_group_prefix']}-{index:02d}"}
-        for index, sid in enumerate(setup["subscription_ids"][:1], 1)
+        for index, sid in enumerate(setup["subscription_ids"], 1)
     ]
     return {
         "lab_id": lab_id, "region": region, "groups": groups,
@@ -127,16 +130,44 @@ def expected_agent_count(lab: dict[str, Any]) -> int:
     return len(agents)
 
 
+def foundry_projects(lab: dict[str, Any]) -> list[dict[str, Any]]:
+    projects = lab.get("projects")
+    if projects is None:
+        return [{
+            "subscription_index": 1, "subscription_id": lab["groups"][0]["subscription_id"],
+            "project_id": lab["project_id"], "project_endpoint": lab["project_endpoint"],
+            "workspace_id": lab["workspace_id"],
+        }]
+    if not isinstance(projects, list) or len(projects) != len(lab["groups"]):
+        raise ValueError("Foundry 프로젝트와 승인 구독 수가 일치하지 않습니다.")
+    for index, (project, group) in enumerate(zip(projects, lab["groups"], strict=True), 1):
+        if (
+            project["subscription_index"] != index
+            or project["subscription_id"] != group["subscription_id"]
+            or not project["project_id"].lower().startswith(group["id"].lower() + "/providers/microsoft.cognitiveservices/accounts/")
+        ):
+            raise ValueError("Foundry 프로젝트의 구독·소유 범위가 일치하지 않습니다.")
+    return projects
+
+
 def deployment_parameters(lab: dict[str, Any], index: int) -> list[str]:
     group = lab["groups"][index]
+    extra_models = []
+    for model in lab.get("extra_models", []):
+        slot = model.get("subscription_index")
+        if slot is not None and (type(slot) is not int or not 1 <= slot <= 3):
+            raise ValueError("추가 모델의 subscription_index는 1~3 정수여야 합니다.")
+        if slot is None or slot == index + 1:
+            extra_models.append({key: value for key, value in model.items() if key != "subscription_index"})
     parameters = {
         "location": lab["region"], "resourceGroupName": group["name"],
         "labId": lab["lab_id"],
-        "accountName": lab["account_name"], "projectName": lab["project_name"],
+        "accountName": lab["account_name"] + (f"-{index + 1:02d}" if index else ""),
+        "projectName": lab["project_name"],
         "deploymentName": lab["deployment_name"], "modelName": lab["model"],
         "modelVersion": lab["model_version"], "modelSku": lab["sku"],
         "modelCapacity": lab["capacity"], "retentionDays": lab["retention_days"],
-        "extraModels": json.dumps(lab.get("extra_models", []), separators=(",", ":")),
+        "extraModels": json.dumps(extra_models, separators=(",", ":")),
     }
     return [f"{key}={value}" for key, value in parameters.items()]
 
@@ -185,8 +216,10 @@ def deploy(
             raise RuntimeError("샘플 그룹 이름이 기존 다른 그룹과 충돌합니다.")
         if reuse_infrastructure and not existing:
             raise RuntimeError("재사용할 샘플 그룹이 없습니다.")
+        resources = []
         if existing:
-            for resource in cli.run("resource", "list", "--resource-group", group["name"], "--subscription", sid):
+            resources = cli.run("resource", "list", "--resource-group", group["name"], "--subscription", sid)
+            for resource in resources:
                 if resource["type"].lower() in (
                     "microsoft.cognitiveservices/accounts/deployments",
                     "microsoft.cognitiveservices/accounts/raipolicies",
@@ -196,13 +229,19 @@ def deploy(
                     raise RuntimeError("샘플 그룹 안에 소유 태그가 다른 리소스가 있습니다. 덮어쓰지 않습니다.")
         print(f"Foundry 샘플 인프라 {'재사용' if reuse_infrastructure else '배포'}: 구독 {index + 1}/{len(groups)}",
               flush=True)
-        if not reuse_infrastructure:
+        preserve_primary = index == 0 and options.get("preserve_primary_infrastructure", False) and any(
+            resource["type"].casefold() == "microsoft.cognitiveservices/accounts"
+            and resource["name"].casefold() == result["account_name"].casefold() for resource in resources
+        )
+        if not reuse_infrastructure and not preserve_primary:
             cli.run(
                 "deployment", "sub", "create", "--subscription", sid, "--location", region,
                 "--name", f"easmagent-lab-{lab_id}-{index + 1}",
                 "--template-file", str(root / "demo" / "main.bicep"),
                 "--parameters", *deployment_parameters(result, index),
             )
+        elif preserve_primary:
+            print("기존 기준 Foundry 계정·모델·공유 인프라 유지", flush=True)
     with DefaultAzureCredential(
         exclude_environment_credential=True, exclude_workload_identity_credential=True,
         exclude_managed_identity_credential=True, exclude_shared_token_cache_credential=True,
@@ -322,5 +361,54 @@ def deploy(
             "functional_smoke_complete": foundry_smoke["status"] == "completed",
             "expected_agent_count": 1,
         })
+        result["projects"] = [{
+            "subscription_index": 1, "subscription_id": first["subscription_id"],
+            "account_id": account_id, "project_id": project_id, "project_endpoint": project_endpoint,
+            "workspace_id": workspace_id, "workspace_customer_id": workspace["properties"]["customerId"],
+        }]
+        for index, group in enumerate(groups[1:], 2):
+            account_id = (
+                group["id"] + "/providers/Microsoft.CognitiveServices/accounts/"
+                + result["account_name"] + f"-{index:02d}"
+            )
+            account = arm.request("GET", account_id, "2025-06-01")
+            if not account or (account.get("tags") or {}).get("easmagent-lab") != lab_id:
+                raise RuntimeError("추가 Foundry 계정의 실제 생성·소유 태그를 확인하지 못했습니다.")
+            project_id = account_id + "/projects/" + result["project_name"]
+            project = arm.request("GET", project_id, "2025-06-01")
+            if not project or (project.get("tags") or {}).get("easmagent-lab") != lab_id:
+                raise RuntimeError("추가 Foundry 프로젝트의 실제 생성·소유 태그를 확인하지 못했습니다.")
+            project_endpoint = next((
+                value for value in project["properties"]["endpoints"].values()
+                if isinstance(value, str) and "/api/projects/" in value
+            ), None)
+            if not project_endpoint:
+                raise RuntimeError("추가 Foundry 프로젝트 endpoint가 없습니다.")
+            ensure_assignment(cli, claims["oid"], creator_type, account_id, FOUNDRY_USER)
+            principal = (project.get("identity") or {}).get("principalId")
+            if not principal:
+                raise RuntimeError("추가 Foundry 프로젝트 관리 ID가 없습니다.")
+            ensure_assignment(cli, principal, "ServicePrincipal", account_id, FOUNDRY_USER)
+            configure_diagnostic_reader(cli, setup, project_id)
+            workspace_id = group["id"] + "/providers/Microsoft.OperationalInsights/workspaces/easmagent-observability"
+            workspace = arm.request("GET", workspace_id, "2022-10-01")
+            if not workspace or (workspace.get("tags") or {}).get("easmagent-lab") != lab_id:
+                raise RuntimeError("추가 관측 작업 영역의 실제 생성·소유 태그를 확인하지 못했습니다.")
+            for attempt in range(8):
+                try:
+                    with AIProjectClient(endpoint=project_endpoint, credential=credential, allow_preview=True) as client:
+                        list(client.agents.list())
+                    break
+                except HttpResponseError as exc:
+                    if exc.status_code not in (403, 429, 500, 502, 503, 504) or attempt == 7:
+                        raise RuntimeError(f"추가 Foundry 프로젝트 접근 실패: HTTP {exc.status_code}") from exc
+                    time.sleep(15)
+            result["projects"].append({
+                "subscription_index": index, "subscription_id": group["subscription_id"],
+                "account_id": account_id, "project_id": project_id, "project_endpoint": project_endpoint,
+                "workspace_id": workspace_id, "workspace_customer_id": workspace["properties"]["customerId"],
+            })
+            partial_path.write_text(json.dumps(redact(result), ensure_ascii=False, indent=2), encoding="utf-8")
+        foundry_projects(result)
         arm.session.close()
     return result

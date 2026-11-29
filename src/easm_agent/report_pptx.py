@@ -147,6 +147,15 @@ def replace_text(target: Shape | _Cell | TextFrame, text: str, *, size: float | 
         if size is not None:
             for properties in paragraph.findall(qn("a:endParaRPr")):
                 properties.set("sz", str(round(size * 100)))
+        # Empty split cells can retain only endParaRPr; a new run must precede it.
+        properties = paragraph.find(qn("a:pPr"))
+        if properties is not None and paragraph.index(properties) != 0:
+            paragraph.remove(properties)
+            paragraph.insert(0, properties)
+        properties = paragraph.find(qn("a:endParaRPr"))
+        if properties is not None and paragraph.index(properties) != len(paragraph) - 1:
+            paragraph.remove(properties)
+            paragraph.append(properties)
         body.append(paragraph)
 
 
@@ -818,6 +827,8 @@ def build_operations(slide: Slide, data: DeckData) -> None:
     extra = [text for text in (*notes, story.usage_note(data), story.cost_note(data)) if text]
     if extra:
         lines.append("※ " + ", ".join(extra))
+    if data.score("OT-SY-24") is None:
+        lines.append("※ OT-SY-24 N/A - " + data.pending_reason("OT-SY-24"))
     footer_pass(slide, 9, lines)
 
 
@@ -971,7 +982,11 @@ def sanitize(slide_element: etree._Element) -> None:
 
 def write_presentation(workbook: Path, output: Path, context: DeckContext | None = None) -> None:
     context = context or context_from_workbook(workbook)
-    from easm_agent.report_biz_pptx import populate_minimal_deck, workbook_metrics
+    from easm_agent.report_biz_pptx import (
+        populate_minimal_deck,
+        preserve_business_headings,
+        workbook_metrics,
+    )
 
     data = DeckData(
         read_assessment(workbook), context.metrics if context.metrics is not None else workbook_metrics(workbook),
@@ -982,6 +997,7 @@ def write_presentation(workbook: Path, output: Path, context: DeckContext | None
     slides = list(presentation.slides)
     if len(slides) == 27:
         populate_minimal_deck(slides, data, workbook)
+        preserve_business_headings(Presentation(BytesIO(source)).slides, slides, data.name, len(data.items))
     elif len(slides) == 12:
         build_cover(slides[0], data)
         build_summary(slides[1], data)

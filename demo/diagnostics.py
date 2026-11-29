@@ -15,12 +15,12 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
-from demo.auth import GraphCertificates, TemporaryCertificate
 from demo.infrastructure import expected_agent_count
 from demo.manage import ROOT, save
 from easm_agent.paths import state_path
 from easm_agent.report import RUN_PATTERN, load_result
 from scripts.setup_account import AzureCLI
+from scripts.temporary_certificate import GraphCertificates, TemporaryCertificate
 
 WORKSPACE = "/workspaces/ms-easm-project"
 
