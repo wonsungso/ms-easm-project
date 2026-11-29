@@ -983,8 +983,10 @@ def sanitize(slide_element: etree._Element) -> None:
 def write_presentation(workbook: Path, output: Path, context: DeckContext | None = None) -> None:
     context = context or context_from_workbook(workbook)
     from easm_agent.report_biz_pptx import (
-        populate_minimal_deck,
+        business_notes,
+        populate_executive_deck,
         preserve_business_headings,
+        read_manual_evidence,
         workbook_metrics,
     )
 
@@ -996,7 +998,7 @@ def write_presentation(workbook: Path, output: Path, context: DeckContext | None
     presentation = Presentation(BytesIO(source))
     slides = list(presentation.slides)
     if len(slides) == 27:
-        populate_minimal_deck(slides, data, workbook)
+        populate_executive_deck(slides, data, workbook)
         preserve_business_headings(Presentation(BytesIO(source)).slides, slides, data.name, len(data.items))
     elif len(slides) == 12:
         build_cover(slides[0], data)
@@ -1014,15 +1016,17 @@ def write_presentation(workbook: Path, output: Path, context: DeckContext | None
     else:
         raise ValueError("보고서 생성기는 승인된 27장 또는 과거 12장 템플릿을 사용합니다.")
     changed = {}
+    manual = read_manual_evidence(workbook) if len(slides) == 27 else None
     for page, slide in enumerate(slides):
         headline = next((
             target.text for target in slide.shapes
             if target.has_text_frame and target.shape_id in story.HEADLINE_IDS.get(page, ())
         ), "")
-        if slide.has_notes_slide and len(slides) != 27:
+        if slide.has_notes_slide:
             frame = slide.notes_slide.notes_text_frame
             if frame is not None:
-                replace_text(frame, notes_text(data, page, headline))
+                replace_text(frame, business_notes(data, page, manual) if manual is not None
+                             else notes_text(data, page, headline))
             sanitize(slide.notes_slide._element)
             changed[str(slide.notes_slide.part.partname).lstrip("/")] = etree.tostring(
                 slide.notes_slide._element, encoding="UTF-8", xml_declaration=True, standalone=True,

@@ -10,6 +10,7 @@ import pytest
 from lxml import etree
 from openpyxl import load_workbook
 from pptx import Presentation
+from pptx.enum.dml import MSO_FILL_TYPE
 
 from easm_agent.cli import main
 from easm_agent.deck_model import Assessment, Item, read_assessment
@@ -107,7 +108,7 @@ def test_generated_deck_covers_all_26_codes_and_preserves_original_design_parts(
         if target.has_text_frame
     )
     assert not any(sample in api_text for sample in ("1,850명", "Shadow Agent 117", "고아 Agent 95", "월 31개"))
-    assert "제공 Excel 입력 유지" in text
+    assert "경영진 의사결정 보고서" in text
     cross = "\n".join(target.text for target in _walk(deck.slides[22].shapes) if target.has_text_frame)
     assert "고아 23%" not in cross and "비용 식별 45%" not in cross
     plan = "\n".join(
@@ -133,10 +134,172 @@ def test_provided_manual_and_business_reference_prose_is_preserved(workbook: Pat
                 assert quote.replace("\v", "\n") in text.replace("\v", "\n")
     executive = "\n".join(target.text for target in _walk(deck.slides[1].shapes) if target.has_text_frame)
     assert "L2.4" not in executive and "307개" not in executive and "퇴사자 소유 Agent 33개" not in executive
+    text = all_text(deck)
+    assert "실제 고객 목표·성과·출시 일정은 별도 확인" in text
+    assert "1,850명" not in text and "20% 절감" not in text and "Agent 1,000개" not in text
     for page in (2,):
-        text = "\n".join(target.text for target in _walk(deck.slides[page].shapes) if target.has_text_frame)
-        original = "\n".join(target.text for target in _walk(source.slides[page].shapes) if target.has_text_frame)
-        assert text == original.replace("OOO", "고객사").translate(str.maketrans({"\u2013": "-", "\u2014": "-"}))
+        title = next(target.text for target in source.slides[page].shapes if target.shape_id == 4)
+        assert title in text
+
+
+def test_default_output_is_executive_and_every_slide_has_workbook_sources(workbook: Path) -> None:
+    deck = Presentation(next(workbook.parent.glob("*.pptx")))
+    assessment = read_assessment(workbook)
+    text = all_text(deck)
+    assert f"점검 26개 중 {len([item for item in assessment.system_items if item.score is not None])}개 판정" in text
+    assert "고객 공개 전 데이터 보호·책임 검증" in text
+    assert "시험 합격률 아님" in text
+    assert "미확인 대상은 미사용으로 분류하지 않음" in text
+    assert "9개월 내 L3" not in text and "현재 운영·최적화 프로세스 모두 부재" not in text
+    for slide in deck.slides:
+        assert slide.has_notes_slide
+        notes = slide.notes_slide.notes_text_frame.text
+        assert "7_보고서 산출!J5:M11" in notes
+        assert "3_SE 판정!A5:K30" in notes
+        assert "2_SE 원천데이터!A5:I56" in notes
+    notes = deck.slides[10].notes_slide.notes_text_frame.text
+    assert "제공 인터뷰 원문" in notes
+    assert "독립적인 현재 운영 검증 아님" in notes
+
+
+def test_executive_charts_do_not_rank_missing_values_or_unverified_targets(workbook: Path) -> None:
+    deck = Presentation(next(workbook.parent.glob("*.pptx")))
+
+    def target(page: int, identifier: int):
+        return next(s for s in _walk(deck.slides[page-1].shapes) if s.shape_id == identifier)
+
+    assert len({target(27, identifier).top for identifier in (60, 44161, 44166, 44171)}) == 1
+    assert "월별 청구 금액·통화 비교 보류" in target(21, 37293).text
+    assert 39438 not in {s.shape_id for s in deck.slides[20].shapes}
+    assert not {42132, 42471, 42819, 43176} & {s.shape_id for s in deck.slides[24].shapes}
+    data = DeckData(read_assessment(workbook), workbook_metrics(workbook))
+    assert target(19, 35188).text == (data.fraction("DS-SY-06") or PENDING_LABEL)
+
+
+def test_measured_identity_ratios_have_visible_proportional_bars(workbook: Path) -> None:
+    from easm_agent.report_biz_pptx import populate_executive_deck
+
+    deck = Presentation(presentation_template_path())
+    metrics = {}
+    for code, numerator in (("OE-SY-16", 0), ("DS-SY-05", 1), ("DP-SY-15", 3), ("OE-SY-19", 4), ("DS-SY-06", 2)):
+        for suffix, value, unit in (("", numerator / 4, "ratio"), (".numerator", numerator, "건"), (".denominator", 4, "건")):
+            key = "se." + code + suffix
+            metrics[key] = ReportMetric(
+                key=key, label=code, value=value, unit=unit, status="observed", reason=None,
+                limitation="합성 테스트 관측값",
+            )
+    data = DeckData(read_assessment(workbook), metrics)
+    populate_executive_deck(list(deck.slides), data, workbook)
+    slide = deck.slides[18]
+    for code in ("OE-SY-16", "DS-SY-05", "DP-SY-15", "OE-SY-19", "DS-SY-06"):
+        ratio = data.ratio(code)
+        assert ratio is not None
+        track = next(s for s in slide.shapes if s.name == f"easm-identity-{code}-track")
+        marker = next(s for s in slide.shapes if s.name == f"easm-identity-{code}-l3")
+        assert marker.left + marker.width // 2 == track.left + round(track.width * data.l3_min(code))
+        if ratio > 0:
+            bar = next(s for s in slide.shapes if s.name == f"easm-identity-{code}-value")
+            assert bar.width == round(track.width * ratio) and bar.height == track.height
+        else:
+            assert not any(s.name == f"easm-identity-{code}-value" for s in slide.shapes)
+
+
+def test_creation_bars_use_observed_counts_including_real_zero_months(
+    workbook: Path, tmp_path: Path,
+) -> None:
+    from datetime import datetime
+
+    from pptx.util import Inches
+
+    filled, output = tmp_path / "dated.xlsx", tmp_path / "dated.pptx"
+    book = load_workbook(workbook)
+    details = book["2b_세부 내역"]
+    for row, date in enumerate((datetime(2026, 6, 1), datetime(2026, 6, 2), datetime(2026, 11, 1)), 37):
+        details.cell(row, 1, "synthetic")
+        details.cell(row, 9, date)
+    details["B24"] = 3
+    book.save(filled)
+    book.close()
+    write_presentation(filled, output)
+    slide = Presentation(output).slides[17]
+    shapes = {s.shape_id: s for s in slide.shapes}
+    assert shapes[29226].height == Inches(1.7)
+    assert shapes[30426].height == Inches(.85)
+    assert shapes[29226].top + shapes[29226].height == shapes[30426].top + shapes[30426].height
+    assert shapes[29416].fill.type == MSO_FILL_TYPE.BACKGROUND
+    assert shapes[29542].text == "0" and shapes[29337].text == "2" and shapes[30612].text == "1"
+
+
+def test_unknown_creation_dates_show_a_reason_instead_of_zero_bars(workbook: Path, tmp_path: Path) -> None:
+    filled, output = tmp_path / "undated.xlsx", tmp_path / "undated.pptx"
+    book = load_workbook(workbook)
+    for row in book["2b_세부 내역"].iter_rows(min_row=37):
+        row[8].value = None
+        row[9].value = None
+    book.save(filled)
+    book.close()
+    write_presentation(filled, output)
+    slide = Presentation(output).slides[17]
+    shapes = {s.shape_id: s for s in slide.shapes}
+    assert "생성 시각 미확인" in shapes[29337].text
+    assert all(shapes[id].fill.type == MSO_FILL_TYPE.BACKGROUND
+               for id in (29226, 29416, 29631, 29871, 30136, 30426))
+    usage = {s.shape_id: s for s in Presentation(output).slides[20].shapes}
+    assert usage[39603].fill.fore_color.rgb == usage[40122].fill.fore_color.rgb
+    assert 39945 not in usage
+
+
+def test_missing_cost_notice_is_visible_on_white_background(workbook: Path) -> None:
+    deck = Presentation(next(workbook.parent.glob("*.pptx")))
+    notice = next(s for s in deck.slides[20].shapes if s.shape_id == 37293)
+    assert "월별 청구" in notice.text
+    for paragraph in notice.text_frame.paragraphs:
+        for run in paragraph.runs:
+            rgb = run.font.color.rgb
+            assert rgb is not None
+            channels = [value / 255 for value in rgb]
+            luminance = sum(weight * (value / 12.92 if value <= .04045 else ((value + .055) / 1.055) ** 2.4)
+                            for weight, value in zip((.2126, .7152, .0722), channels, strict=True))
+            assert 1.05 / (luminance + .05) >= 4.5
+
+
+def test_comparable_cost_amounts_have_bars_but_missing_months_are_not_zero(workbook: Path) -> None:
+    from easm_agent.report_biz_pptx import populate_executive_deck
+
+    metrics = {
+        f"cost.month.{month}.total": ReportMetric(
+            key=f"cost.month.{month}.total", label="합성 월별 비용", value=value,
+            unit="USD", status="observed", reason=None, limitation="합성 테스트 관측값",
+        )
+        for month, value in (("202606", 20), ("202611", 10))
+    }
+    deck = Presentation(presentation_template_path())
+    populate_executive_deck(list(deck.slides), DeckData(read_assessment(workbook), metrics), workbook)
+    shapes = {s.shape_id: s for s in deck.slides[20].shapes}
+    assert shapes[37198].height == 2 * shapes[38673].height
+    assert shapes[37198].fill.type == MSO_FILL_TYPE.SOLID
+    assert shapes[37443].fill.type == MSO_FILL_TYPE.BACKGROUND
+    assert shapes[37548].text == PENDING_LABEL
+
+
+def test_xlsx_only_cost_chart_uses_declared_currency_and_preserves_unknown_months(
+    workbook: Path, tmp_path: Path,
+) -> None:
+    source, output = tmp_path / "costs.xlsx", tmp_path / "costs.pptx"
+    book = load_workbook(workbook)
+    book["2a_월별 추이"]["G3"] = "월별 Azure AI 리소스 비용 (USD)"
+    book["2a_월별 추이"]["H5"] = 10
+    book["2a_월별 추이"]["H6"] = 0
+    book["2a_월별 추이"]["H7"] = None
+    book.save(source)
+    book.close()
+    write_presentation(source, output)
+    slide = Presentation(output).slides[20]
+    shapes = {s.shape_id: s for s in slide.shapes}
+    assert shapes[37198].fill.type == MSO_FILL_TYPE.SOLID
+    assert shapes[37443].fill.type == MSO_FILL_TYPE.BACKGROUND
+    assert shapes[37548].text == "0" and shapes[37828].text == PENDING_LABEL
+    assert "USD" in shapes[37107].text
 
 
 @pytest.mark.parametrize(("customer", "expected"), [(DEFAULT_CUSTOMER, "고객사"), ("테스트 고객", "테스트 고객")])
@@ -166,7 +329,7 @@ def test_xlsx_only_conversion_retains_observed_api_values_without_raw_json(workb
     write_presentation(workbook, output)
     text = all_text(Presentation(output))
     assert "26개" in text and len(Presentation(output).slides) == 27
-    assert "저장 API 관측" in text
+    assert "제공 Excel 입력·수집 결과 기준" in text
 
 
 def test_xlsx_only_deck_uses_manual_grade_without_changing_api_measurement(workbook: Path, tmp_path: Path) -> None:

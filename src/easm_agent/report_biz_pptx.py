@@ -10,7 +10,8 @@ from datetime import datetime
 from pathlib import Path
 from statistics import mean
 
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
+from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.oxml.ns import qn
 from pptx.shapes.base import BaseShape
@@ -129,6 +130,22 @@ def workbook_metrics(path: Path) -> dict[str, ReportMetric]:
                     key="cost.billing_scope", label="청구 관측 범위", status="observed", reason=None,
                     value="partial_missing" if all(reason == "not_found" for reason in issues) else "partial_unavailable",
                     limitation="저장 Excel의 비용 행과 구독별 비용 수집 이슈. 전체 금액 분모는 미확인",
+                )
+    if is_integrated(book) and "2a_월별 추이" in book.sheetnames:
+        trend = book["2a_월별 추이"]
+        currency = re.search(r"\(([A-Z]{3})\)", str(trend["G3"].value or ""))
+        if currency:
+            for row in range(5, 11):
+                month, amount = trend.cell(row, 7).value, trend.cell(row, 8).value
+                if amount is None:
+                    continue
+                if not isinstance(month, datetime) or type(amount) not in (int, float):
+                    raise ValueError("월별 비용에는 날짜와 숫자 금액이 필요합니다.")
+                key = "cost.month." + month.strftime("%Y%m") + ".total"
+                metrics[key] = ReportMetric(
+                    key=key, label="저장 월별 Azure AI 리소스 비용", value=amount, unit=currency[1],
+                    status="observed", reason=None,
+                    limitation=f"2a_월별 추이!H{row} 및 G3 선언 통화. 과거 Agent 귀속·전사 비용 아님",
                 )
     book.close()
     return metrics
@@ -1109,15 +1126,544 @@ def populate_minimal_deck(slides: list[Slide], data: DeckData, workbook: Path) -
         book.close()
 
 
-def business_notes(data: DeckData, page: int) -> str:
+def _restore_chart_shapes(source: Slide, target: Slide, identifiers: tuple[int, ...]) -> None:
+    originals = {s.shape_id: s for s in _walk(source.shapes)}
+    existing = {s.shape_id: s for s in _walk(target.shapes)}
+    for identifier in identifiers:
+        if identifier not in originals:
+            raise ValueError(f"원본 그래프 도형이 없습니다: {identifier}")
+        node = deepcopy(originals[identifier]._element)
+        if identifier in existing:
+            old = existing[identifier]._element
+            old.getparent().replace(old, node)
+        else:
+            target.shapes._spTree.insert_element_before(node, "p:extLst")
+
+
+def _progress_graph(
+    slide: Slide, prototype: Slide, name: str, ratio: float | None, minimum: float,
+    left: int, top: int, width: int, height: int,
+) -> None:
+    from easm_agent.report_pptx import add_bar, shape
+
+    if ratio is None:
+        return
+    if not 0 <= ratio <= 1 or not 0 <= minimum <= 1:
+        raise ValueError("PPT 충족률·L3 기준은 0~1 범위여야 합니다.")
+    track = add_bar(slide, shape(prototype, 32523)._element)
+    track.name = name + "-track"
+    track.left, track.top, track.width, track.height = left, top, width, height
+    if ratio > 0:
+        bar = add_bar(slide, shape(prototype, 32613)._element)
+        bar.name = name + "-value"
+        bar.left, bar.top, bar.width, bar.height = left, top, round(width * ratio), height
+    marker = add_bar(slide, shape(prototype, 32704)._element)
+    marker.name = name + "-l3"
+    marker.left = left + round(width * minimum) - marker.width // 2
+    marker.top, marker.height = top - Inches(.05), height + Inches(.1)
+
+
+def _stacked_graph(slide: Slide, first_id: int, second_id: int, ratio: float | None, width: int) -> None:
+    from easm_agent.report_pptx import replace_text, shape
+
+    if ratio is None:
+        _remove(slide, (first_id, second_id))
+        return
+    if not 0 <= ratio <= 1:
+        raise ValueError("PPT 구성 비율은 0~1 범위여야 합니다.")
+    first, second = shape(slide, first_id), shape(slide, second_id)
+    left = first.left
+    first.width = round(width * ratio)
+    second.left, second.width = left + first.width, width - first.width
+    for target in (first, second):
+        replace_text(target, "")
+    if ratio == 0:
+        _remove(slide, (first_id,))
+    if ratio == 1:
+        _remove(slide, (second_id,))
+
+
+def _render_evidence_charts(
+    slides: list[Slide], data: DeckData, book: Workbook,
+    dated: list[datetime], record_count: int, used_count: int,
+) -> None:
+    from easm_agent.report_pptx import (
+        Column,
+        add_bar,
+        column_layout,
+        draw_columns,
+        hide,
+        presentation_template_path,
+        replace_text,
+        shape,
+        text_color,
+    )
+
+    source = list(Presentation(presentation_template_path()).slides)
+    prototype = source[18]
+    _remove(slides[18], (
+        32523, 32613, 32704, 33078, 33174, 33271, 33669, 33771, 33874,
+        34296, 34404, 34513, 34959, 35073,
+    ))
+    for code, top, value_id in zip(
+        ("OE-SY-16", "DS-SY-05", "DP-SY-15", "OE-SY-19", "DS-SY-06"),
+        (2.176, 2.690, 3.204, 3.718, 4.232),
+        (32796, 33369, 33978, 34623, 35188), strict=True,
+    ):
+        ratio = data.ratio(code)
+        _progress_graph(
+            slides[18], prototype, "easm-identity-" + code, ratio, data.l3_min(code),
+            Inches(2.561), Inches(top), Inches(2.57), Inches(.241),
+        )
+        text_color(shape(slides[18], value_id), "000000" if ratio is not None else "666666")
+    replace_text(shape(slides[18], 36146),
+                 "막대: API 충족률 · 파란 선: 항목별 L3 기준. 고아·과다 권한 규모는 미확인입니다.\n"
+                 "소유자 기록 누락은 퇴사·방치를 뜻하지 않습니다.", size=8.5)
+
+    pairs = ((29226, 29299), (29416, 29499), (29631, 29724),
+             (29871, 29974), (30136, 30249), (30426, 30549))
+    layout, prototypes = column_layout(source[17], {
+        "totals": (29337, 29542, 29772, 30027, 30307, 30612),
+        "months": (29376, 29586, 29821, 30081, 30366, 30676),
+        "components": (29262, 29457, 29677, 29922, 30192, 30487),
+    }, pairs)
+    _restore_chart_shapes(source[17], slides[17], tuple(prototypes))
+    columns = []
+    for row in range(5, 11):
+        month = book["2a_월별 추이"].cell(row, 1).value
+        count = sum(moment.year == month.year and moment.month == month.month for moment in dated) \
+            if isinstance(month, datetime) and dated else None
+        columns.append(Column(
+            month.strftime("%Y.%m") if isinstance(month, datetime) else PENDING,
+            count, count, str(count) if count is not None else PENDING, "",
+        ))
+    draw_columns(slides[17], columns, layout, prototypes, 1.7,
+                 max((c.total for c in columns if c.total is not None), default=0) or 1, inside=False)
+    _remove(slides[17], (29124, 29157))
+    if not dated:
+        hide(slides[17], list(layout["totals"]) + list(layout["months"]))
+        missing = shape(slides[17], 29337)
+        missing.left, missing.top, missing.width, missing.height = Inches(.6), Inches(2.7), Inches(5), Inches(.6)
+        replace_text(missing, "생성 시각 미확인\n관측 목록 확보 후 생성월 분포를 표시합니다.", size=12)
+        text_color(missing, "666666")
+
+    for code, first, second in (
+        ("DS-SY-02", 36201, 36212), ("BI-SY-09", 36299, 36317), ("OT-SY-25", 36446, 36471),
+    ):
+        _restore_chart_shapes(source[19], slides[19], (first, second))
+        width = shape(slides[19], first).width + shape(slides[19], second).width
+        ratio = data.ratio(code)
+        _stacked_graph(slides[19], first, second, ratio, width)
+        if ratio is not None:
+            for identifier, fraction, label in ((first, ratio, "충족"), (second, 1-ratio, "미충족")):
+                if fraction > 0:
+                    replace_text(shape(slides[19], identifier), label if fraction >= .2 else "", size=9)
+
+    _restore_chart_shapes(source[20], slides[20], (39277, 39603))
+    width = shape(source[20], 39277).width + shape(source[20], 39438).width + shape(source[20], 39603).width
+    _stacked_graph(slides[20], 39277, 39603, used_count / record_count if record_count else None, width)
+    _remove(slides[20], (39945,))
+    if record_count:
+        _restore_chart_shapes(source[20], slides[20], (39772, 40122))
+        for identifier, color in ((39772, "0070C0"), (40122, "A6A6A6")):
+            marker = shape(slides[20], identifier)
+            marker.fill.solid()
+            marker.fill.fore_color.rgb = RGBColor.from_string(color)
+        for identifier, count, color in ((39277, used_count, "FFFFFF"), (39603, record_count-used_count, "000000")):
+            if count:
+                target = shape(slides[20], identifier)
+                target.name = "easm-usage-known" if identifier == 39277 else "easm-usage-unknown"
+                if identifier == 39603:
+                    target.fill.solid()
+                    target.fill.fore_color.rgb = RGBColor.from_string("A6A6A6")
+                target.text_frame.margin_left = target.text_frame.margin_right = 0
+                target.text_frame.word_wrap = False
+                replace_text(target, str(count) if target.width >= Pt(10 * len(str(count))) else "", size=10)
+                text_color(target, color)
+    else:
+        _remove(slides[20], (39772, 40122))
+
+    cost_pairs = ((37198, 37245), (37443, 37495), (37713, 37770),
+                  (38008, 38070), (38328, 38395), (38673, 38745))
+    cost_layout, cost_prototypes = column_layout(source[20], {
+        "totals": (37293, 37548, 37828, 38133, 38463, 38818),
+        "months": (37342, 37602, 37887, 38197, 38532, 38892),
+        "components": (37392, 37657, 37947, 38262, 38602, 38967),
+    }, cost_pairs)
+    _restore_chart_shapes(source[20], slides[20], (*cost_prototypes, 37152))
+    costs, units = [], set()
+    for row in range(5, 11):
+        month = book["2a_월별 추이"].cell(row, 7).value
+        key = "cost.month." + month.strftime("%Y%m") + ".total" if isinstance(month, datetime) else ""
+        value = data.value(key)
+        amount = value if type(value) in (int, float) else None
+        if amount is not None:
+            if amount < 0:
+                raise ValueError("음수 월별 비용은 막대 대신 원천 값 확인이 필요합니다.")
+            units.add(data.metrics[key].unit)
+        costs.append(Column(month.strftime("%Y.%m") if isinstance(month, datetime) else PENDING,
+                            amount, amount, f"{amount:g}" if amount is not None else PENDING, ""))
+    comparable = (
+        len(units) == 1 and re.fullmatch(r"[A-Z]{3}", next(iter(units))) is not None
+        and any(c.total is not None for c in costs)
+    )
+    draw_columns(slides[20], costs if comparable else [
+        Column(c.label, None, None, "", "") for c in costs
+    ], cost_layout, cost_prototypes, 1.45,
+        max((c.total for c in costs if c.total is not None), default=0) or 1, inside=False)
+    if not comparable:
+        hide(slides[20], list(cost_layout["totals"]) + list(cost_layout["months"]))
+        _remove(slides[20], (37152, 37107))
+        missing = shape(slides[20], 37293)
+        missing.left, missing.top, missing.width, missing.height = Inches(.6), Inches(2.5), Inches(5.2), Inches(.8)
+        replace_text(missing, "월별 청구 금액·통화 비교 보류\n구독별 청구를 대사한 뒤 추이를 표시합니다.", size=12)
+        text_color(missing, "666666")
+    else:
+        _restore_chart_shapes(source[20], slides[20], (36978, 37107))
+        label = shape(slides[20], 36978)
+        label.left, label.width = Inches(.6), Inches(4.1)
+        replace_text(label, "현재 확보된 Azure AI 리소스 비용", size=9)
+        replace_text(shape(slides[20], 37107), "단위: " + next(iter(units)), size=9)
+
+    _remove(slides[16], (28651, 28687, 28732, 44321, 44358, 44421, 44493))
+    _restore_chart_shapes(source[16], slides[16], (44321,))
+    counts = list(zip(
+        story.distribution(data), (28662, 28701, 28749, 28786, 28849), strict=True,
+    )) + [(len(data.scored), 44378), (len(data.pending), 44444)]
+    for index, (count, value_id) in enumerate(counts):
+        value = shape(slides[16], value_id)
+        value.left, value.width = Inches(9.68), Inches(.7)
+        value.text_frame.margin_left = value.text_frame.margin_right = 0
+        value.text_frame.word_wrap = False
+        replace_text(value, value.text, size=10)
+        if count:
+            bar = add_bar(slides[16], shape(source[16], 28687)._element)
+            bar.name = f"easm-grade-count-{index}"
+            bar.width = round(Inches(1.14) * count / len(data.items))
+            bar.top = value.top + (value.height - bar.height) // 2
+            bar.fill.fore_color.rgb = RGBColor.from_string(
+                ("C00000", "A6A6A6", "0070C0", "0070C0", "A6A6A6", "0070C0", "A6A6A6")[index],
+            )
+    for left, code, goal_id, label_id in (
+        (.43, "DS-SY-02", 61, 63), (1.87, "OE-SY-16", 44162, 44164),
+        (3.32, "BI-SY-09", 44167, 44169), (4.76, "OT-SY-24", 44172, 44174),
+    ):
+        ratio = data.ratio(code)
+        _progress_graph(
+            slides[26], prototype, "easm-kpi-" + code, ratio, data.l3_min(code),
+            Inches(left+.1), Inches(4.52), Inches(1.16), Inches(.18),
+        )
+        if ratio is not None:
+            shape(slides[26], goal_id).top = Inches(4.85)
+            shape(slides[26], label_id).top = Inches(5.3)
+
+
+def populate_executive_deck(slides: list[Slide], data: DeckData, workbook: Path) -> None:
+    """Write the default report for decision makers, without a second presentation."""
+    from easm_agent.report_pptx import replace_text, shape
+    from easm_agent.report_values import REPORT, build_report_values
+
+    populate_minimal_deck(slides, data, workbook)
+    manual = read_manual_evidence(workbook)
+    _manual_pages(slides, data, manual)
+    book = load_workbook(workbook)
+    try:
+        values = build_report_values(book)
+        details = book["2b_세부 내역"]
+        records = [row for row in details.iter_rows(min_row=37, values_only=True) if row[0]]
+        total = details["B24"].value
+        total_text = f"{total:g}개" if type(total) in (int, float) else PENDING
+        platforms = len({row[0] for row in records}) if records else None
+        used = sum(isinstance(row[9], datetime) for row in records)
+        dated = [row[8] for row in records if isinstance(row[8], datetime)]
+        overall = _number(values.overall, level=True)
+        process = _number(values.cells[REPORT, "J11"], level=True)
+        system = _number(values.cells[REPORT, "K11"], level=True)
+
+        def observed(code: str) -> str:
+            return data.fraction(code) or PENDING
+
+        _replace(slides[0], {11: "경영진 의사결정 보고서\n"
+                                "제공 Excel 입력·수집 결과 기준\n"
+                                "설정·기록과 실제 운영 효과 구분"})
+        _replace(slides[1], {
+            4: f"1. 종합 수준 {overall} - 확대 조건을 먼저 확인",
+            5: f"(절차 {process} · 시스템 설정·기록 {system}. 서로 다른 근거)",
+            6: f"2. 점검 26개 중 {len(data.scored)}개 판정",
+            7: f"(L3 이상 {data.passed}개 · L3 미만 {len(data.scored)-data.passed}개 · 보류 {len(data.pending)}개)",
+            8: "3. 설정 점수가 높아도 업무 성과·안전성을 보장하지 않음",
+            9: "(관측 범위와 실제 운영 결과를 구분해 확대·보류 결정)",
+            11: "1. 데이터 보호 규칙 : " + observed("DS-SY-02") + " 관리 환경",
+            12: "2. 소유자 기록 : " + observed("OE-SY-16") + " 등록 패키지",
+            13: "(소유자 기록은 실제 책임 승인·재직 여부와 별도)",
+            14: "3. 비용 판단 : " + _measured_text(data, "OT-SY-24"),
+            16: "1. CISO·CIO : 고객 공개 전 데이터 보호·책임 검증",
+            17: "2. CFO·현업 : 청구와 업무 성과를 연결한 뒤 확대 검토",
+            18: "(저위험 내부 시범의 범위·기한·중단 기준부터 합의)",
+            19: "(후속 조치는 제안이며 승인·이행 완료가 아님)",
+        })
+        _replace(slides[2], {
+            5: "에이전트 수보다 중요한 것은 확대할 업무와 책임, 고객 데이터 보호, 투자 효과를 함께 판단할 수 있는 운영 기준입니다.",
+            7: "AX 2027은 템플릿의 예시입니다. 실제 고객 목표·성과·출시 일정은 별도 확인 대상입니다.",
+            16: "반복 업무 시간과 품질을 전후 비교", 18: "서비스별 성과와 고객 영향 측정",
+            20: "저위험 업무부터 검증",
+            21: "새 활동은 대상·책임자·데이터·비용 기준을 정한 뒤 단계적으로 확대",
+            24: "민감 데이터 접근을 제한하고 작동 여부 확인",
+            26: "청구 자료를 책임 부서·업무와 연결",
+            55: "성과가 확인된 활동만 확대", 58: "정책·책임·절차와 관리 도구를 연결",
+            59: "확산의 기준은 개수가 아니라 설명 가능한 성과와 위험입니다.",
+            9: "어떤 업무에 적용할 것인가", 29: "업무 활용",
+            12: "어떤 조건에서 확대할 것인가", 31: "경영 의사결정",
+            38: "전환", 40: "활용에서 운영 책임으로",
+        })
+        _replace(slides[3], {
+            5: "관측 목록은 관리의 출발점입니다. 목록에 있다는 사실만으로 전사 사용 규모, 운영 성과, 고객 공개 준비까지 확인된 것은 아닙니다.",
+            7: "전사 고유 수·활성 사용자 수가 아닙니다. 아래 질문은 경영진 검토용이며 실제 발언이 아닙니다.",
+            8: total_text, 9: "관측 에이전트·등록 기록",
+            10: f"{platforms}개 범주" if platforms is not None else PENDING,
+            11: "조회로 확인한 플랫폼 범주",
+            12: f"{len(data.scored)}/26개", 13: "판정 가능한 점검 항목",
+            17: "민감 데이터 제한이 운영 환경에서도 작동합니까?",
+            21: "청구 금액을 어느 부서와 업무가 부담합니까?",
+            24: "어떤 업무가 성과를 냈고 무엇을 확대합니까?",
+            26: "CIO", 58: "저위험 업무를 빠르게 승인하고 책임을 남길 수 있습니까?",
+            44805: "목록·보호·비용·성과의 증거를 같은 업무 단위로 연결합니다.",
+        })
+        _replace(slides[4], {
+            24053: "제공 인터뷰·문서는 절차의 근거, 시스템 조회는 설정·기록입니다. 서로 다른 질문에 답하므로 한 수치로 합쳐 안전성을 판단하지 않습니다.",
+            24610: "제공 입력은 실제 고객 운영의 독립 검증 결과가 아닙니다.",
+        })
+        _replace(slides[5], {
+            23790: f"{data.name} 종합 {overall} - 절차 {process}, 시스템 설정·기록 {system}. "
+                   "도구의 존재와 책임 있는 운영을 따로 검증해야 합니다.",
+            23930: _measured_text(data, "OT-SY-24"),
+            23967: "평가 완료 기록 " + observed("BI-SY-09") + "\n합격·출시 승인과 별도",
+            24008: "소유자 기록 " + observed("OE-SY-16") + "\n실제 업무 책임은 별도 확인",
+        })
+        _replace(slides[7], {24610: "제공 입력 기준. 문서·시스템 근거가 없으면 해당 문항의 점수를 제한합니다."})
+        _replace(slides[8], {
+            24053: "절차·조직·기록·도구를 나눠 보면 운영 이후의 보완 우선순위를 판단할 수 있습니다. 점수는 제공 입력과 증적 상한 기준입니다.",
+            24209: "누가 결정·변경했는지 남겨야 대응과 검토가 가능합니다.",
+            24218: "소유자 변경, 접근 검토, 비용 배분의 근거를 남길 담당 부서를 지정합니다.",
+        })
+        for page in (10, 11):
+            _replace(slides[page], {
+                24053: "제공된 인터뷰의 관찰·시사점·조치를 표시합니다. 진술을 전사 실측이나 현재 운영 결과로 사용하지 않습니다.",
+                24610: "제공 인터뷰 입력. 인용 원문과 출처는 발표자 노트에서도 확인할 수 있습니다.",
+            })
+        if "Low-code" in shape(slides[10], 28).text:
+            _replace(slides[10], {
+                28: "제공 진술은 현업 도구의 검토 범위 차이를 시사합니다.\n보호 규칙은 실측과 별도 대조합니다.",
+            })
+        _replace(slides[13], {
+            24053: "26개 점검 항목의 높은 점수는 확인한 조건의 충족을 뜻합니다. 위험이 사라졌다는 뜻은 아닙니다.",
+            24610: "보안 점검 설정 확인과 실제 민감 정보 노출 확인은 서로 다른 결과입니다.",
+        })
+        _replace(slides[14], {
+            24053: f"{total_text} 관측 기록은 확인된 범위의 관리 출발점입니다. 미관측 플랫폼을 포함한 전사 자산 수나 가동률은 아닙니다.",
+            24610: "항목마다 대상·단위가 다릅니다. 비율을 전사 적용률로 합산하지 않습니다.",
+        })
+        _replace(slides[17], {
+            28921: "현재 관측 대상의 생성월만 확인합니다. 전사 신규 생성 추이와 승인 목록의 일치율은 별도 확인 대상입니다.",
+            29092: "관측 생성월", 29157: "승인 여부 미확인",
+            30741: f"생성 날짜 확인 {len(dated)}개 / 관측 {total_text}",
+            30942: "기본 정보가 있는 등록 패키지", 31081: observed("DM-SY-01"),
+            31152: "승인 목록과의 일치", 31371: "미확인",
+            31446: "등록과 승인 기록을 연결합니다.\n미일치가 곧 무단 생성은 아닙니다.",
+            31678: "신규 등록 시\n승인 번호·책임자 기록",
+            31758: "생성·등록·게시 기록만 확인했습니다. 실제 승인·고객 공개·실행 성공은 별도 확인합니다.",
+        })
+        _remove(slides[17], (29262, 29457, 29677, 29922, 30192, 30487))
+        for value_id, label_id, row in zip(
+            (29337, 29542, 29772, 30027, 30307, 30612),
+            (29376, 29586, 29821, 30081, 30366, 30676),
+            range(5, 11), strict=True,
+        ):
+            month = book["2a_월별 추이"].cell(row, 1).value
+            count = sum(moment.year == month.year and moment.month == month.month for moment in dated) \
+                if isinstance(month, datetime) and dated else None
+            _replace(slides[17], {
+                value_id: str(count) if count is not None else PENDING,
+                label_id: month.strftime("%Y.%m") if isinstance(month, datetime) else PENDING,
+            })
+            shape(slides[17], value_id).top = Inches(3.3)
+        for code, label_id, value_id, denominator_id, label in (
+            ("OE-SY-16", 32434, 32796, 32889, "소유자 기록"),
+            ("DS-SY-05", 32983, 33369, 33468, "접근 범위"),
+            ("DP-SY-15", 33568, 33978, 34083, "원본·신원 연결"),
+            ("OE-SY-19", 34189, 34623, 34734, "인증 방식"),
+            ("DS-SY-06", 34846, 35188, 35304, "도구 승인·동의"),
+        ):
+            _replace(slides[18], {label_id: label, value_id: observed(code), denominator_id: ""})
+        _replace(slides[18], {
+            31839: "소유자 기록 " + observed("OE-SY-16") + " 등록 패키지. 확대할 대상부터 책임자를 지정하고 접근 범위를 검토해야 합니다.",
+            32259: "충족 / 대상", 32346: "", 44574: "",
+            35658: "책임자가 불명확하면 공유 제한·운영 인계가 늦어질 수 있습니다.\n소유자 기록이 없는 대상부터 확인합니다.",
+            36022: "업무 책임·대체 담당자를 지정하고 공유 변경을 정기 검토합니다.",
+            36146: "고아·과다 권한 규모는 미확인입니다. 소유자 기록 누락이 퇴사·방치를 뜻하지 않습니다.",
+        })
+        _replace(slides[19], {
+            36147: "데이터 보호 규칙 " + observed("DS-SY-02") + " 환경, 보안 점검 설정 "
+                   + observed("OT-SY-25") + " 구독. 대상과 의미가 다릅니다.",
+            36167: "데이터 보호 규칙", 36182: observed("DS-SY-02"),
+            36191: "관리 환경에 적용된 규칙", 36224: "실제 유출 발생과 별도",
+            36237: "완료 평가 기록", 36266: observed("BI-SY-09"),
+            36282: "평가 대상의 완료 기록", 36336: "시험 합격률 아님",
+            36356: "보안 점검 설정", 36399: observed("OT-SY-25"),
+            36422: "승인 구독의 설정 확인", 36497: "조치 완료·노출 없음 아님",
+            3: "규모 미확인", 4: "없다고 볼 수 없음",
+            36678: "공식 목록과 현업 사용 목록을 대조할 범위를 먼저 정합니다.",
+            36712: "노출 유형별 건수는 미확인입니다. 표는 검토할 설정·기록이며 실제 노출 건수가 아닙니다.",
+        })
+        _replace(slides[20], {
+            36747: "비용 배분 판단 : " + _measured_text(data, "OT-SY-24")
+                   + ". 비용 책임을 정하기 전에 구독별 청구부터 대조합니다.",
+            36978: "확보된 비용만 표시", 37063: "전체 범위 별도 확인",
+            39858: f"관측 {len(records)}개 중 {used}개 사용 날짜 확인" if records else "사용 날짜 미확인",
+            40033: "등록 패키지 날짜는 정확한 실행 시각·횟수와 별도",
+            40212: f"나머지 {len(records)-used}개 미확인" if records else "관측 목록 미확인",
+            40303: "미확인 대상은 미사용으로 분류하지 않음",
+            40583: "구독 청구를 대사한 뒤 업무별 비용 책임자를 지정합니다.",
+            40679: "청구 미확보는 비용 0이 아닙니다. 에이전트별 수익률·전사 비용 추세는 별도 근거가 필요합니다.",
+        })
+        _remove(slides[20], (
+            36937, 37020, 36978, 37063, 37392, 37657, 37947, 38262, 38602, 38967,
+            39277, 39438, 39603, 39357, 39520, 39687,
+        ))
+        for value_id, label_id, row in zip(
+            (37293, 37548, 37828, 38133, 38463, 38818),
+            (37342, 37602, 37887, 38197, 38532, 38892),
+            range(5, 11), strict=True,
+        ):
+            shape(slides[20], value_id).top = Inches(3.3)
+            month = book["2a_월별 추이"].cell(row, 7).value
+            _replace(slides[20], {label_id: month.strftime("%Y.%m") if isinstance(month, datetime) else PENDING})
+        _replace(slides[22], {
+            24053: "절차와 설정 점수의 차이는 도구의 존재와 책임 있는 운영을 따로 검증해야 함을 보여줍니다. 같은 모집단·의미라고 전제하지 않습니다.",
+            24194: "정책·절차의 존재와\n현장에서의 효과를 분리",
+            24199: "계획·적용·기록을\n같은 대상에서 확인",
+            24200: "확인한 대상만 확대",
+        })
+        _replace(slides[23], {
+            3: "점검 결과를 출발점으로 삼되 사고나 투자 성과를 단정하지 않습니다. 조치의 완료 기준을 다음 투자 결정에 사용합니다.",
+            7: "현안은 경영진 검토 질문이며 실제 고객 발언이 아닙니다. 효과·책임 분담은 제안입니다.",
+            8: "경영 질문", 9: "확인된 사실", 43: "권고 조치", 44: "확대 판단 기준",
+            46: "고객 정보 접근을 통제하는가?",
+            47: "보호 규칙 " + observed("DS-SY-02") + " 환경\n접근 조건 " + observed("DS-SY-05"),
+            48: "CISO : 민감 데이터 접근 기준 합의", 49: "대상 환경에 적용하고 차단 시험",
+            50: "예외는 책임자·기한 기록", 51: "작동 증거 확인 뒤 고객 공개 검토",
+            53: "추가 투자비의 근거는?", 54: _measured_text(data, "OT-SY-24"),
+            55: "CFO : 구독별 청구 대사", 56: "시범 업무 비용 책임자 지정",
+            57: "월별 비용·성과 비교", 58: "청구 범위 확인 뒤 예산 검토",
+            60: "어떤 업무를 확대할까?", 61: "소유자 기록 " + observed("OE-SY-16") + " 등록 패키지",
+            62: "CEO·현업 : 우선 업무 선정", 63: "책임·성공 기준 기록",
+            45248: "검증 후 확대·개선·중단 결정", 45249: "성과가 확인된 업무부터 확대",
+            45251: "저위험 요청을 신속히 처리할 수 있나?",
+            45252: "등록 기본정보 " + observed("DM-SY-01") + "\n승인 일치는 미확인",
+            45253: "CIO : 저위험 업무 신속 승인", 45254: "요청·승인·등록 대상 대조",
+            45255: "지연·예외 건 보고", 45256: "처리 시간과 승인 기록 확인",
+            45258: "저위험 내부 시범의 범위·중단 기준을 합의하고, 고객 공개·추가 투자는 검증 후 결정합니다.",
+        })
+        _replace(slides[24], {
+            42357: "현재 진단 수준", 42586: "1. 증거 확보",
+            42937: "2. 책임·보호 보완", 43297: "3. 검증 후 확대 판단",
+            43666: "순서·주관·목표는 제안이며 이행 성과나 일정은 별도 합의합니다.",
+        })
+        _remove(slides[24], (42132, 42471, 42819, 43176, 42702, 43056, 43419))
+        for identifier, top in ((42244, 3.9), (42357, 4.3), (42586, 4.8), (42937, 5.25), (43297, 5.7)):
+            target = shape(slides[24], identifier)
+            target.left, target.top, target.width = Inches(7.9), Inches(top), Inches(2.4)
+            replace_text(target, target.text, size=16 if identifier == 42244 else 12)
+        _replace(slides[25], {
+            40776: "새 플랫폼 구매를 먼저 결정할 필요는 없습니다. 한정된 시범 범위에서 책임·보호·비용을 검증하고 필요한 투자를 판단합니다.",
+            43904: "저위험 업무와 고객 공개 대상 구분\n소유자·대체 담당자·예외 기한 지정\n공개 전 검증 항목과 승인권자 합의",
+            43951: "요청·승인·등록 기록 연결\n데이터 차단 시험과 평가 결과 보관\n구독 청구·업무 성과 대조",
+            44057: "1단계 · 범위 제한\n보호·책임·비용 기준선 확보",
+            44086: "2단계 · 검증\n출시·접근·예외 기록 검토",
+            44116: "3단계 · 결정\n업무별 확대·개선·중단",
+            44147: "증거를 확인한 뒤, 미충족 업무는 범위를 유지하거나 보완합니다.",
+            44179: "순서·주관은 제안입니다. 예산·일정·대상 업무는 경영진 결정 후 확정합니다.",
+            8: "고객 데이터 영향\n책임자 지정 가능 여부\n비용·성과 증명 가능 여부",
+            9: "보호·책임·청구를 함께 확인",
+        })
+        _replace(slides[26], {
+            3: "전사 확대보다 제한된 업무의 운영 조건을 먼저 합의합니다. 다음 보고에서 보호·책임·비용 증거로 확대 여부를 판단합니다.",
+            7: "AX 2027은 예시입니다. L3는 구성·기록 목표이며 운영 효과·투자수익은 별도 검증합니다.",
+            9: "종합 " + overall + f" · {len(data.scored)}개 판정",
+            52: "대상·역할·중단 기준", 54: "보안·책임·청구 대사", 56: "성과·비용·위험 비교",
+            59: "데이터 보호 규칙", 60: observed("DS-SY-02"),
+            61: f"{data.l3_min('DS-SY-02'):.0%} 이상", 62: "현재", 63: "구성 목표",
+            44160: "소유자 기록", 44161: observed("OE-SY-16"),
+            44162: f"{data.l3_min('OE-SY-16'):.0%} 이상", 44164: "구성 목표",
+            44165: "완료 평가 기록", 44166: observed("BI-SY-09"),
+            44167: f"{data.l3_min('BI-SY-09'):.0%} 이상", 44169: "기록 목표",
+            44170: "비용 배분", 44171: observed("OT-SY-24"),
+            44172: "청구 대사", 44174: "검증 조건",
+            44176: "시범 범위와 성공 기준을 합의하고\n전후 성과를 비교",
+            44178: "차단 증거·책임자 확인 뒤\n고객 공개 확대 검토",
+            44181: "비용·성과 근거로\n확대·보완·중단안 제출",
+            44182: "누구의 책임으로, 어떤 증거를 보고 확대를 결정할 것인지 합의합니다.",
+            44183: "대상과 책임 파악", 44184: "민감 데이터 보호",
+            44185: "비용과 성과 측정", 44186: "검증된 업무 확대",
+            2: "진단 기준", 4: "제안", 5: "제안", 12: "검증 후",
+        })
+        _remove(slides[26], (46146, 46332, 46534, 46191, 46381, 46587, 46752))
+        _remove(slides[26], (46059, 46237, 46431, 46641))
+        for left, current, goal, source_id, goal_id, source_label in (
+            (.43, 60, 61, 62, 63, "관리 환경"),
+            (1.87, 44161, 44162, 44163, 44164, "등록 패키지"),
+            (3.32, 44166, 44167, 44168, 44169, "평가 대상"),
+            (4.76, 44171, 44172, 44173, 44174, "청구 범위"),
+        ):
+            for identifier, top, height, size in (
+                (current, 3.75, .35, 16), (source_id, 4.12, .25, 10),
+                (goal, 4.55, .45, 12), (goal_id, 5.08, .3, 10),
+            ):
+                target = shape(slides[26], identifier)
+                target.left, target.top = Inches(left+.1), Inches(top)
+                target.width, target.height = Inches(1.16), Inches(height)
+                replace_text(target, source_label if identifier == source_id else target.text, size=size)
+        for identifier in (24344, 24379, 24415, 24452, 24490):
+            target = shape(slides[13], identifier)
+            replace_text(target, target.text, size=12)
+        _replace(slides[13], {
+            24452: "L4 Governed\n90%~<100%",
+            24490: "L5 Optimized\n충족률 100%",
+        })
+        for page, identifier, bottom, size in (
+            (7, 3, 4.08, 9), (9, 3, 4.28, 9), (9, 5, 6.56, 8.5),
+        ):
+            _fit_table(slides[page], identifier, bottom, size)
+        for identifier in (32796, 33369, 33978, 34623, 35188):
+            shape(slides[18], identifier).width = Inches(1.6)
+        _render_evidence_charts(slides, data, book, dated, len(records), used)
+    finally:
+        book.close()
+
+
+def business_notes(data: DeckData, page: int, manual: ManualEvidence) -> str:
     lines = [
         f"[발표 메모] Biz 연결 보고서 {page+1}/27",
-        "저장된 API 관측값과 수동 입력 자료만 사용합니다. 미입력 사업 목표·VOC·성과는 확인 중입니다.",
+        "출처: 7_보고서 산출!J5:M11 (단계·종합), 3_SE 판정!A5:K30 (최종 등급), "
+        "2_SE 원천데이터!A5:I56 (분자·분모·단위).",
+        "추가 출처: 2a_월별 추이!A4:I14, 2b_세부 내역!B24 (관측 수), "
+        "2b_세부 내역!I:J (생성·사용 날짜), "
+        "2c_수집 매트릭스, 8b_수집이슈 Raw 데이터.",
+        "절차 입력: 4_프로세스 점수!F5:M58, 5_문서 실사!A5:J66, 6_인터뷰 기록!A5:F16.",
+        "저장 Excel·동일 실행 수집값만 사용합니다. 미입력 사업 목표·VOC·성과는 확인 중입니다.",
         FOOTNOTE, "", "System Evidence 26개 근거",
     ]
     for code in data.items:
         fraction = data.fraction(code)
         lines.append(code + " " + data.level(code) + (" / " + fraction if fraction else ""))
+    if page in (10, 11):
+        offset = 0 if page == 10 else 6
+        lines.extend(["", "제공 인터뷰 원문 (독립적인 현재 운영 검증 아님)"])
+        for record in manual.interviews[offset:offset+6]:
+            if record[2]:
+                lines.append(f"- {record[1]} : {record[2]}")
+            if record[4] or record[5]:
+                lines.append(f"  제공 시사점: {record[4]}\n  제공 조치: {record[5]}")
     refs = sorted({ref for metric in data.metrics.values() for ref in metric.evidence_refs})
     if refs:
         lines.extend(["", "증적 참조", ", ".join(refs)])

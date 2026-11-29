@@ -49,8 +49,9 @@ def test_fresh_admin_reads_replace_overlaps_without_rewriting_original_evidence(
 
 
 @pytest.mark.parametrize("collection_status", [0, 1])
+@pytest.mark.parametrize("configured_retry", [False, True])
 def test_unified_collection_uses_existing_certificate_and_cleans_only_after_success(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, collection_status: int,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, collection_status: int, configured_retry: bool,
 ) -> None:
     setup = tmp_path / "setup.json"
     setup.write_text(json.dumps({"tenant_id": TENANT, "client_id": CLIENT, "principal_id": PRINCIPAL}), encoding="utf-8")
@@ -82,12 +83,16 @@ def test_unified_collection_uses_existing_certificate_and_cleans_only_after_succ
     cli = Mock()
     cli.run.return_value = {"tenantId": TENANT}
     certificate = MagicMock()
+    settings = Settings(
+        evaluation_cli=tmp_path / "msagent.exe" if configured_retry else None,
+        evaluation_project=tmp_path / "connected-project" if configured_retry else None,
+    )
     with patch("scripts.collect_assessment.AzureCLI", return_value=cli), patch(
-        "scripts.collect_assessment.load_settings", return_value=Settings(),
+        "scripts.collect_assessment.load_settings", return_value=settings,
     ), patch("scripts.collect_assessment.export_admin_evidence", return_value={
         "admin_evidence_files": ["fresh-env.json", "fresh-dlp.json"],
         "copilot_inventory_files": ["fresh-copilot.json"],
-    }), patch("scripts.collect_assessment.CertificateCredential", return_value=certificate), patch(
+    }) as export, patch("scripts.collect_assessment.CertificateCredential", return_value=certificate), patch(
         "scripts.collect_assessment.verify_identity",
     ), patch("scripts.collect_assessment.TemporaryCertificate") as temporary, patch(
         "scripts.collect_assessment.latest_raw", side_effect=[old_source, new_source],
@@ -107,3 +112,8 @@ def test_unified_collection_uses_existing_certificate_and_cleans_only_after_succ
     config = json.loads(Path(command[command.index("--config") + 1]).read_text(encoding="utf-8"))
     assert config["expected_principal_id"] == PRINCIPAL and config["agent365_registry"] is True
     assert config["admin_evidence_files"] == ["fresh-env.json", "fresh-dlp.json"]
+    assert export.call_args.kwargs["evaluation_cli"] == settings.evaluation_cli
+    assert export.call_args.kwargs["evaluation_project"] == settings.evaluation_project
+    reloaded = Settings.model_validate(config)
+    assert reloaded.evaluation_cli == settings.evaluation_cli
+    assert reloaded.evaluation_project == settings.evaluation_project

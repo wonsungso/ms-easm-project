@@ -120,6 +120,11 @@ def run_collection(args: argparse.Namespace, root: Path = ROOT, runner: Runner =
     if args.temporary_certificate and args.certificate_path:
         raise ValueError("기존 인증서와 일회성 인증서 옵션은 함께 사용할 수 없습니다.")
     settings = load_settings(args.config)
+    evaluation_client = args.evaluation_client_id or settings.evaluation_client_id
+    evaluation_cli = args.evaluation_cli or settings.evaluation_cli
+    evaluation_project = args.evaluation_project or settings.evaluation_project
+    if (evaluation_cli is None) != (evaluation_project is None):
+        raise ValueError("평가 CLI 읽기에는 실행 파일과 연결된 프로젝트를 함께 지정하세요.")
     if args.clean_output and args.output_dir.resolve() in {
         root.resolve(), Path.home().resolve(), Path(args.output_dir.anchor).resolve(),
     }:
@@ -131,8 +136,8 @@ def run_collection(args: argparse.Namespace, root: Path = ROOT, runner: Runner =
     print("관리자 API 읽기 증적을 자동 준비합니다. Azure 수집은 진단 SP로 분리합니다.", flush=True)
     files = export_admin_evidence(
         root, setup["tenant_id"], directory, runner, previous_admin_files=settings.admin_evidence_files,
-        evaluation_client_id=args.evaluation_client_id,
-        evaluation_cli=args.evaluation_cli, evaluation_project=args.evaluation_project,
+        evaluation_client_id=evaluation_client,
+        evaluation_cli=evaluation_cli, evaluation_project=evaluation_project,
     )
     values = settings.model_dump(mode="json")
     values.update(files)
@@ -140,6 +145,9 @@ def run_collection(args: argparse.Namespace, root: Path = ROOT, runner: Runner =
         "tenant_id": setup["tenant_id"], "expected_principal_id": setup["principal_id"],
         "subscriptions": setup.get("subscription_ids") or settings.subscriptions,
         "agent365_registry": not args.skip_agent365,
+        "evaluation_client_id": evaluation_client,
+        "evaluation_cli": str(evaluation_cli) if evaluation_cli is not None else None,
+        "evaluation_project": str(evaluation_project) if evaluation_project is not None else None,
     })
     config = directory / "collection.json"
     config.write_text(json.dumps(values, ensure_ascii=False, indent=2), encoding="utf-8")

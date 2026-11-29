@@ -8,5 +8,9 @@ projects: []
 # 별도 위임 사용자 읽기 내보내기입니다. 진단 SP에 관리자 역할을 부여하지 않습니다.
 # 24시간 이내 관측된 승인 파일만 사용하며 실제 파일을 fixture와 혼합할 수 없습니다.
 copilot_inventory_files: []
+# 평가 API 권한 거부 시 기존에 인증된 공식 CLI로 한 번 읽기 재시도합니다.
+# 실행 파일과 Agent가 연결된 프로젝트 루트를 함께 지정합니다. 새 인증·권한 부여는 하지 않습니다.
+# evaluation_cli: "<기존 msagent 실행 파일 경로>"
+# evaluation_project: "<연결된 프로젝트 루트>"
 # Agent 365 라이선스와 CopilotPackages.Read.All 관리자 동의를 별도로 준비한 경우만 활성화합니다.
 agent365_registry: false

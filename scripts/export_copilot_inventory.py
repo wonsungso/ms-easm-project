@@ -247,9 +247,15 @@ def export_inventory(
                     if evaluation_cli is not None and evaluation_project is not None and (
                         not agent.evaluation_read.completed and agent.evaluation_read.reason == "permission_denied"
                     ):
+                        print("평가 API 권한 거부: 기존 승인 CLI의 테넌트·Agent 연결을 검증하여 한 번 재시도합니다.",
+                              file=sys.stderr, flush=True)
                         agent.evaluation_read = read_empty_evaluations_cli(
                             evaluation_cli, evaluation_project, tenant, agent,
                         )
+                        print("평가 CLI 재시도: " + (
+                            "검증된 읽기 완료" if agent.evaluation_read.completed else
+                            "미완료 - " + str(agent.evaluation_read.reason)
+                        ), file=sys.stderr, flush=True)
     except AccessError as exc:
         reason = exc.reason
         failure_code = "network_error" if str(exc).startswith("network_error") else exc.reason

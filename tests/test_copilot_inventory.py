@@ -24,7 +24,7 @@ from easm_agent.collect_copilot import (
     read_copilot_inventory,
     read_copilot_reviews,
 )
-from easm_agent.models import Collection, Settings
+from easm_agent.models import Collection, CopilotEvaluationRead, Settings
 from scripts.export_copilot_inventory import (
     PROJECTION,
     export_inventory,
@@ -193,6 +193,25 @@ def test_evaluation_failure_does_not_erase_successful_inventory(tmp_path: Path) 
     )
     assert data.facts["copilot_inventory_complete"] is True
     assert data.issues[0].collector == "copilot_evaluations" and data.issues[0].reason == "permission_denied"
+
+
+@pytest.mark.parametrize("completed", [True, False])
+def test_permission_denied_retries_verified_cli_once_and_preserves_failure(completed: bool) -> None:
+    value = row(STUDIO, "Copilot Studio")
+    value["harness"] = "Standard"
+    session = Mock()
+    session.request.side_effect = [response(page([value])), response({}, 403)]
+    retry = CopilotEvaluationRead(completed=completed, reason=None if completed else "error", runs=[])
+    with patch("easm_agent.azure.requests.Session", return_value=session), patch(
+        "scripts.export_copilot_inventory.read_empty_evaluations_cli", return_value=retry,
+    ) as fallback:
+        result = export_inventory(
+            TENANT, credential(), approved=True, include_evaluations=True,
+            evaluation_cli=Path("msagent.exe"), evaluation_project=Path("connected-project"),
+        )
+    fallback.assert_called_once_with(Path("msagent.exe"), Path("connected-project"), TENANT, result.agents[0])
+    assert result.completed and result.agents[0].evaluation_read == retry
+    assert session.request.call_count == 2
 
 
 @pytest.mark.parametrize("evaluation_tenant", [TENANT, OTHER])

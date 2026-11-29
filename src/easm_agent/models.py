@@ -961,6 +961,9 @@ class Settings(BaseModel):
     manual_agents: Path | None = None
     admin_evidence_files: list[Path] = Field(default_factory=list)
     copilot_inventory_files: list[Path] = Field(default_factory=list)
+    evaluation_client_id: str | None = None
+    evaluation_cli: Path | None = None
+    evaluation_project: Path | None = None
     copilot_review_files: list[Path] = Field(default_factory=list)
     report_evidence_files: list[Path] = Field(default_factory=list)
     report_cost_history: bool = False
@@ -994,7 +997,9 @@ class Settings(BaseModel):
                     raise ValueError("태그 규약의 목록에는 비어 있지 않은 문자열이 필요합니다.")
             elif not isinstance(value, str) or not value.strip():
                 raise ValueError("태그 규약에는 비어 있지 않은 문자열이 필요합니다.")
-        for field in ("tenant_id", "expected_principal_id"):
+        if (self.evaluation_cli is None) != (self.evaluation_project is None):
+            raise ValueError("평가 CLI 읽기에는 실행 파일과 연결된 프로젝트를 함께 지정하세요.")
+        for field in ("tenant_id", "expected_principal_id", "evaluation_client_id"):
             if value := getattr(self, field):
                 setattr(self, field, str(uuid.UUID(value)))
         self.subscriptions = list(dict.fromkeys(str(uuid.UUID(sid)) for sid in self.subscriptions))
