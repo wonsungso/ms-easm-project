@@ -102,7 +102,7 @@ def test_admin_receipt_records_provenance_and_scores_power_platform_environments
     for code in ("DM-SY-01", "DS-SY-02", "BI-SY-08"):
         assert sheet.cell(sheet_rows[code], 23).value == "Y"
         assert sheet.cell(sheet_rows[code], 21).value == 2
-    assert len(book["8a_수집 Raw 데이터"].tables) == 18
+    assert len(book["8a_수집 Raw 데이터"].tables) == 19
 
 
 @pytest.mark.parametrize("change", ["tenant", "unverified", "command", "duplicate", "count", "future", "role_sum", "policy_count"])

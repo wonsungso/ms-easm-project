@@ -75,7 +75,7 @@ def test_common_checks_replace_native_population_and_keep_ownership_separate():
     assert "owner" not in metadata.observed and owner.observed["catalog_owner_count"] == 0
     for code in REGISTRY_CHECKS:
         scope = platform_scope(code, findings[code].measurement.complete, config["items"][code], findings[code], data)
-        assert scope["P3"] == scope["P5"] == "A"
+        assert scope["P3"] == scope["P5"] == "○"
         assert scope["P1"] == "미대상"
         assert scope["P4"] == scope["P7"] == "미대상"
     assert platform_breakdown("DM-SY-01", findings["DM-SY-01"], {}, config["items"]["DM-SY-01"])["P3"] == (1, 1)
@@ -94,7 +94,7 @@ def test_missing_fields_never_become_zero_or_a_success(field, value):
     finding = next(finding for finding in evaluate(data, config, {}) if finding.se_code == code)
     assert finding.level == "N/A" and finding.measurement.numerator is finding.measurement.denominator is None
     scope = platform_scope(code, False, config["items"][code], finding, data)
-    assert scope["P3"] == "X" and scope["P5"] == "A"
+    assert scope["P3"] == "X" and scope["P5"] == "○"
 
 
 @pytest.mark.parametrize("invalid", ["first_snapshot", "stale_comparison", "missing_current_proof"])
@@ -157,7 +157,7 @@ def test_report_uses_current_labels_api_time_and_real_platform_breakdown(tmp_pat
     assert book[RAW]["F5"].value == book[RAW]["F6"].value == 2
     assert book[RAW]["I5"].value == NOW.replace(tzinfo=None) + timedelta(hours=9)
     assert "Agent 365" in book[RAW]["H5"].value and "Power Platform" not in book[RAW]["H5"].value
-    assert book[MATRIX]["E8"].value == "미대상" and book[MATRIX]["G8"].value == book[MATRIX]["I8"].value == "A"
+    assert book[MATRIX]["E8"].value == "미대상" and book[MATRIX]["G8"].value == book[MATRIX]["I8"].value == "○"
     assert "환경 공통" not in book[MATRIX]["Q8"].value
     metrics = metrics_by_key(data, findings, "live")
     assert metrics["criteria.profile"].value == "agent365_registry"

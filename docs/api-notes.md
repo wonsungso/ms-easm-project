@@ -165,6 +165,9 @@ Copilot 구성은 정책 승인·실제 모델 버전·처리 지역·보존 준
 | 검증·부분 실패 | Int32 비음수·유한 비음수 Double·시간대 있는 날짜만 허용. 형식 오류는 해당 필드만 `null/error`, 누락은 `null/not_found`. 상세 ID·버전이 목록과 다르면 연결하지 않음 |
 | 완료 플래그 | `detail_read_completed`는 GET의 ID·버전 검증, `detail_complete`는 30일 사용 필드 전체 확인, `metadata_complete`는 분류 필드 전체 확인. 어느 것도 모집단·관측기간 완전성이 아님 |
 | 대규모 보호 | 상세 GET은 순차 실행. 숫자 `Retry-After` 대기·지수 백오프, 재시도 소진 429/5xx·60초 초과 대기 지시·비숫자 `Retry-After`는 남은 상세 중단. 상세 단계 600초 초과 시 새 요청 중단, 연속 5건 실패 시 나머지 중단. 중단 원인과 후보·시도·완료·미조회 수는 `facts.agent365_detail_collection`에 기록 |
+| 변경 이력 기준 | OE-SY-18은 중앙 등록부 변경 비교이며 실행 로그가 아님. 완료 목록의 최소 필드는 `evidence_dir`의 상위 폴더 아래 `registry-snapshots`에 테넌트별로 분리·원자 저장. 출력 삭제와 무관하게 이전 API 관측 시각·증적을 유지 |
+| 첫 수집·캐시 복구 | 이전 기준이 없거나 캐시가 손상되면 실제 목록 전용 GET으로 기준을 읽고 현재 목록을 다시 수집. 최초 기준은 상세·도구를 중복 조회하지 않음. 같은 테넌트·완료된 두 목록·선후 시각·양쪽 증적을 검증하며, 최초 실행 비교는 장기 감사 이력 확보를 뜻하지 않음 |
+| 실패 보존 | 불완전한 목록은 기존 완료 스냅샷을 덮어쓰지 않음. 캐시 읽기 실패는 로그 후 API 기준 조회로 복구하며, 복구 실패·캐시 저장 실패는 사유와 부분 실패를 기록. 실제 권한·라이선스 부재에는 동일 요청을 무한 반복하지 않음 |
 | 기간·개인정보 | `usage_window_days=30`, 원천 기간은 `null`이며 순차 수집을 같은 시점 스냅샷으로 표시하지 않음. 사용자·그룹·연락처·소유자 ID·설명·본문·원본 오류는 저장하지 않음 |
 | 집계 단위 | 패키지 수는 고유 Agent 수가 아니며, 분포는 필드가 확인된 패키지 기준. 일부만 확인되면 부분 관측으로 표시하고 전체 비율은 `null` |
 
@@ -212,6 +215,19 @@ Graph v1.0 상세의 `elementDetails[].elements[].definition`은 JSON 문자열�
 
 활동 0을 실행 0회·90일 미사용으로 해석하지 않습니다. 연결은 [이기종 설정](connected-platforms.md)을 따릅니다.
 
+| 승인된 데모 설정 보강 | 지원·한계 |
+| --- | --- |
+| AgentCore Harness | `GetHarness`·`UpdateHarness`로 합성 전용 지침·태그만 보강. 모델·실행 역할·도구·메모리·실행 제한 보존 확인. 이름·설명 수정 필드는 추정하지 않음 |
+| 버전 반영 | 원본 최신 버전과 `GetHarnessEndpoint`의 `liveVersion`은 별개. 기존 연결의 Sync agents 후 Graph 등록부 반영을 다시 확인 |
+| Snowflake | 기존 Agent의 표시 이름·설명·지침을 저장하고 승인된 버전만 게시. Auto 모델·도구·권한 유지. 등록부의 설명·소유자·Entra ID 필드 제공은 별도 확인 |
+| 활동 관측 | CloudWatch Transaction Search는 계정·리전 단위 설정. 별도 승인 후 제한된 로그 쓰기 정책과 1% 인덱싱을 사용. 설정 완료를 Agent 365 활동 수집 성공으로 간주하지 않음 |
+| 연결 활동 읽기 | 관리 센터의 `Collect agent observability data` 저장과 기존 연결 계정의 `logs:StartQuery`·`logs:GetQueryResults`·`logs:DescribeLogGroups`를 별도로 확인. 원본 실행 역할의 로그 쓰기 권한과 다르며 SCP 명시 거부는 IAM 허용으로 해제되지 않음 |
+| 권한 진단 | SCP는 조직 관리 계정에 적용되지 않음. 실제 Organizations 계정 관계와 IAM 정책·로그 그룹 ARN을 먼저 대조. `aws/spans` 자체 ARN 누락은 같은 그룹 범위 안에서 보정 |
+| 트레이스·할당량 | 실행 역할의 `xray:PutTraceSegments`는 별도 승인·리전 제한으로 준비. 실제 트레이스의 `ConverseStream` 429·`Too many tokens per day`와 적용 토큰 할당량을 확인하며, HTTP 200의 빈 이벤트 스트림을 호출 성공으로 판단하지 않음 |
+| 합성 호출 | 응답 문자·종료 사유를 확인하며 0자 응답·반복 제한 종료를 성공으로 바꾸지 않음. 오류 이벤트명·허용된 종료 사유만 진단하고 응답 원문은 출력하지 않음. 자동 재호출 없음 |
+
+원본 설정·합성 호출은 관리자 전용 `demo`에서만 수행하며 수집기는 가져오지 않습니다. API 근거는 [Harness 변경](https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_UpdateHarness.html)·[Harness 호출](https://docs.aws.amazon.com/bedrock-agentcore/latest/APIReference/API_InvokeHarness.html)·[Transaction Search 설정](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Enable-TransactionSearch.html)을 따릅니다. Snowflake 활동 관측의 Agent 365 지원 여부는 연결 플랫폼 지원표와 구분합니다.
+
 ## 관리자 읽기 내보내기
 
 진단 SP와 분리된 승인 사용자로 읽습니다. 역할·정책 변경 없이 환경·역할 건수·DLP 적용 범위만 저장합니다. **별도 신원이지 수동 파일 작성이라는 뜻은 아닙니다.** 데모 원클릭은 환경·DLP를 자동 내보내며 일반 `collect`에는 파일을 전달합니다.
@@ -222,9 +238,12 @@ Graph v1.0 상세의 `elementDetails[].elements[].definition`은 JSON 문자열�
 | `--clean-output` | 새 결과·보고서 해시 검증 후 기존 출력만 정리. 실패 시 기존 출력 유지 |
 | `--temporary-certificate` | 승인된 진단 앱 소유 관리자 전용. 일회성 공개 인증서 추가·정리, 저장소 밖 개인키 정리 |
 | `--evaluation-client-id` | 별도로 승인된 기존 평가 읽기 앱 지정 |
+| `--conditional-access-client-id` | `AgentIdentity.Read.All`·`Policy.Read.All`이 동의된 별도 관리자 공개 클라이언트. 같은 테넌트의 로컬 읽기 앱 설정도 재사용 |
 | `--evaluation-cli`·`--evaluation-project` | 검증된 공식 CLI와 정확한 Agent 연결의 평가 읽기 지정 |
 
 통합 스크립트는 리소스 배포·역할 부여·새 평가 실행을 하지 않습니다. 새 환경·DLP 증적과 겹치는 과거 조회는 대체하고, 다른 원천은 기존 조회 시각을 유지하여 보존합니다. 원래 증적 파일은 덮어쓰지 않습니다.
+
+조건부 접근은 `/v1.0/servicePrincipals/microsoft.graph.agentIdentity`와 `/beta/identity/conditionalAccess/policies`를 분리하여 읽으며 호출 전 위임 범위를 확인합니다. Azure CLI의 Microsoft 소유 앱에 임의 범위를 요청하여 `AADSTS65002`가 발생하면 재시도 대신 별도 읽기 앱을 준비합니다. 관리자 동의 뒤에는 전파 확인 GET만 제한적으로 반복하고 동의를 반복 전송하지 않습니다. [정책 읽기 권한](https://learn.microsoft.com/en-us/graph/api/conditionalaccessroot-list-policies?view=graph-rest-beta)·[Agent ID 읽기 권한](https://learn.microsoft.com/en-us/graph/api/agentidentity-list?view=graph-rest-1.0)을 따릅니다.
 
 | 원천 | 보관 값·한계 |
 | --- | --- |
@@ -307,7 +326,7 @@ easm-agent collect --setup-file .easm-agent\setup.json --report-cost-history --r
 | 수동 입력 | 인터뷰 54문항·문서·인용을 보존하며 `--interview-workbook`으로 원본 지정. API가 확인한 결과가 아님 |
 | 집계 | 인터뷰 54개·SY 26개. 증적 상한(문서 없음 최대 2점·시스템 증적 없음 최대 3점)을 적용하고 빈칸·N/A는 제외. 환경·리소스·Agent ID·금액 분모를 전사 Agent 커버리지로 합산하지 않음 |
 | 괴리 보정 | 인터뷰 영역 평균 - SY 평균 >= 1.5이면 SY 평균 + 1.0으로 보정(소수 첫째 자리 반올림). 미확보를 0으로 보간하지 않음 |
-| 수집 방식 표기 | A 자동수집 · △ 운영자 직접 확인 · X 수집 대상의 조회 실패·필수 값 미확인 · 미대상 수집 범위 밖·적용 대상 없음. 조회를 시도한 API의 403/404·라이선스 오류는 X로 유지하며 미대상으로 숨기지 않음 |
+| 수집 방식 표기 | ○ 자동수집 · △ 운영자 직접 확인 · X 수집 대상의 조회 실패·필수 값 미확인 · 미대상 수집 범위 밖·적용 대상 없음. 조회를 시도한 API의 403/404·라이선스 오류는 X로 유지하며 미대상으로 숨기지 않음 |
 | 수동 점수 | 매트릭스에 △가 있는 항목의 `3_SE 판정` J열에 1~5 정수 입력. 항목 전체의 K열 최종 판정·단계 평균·PPT에 반영. △ 미입력은 N/A, △ 없이 입력한 점수는 미적용 |
 | 원천 보존 | 수동 점수는 자동 판정·API 분자·분모·충족률을 바꾸지 않음. 재생성에는 `--interview-workbook`으로 수정 Excel 지정 |
 | 플랫폼 분해 | Power Platform 항목은 P1·P2 공통 측정, Copilot 확장은 해당 Agent의 판정만, Graph Agent ID는 실제 귀속 기준. Azure 수를 Copilot에 복제하지 않으며 P4~P7 미수집을 제품 전체 미지원으로 단정하지 않음 |

@@ -55,6 +55,7 @@ def export_admin_evidence(
     root: Path, tenant: str, directory: Path, runner: Runner = run_child,
     *, previous_admin_files: list[Path] | None = None, evaluation_client_id: str | None = None,
     evaluation_cli: Path | None = None, evaluation_project: Path | None = None,
+    conditional_access_client_id: str | None = None,
 ) -> dict[str, list[str]]:
     directory.mkdir(parents=True, exist_ok=True)
     if (evaluation_cli is None) != (evaluation_project is None):
@@ -69,7 +70,10 @@ def export_admin_evidence(
     }
     for script, key, options in (
         ("export_copilot_inventory.py", "copilot_inventory_files", ["--approved", *extra]),
-        ("export_report_evidence.py", "report_evidence_files", ["--approved", "--conditional-access"]),
+        ("export_report_evidence.py", "report_evidence_files", [
+            "--approved", "--conditional-access",
+            *(["--client-id", conditional_access_client_id] if conditional_access_client_id else []),
+        ]),
         ("export_admin_environments.py", "admin_evidence_files", []),
         ("export_dlp_policies.py", "admin_evidence_files", ["--approved"]),
     ):
@@ -121,6 +125,13 @@ def run_collection(args: argparse.Namespace, root: Path = ROOT, runner: Runner =
         raise ValueError("기존 인증서와 일회성 인증서 옵션은 함께 사용할 수 없습니다.")
     settings = load_settings(args.config)
     evaluation_client = args.evaluation_client_id or settings.evaluation_client_id
+    conditional_access_client = args.conditional_access_client_id or settings.conditional_access_client_id
+    reader_path = root / ".easm-agent" / "report-reader.json"
+    if conditional_access_client is None and reader_path.is_file():
+        reader = json.loads(reader_path.read_text(encoding="utf-8"))
+        if str(uuid.UUID(reader["tenant_id"])) != setup["tenant_id"]:
+            raise ValueError("로컬 보고서 읽기 앱의 테넌트가 진단 설정과 다릅니다.")
+        conditional_access_client = str(uuid.UUID(reader["conditional_access_client_id"]))
     evaluation_cli = args.evaluation_cli or settings.evaluation_cli
     evaluation_project = args.evaluation_project or settings.evaluation_project
     if (evaluation_cli is None) != (evaluation_project is None):
@@ -138,6 +149,7 @@ def run_collection(args: argparse.Namespace, root: Path = ROOT, runner: Runner =
         root, setup["tenant_id"], directory, runner, previous_admin_files=settings.admin_evidence_files,
         evaluation_client_id=evaluation_client,
         evaluation_cli=evaluation_cli, evaluation_project=evaluation_project,
+        conditional_access_client_id=conditional_access_client,
     )
     values = settings.model_dump(mode="json")
     values.update(files)
@@ -146,6 +158,7 @@ def run_collection(args: argparse.Namespace, root: Path = ROOT, runner: Runner =
         "subscriptions": setup.get("subscription_ids") or settings.subscriptions,
         "agent365_registry": not args.skip_agent365,
         "evaluation_client_id": evaluation_client,
+        "conditional_access_client_id": conditional_access_client,
         "evaluation_cli": str(evaluation_cli) if evaluation_cli is not None else None,
         "evaluation_project": str(evaluation_project) if evaluation_project is not None else None,
     })
@@ -212,6 +225,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-agent365", action="store_true")
     parser.add_argument("--criteria", type=Path)
     parser.add_argument("--evaluation-client-id")
+    parser.add_argument("--conditional-access-client-id", type=lambda value: str(uuid.UUID(value)),
+                        help="별도 승인된 Graph 관리자 위임 읽기 앱 - AgentIdentity.Read.All·Policy.Read.All")
     parser.add_argument("--evaluation-cli", type=Path)
     parser.add_argument("--evaluation-project", type=Path)
     args = parser.parse_args(argv)

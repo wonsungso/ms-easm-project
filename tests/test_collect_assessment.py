@@ -75,6 +75,7 @@ def test_unified_collection_uses_existing_certificate_and_cleans_only_after_succ
         setup_file=setup, config=tmp_path / "config.yaml", output_dir=output,
         certificate_path=tmp_path / "existing.pem", temporary_certificate=False, clean_output=True,
         evaluation_client_id=None, evaluation_cli=None, evaluation_project=None,
+        conditional_access_client_id=None,
         skip_agent365=False, criteria=None,
     )
     monkeypatch.setenv("AZURE_CLIENT_CERTIFICATE_PASSWORD", "fixture-password")
@@ -87,6 +88,13 @@ def test_unified_collection_uses_existing_certificate_and_cleans_only_after_succ
         evaluation_cli=tmp_path / "msagent.exe" if configured_retry else None,
         evaluation_project=tmp_path / "connected-project" if configured_retry else None,
     )
+    reader_client = "00000000-0000-4000-8000-000000000004"
+    if configured_retry:
+        reader_path = tmp_path / ".easm-agent" / "report-reader.json"
+        reader_path.parent.mkdir(parents=True)
+        reader_path.write_text(json.dumps({
+            "tenant_id": TENANT, "conditional_access_client_id": reader_client,
+        }), encoding="utf-8")
     with patch("scripts.collect_assessment.AzureCLI", return_value=cli), patch(
         "scripts.collect_assessment.load_settings", return_value=settings,
     ), patch("scripts.collect_assessment.export_admin_evidence", return_value={
@@ -114,6 +122,7 @@ def test_unified_collection_uses_existing_certificate_and_cleans_only_after_succ
     assert config["admin_evidence_files"] == ["fresh-env.json", "fresh-dlp.json"]
     assert export.call_args.kwargs["evaluation_cli"] == settings.evaluation_cli
     assert export.call_args.kwargs["evaluation_project"] == settings.evaluation_project
+    assert export.call_args.kwargs["conditional_access_client_id"] == (reader_client if configured_retry else None)
     reloaded = Settings.model_validate(config)
     assert reloaded.evaluation_cli == settings.evaluation_cli
     assert reloaded.evaluation_project == settings.evaluation_project

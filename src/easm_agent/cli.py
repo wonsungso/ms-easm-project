@@ -376,7 +376,8 @@ def main(argv: list[str] | None = None) -> int:
                 args.agent365_connections_file, settings.tenant_id, store, datetime.now(UTC),
             )
             data.evidence_sources.extend(store.sources())
-        if data.facts.get("agent365_requested") is True and not args.fixture:
+        if data.facts.get("agent365_requested") is True and not args.fixture \
+                and "agent365_comparison" not in data.facts:
             prior_source = latest_raw(args.output_dir)
             previous = Collection.model_validate(load_result(prior_source.parent)["collection"]) if prior_source else None
             data.facts["agent365_comparison"] = catalog_changes(data, previous)

@@ -1014,11 +1014,16 @@ def populate_minimal_deck(slides: list[Slide], data: DeckData, workbook: Path) -
             line, point_a, point_b = [next(s for s in chart.shapes if s.shape_id == identifier) for identifier in triple]
             row = index + 5
             scores = [values.cells[REPORT, f"{column}{row}"] for column in ("K", "J")]
-            if not all(isinstance(value, (int, float)) for value in scores):
+            complete_scores = all(isinstance(value, (int, float)) for value in scores)
+            if not complete_scores:
                 _remove(chart, triple)
             else:
                 for point, value in zip((point_a, point_b), scores, strict=True):
                     point.left = Inches(1.98 + (value-1)*.98) - point.width//2
+                if abs(point_a.left + point_a.width//2 - point_b.left - point_b.width//2) < point_a.width//2:
+                    center_x, center_y = point_b.left + point_b.width//2, point_b.top + point_b.height//2
+                    point_b.width = point_b.height = round(min(point_a.width, point_a.height) * .6)
+                    point_b.left, point_b.top = center_x - point_b.width//2, center_y - point_b.height//2
                 line.left = min(point_a.left+point_a.width//2, point_b.left+point_b.width//2)
                 line.width = abs((point_a.left+point_a.width//2)-(point_b.left+point_b.width//2))
             for kind, (identifier, column) in enumerate(zip(
@@ -1027,9 +1032,17 @@ def populate_minimal_deck(slides: list[Slide], data: DeckData, workbook: Path) -
             )):
                 target = shape(chart, identifier)
                 value = values.cells[REPORT, f"{column}{row}"]
-                if isinstance(value, (int, float)):
-                    target.left = Inches(1.98 + (value-1)*.98) - target.width//2
-                    target.top += Inches(.14 if kind else -.04)
+                if complete_scores:
+                    target.width = Inches(.36)
+                    target.text_frame.word_wrap = False
+                    target.text_frame.margin_left = target.text_frame.margin_right = 0
+                    lower_first = point_a.left + point_a.width//2 <= point_b.left + point_b.width//2
+                    label_on_left = lower_first if not kind else not lower_first
+                    target.left = (
+                        min(point_a.left, point_b.left) - Inches(.03) - target.width if label_on_left else
+                        max(point_a.left + point_a.width, point_b.left + point_b.width) + Inches(.03)
+                    )
+                    target.top = point_a.top + point_a.height//2 - target.height//2
         cross = _table_shape(chart, 24203).table
         for index in range(1, len(cross.rows)):
             replace_text(cross.cell(index, 2), "API 단계 수준 상단 참조")
@@ -1356,6 +1369,11 @@ def _render_evidence_charts(
         if ratio is not None:
             shape(slides[26], goal_id).top = Inches(4.85)
             shape(slides[26], label_id).top = Inches(5.3)
+            if code == "OT-SY-24":
+                replace_text(shape(slides[26], 44171), pct(ratio), size=16)
+                replace_text(shape(slides[26], 44173), "금액 기준", size=10)
+                replace_text(shape(slides[26], goal_id), f"{data.l3_min(code):.0%} 이상", size=12)
+                replace_text(shape(slides[26], label_id), "L3 기준", size=10)
 
 
 def populate_executive_deck(slides: list[Slide], data: DeckData, workbook: Path) -> None:

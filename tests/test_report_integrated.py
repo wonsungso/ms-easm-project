@@ -17,9 +17,11 @@ from easm_agent.azure import AccessError
 from easm_agent.cli import main
 from easm_agent.deck_model import read_assessment
 from easm_agent.models import (
+    Agent365Package,
     AgentEvidence,
     AssessmentMeasurement,
     Collection,
+    FieldStatus,
     Finding,
     Settings,
     TargetAssessment,
@@ -53,6 +55,11 @@ def test_output_uses_reference_dimensions_and_preserves_hidden_metadata(tmp_path
     layout = load_report_layout()
     inverse = {new: old for old, new in PLATFORM_COLUMNS.items()}
     for sheet in book:
+        if sheet.title in ("8_수집결과 근거", "8a_수집 Raw 데이터"):
+            assert sheet.freeze_panes == "C4"
+            assert sheet.column_dimensions["B"].width == 30
+            assert sheet.row_dimensions[3].height == 30
+            continue
         reference = layout[sheet.title]
         assert sheet.sheet_format.defaultRowHeight == reference["default_row_height"]
         for column in range(1, sheet.max_column + 1):
@@ -124,10 +131,114 @@ def test_same_column_colors_are_uniform_without_changing_values_or_status_styles
         for table in sheet.tables.values():
             rows = list(sheet[table.ref])[1:]
             for column in zip(*rows, strict=True):
+                if any(cell.hyperlink for cell in column):
+                    continue
                 for cell in column:
                     assert cell.font.color == column[0].font.color
                     assert cell.fill == copy(column[0].fill)
                     assert cell.fill.patternType is None or cell.fill.fgColor.rgb[-6:] == "FFFFFF"
+
+
+def test_resource_views_link_agent_settings_to_exact_raw_records(tmp_path: Path) -> None:
+    data = collection()
+    data.agent365_packages = [
+        Agent365Package(
+            package_id=identifier, display_name="같은 이름", platform="AmazonBedrock",
+            owner_count=0, is_blocked=False,
+            connected_metadata={"model_identifier": model, "region": region},
+            detail_evidence_refs=["evidence:" + identifier],
+            field_status={"last_used_at": FieldStatus(reason="feature_unavailable", detail="사용 기록 미제공")},
+        )
+        for identifier, model, region in (("tokyo", "nova", "ap-northeast-1"), ("seoul", "other", "ap-northeast-2"))
+    ]
+    findings = [Finding(
+        se_code="DS-SY-04", scope="partial", level="N/A", reason="not_found",
+        rationale="일부 대상 미확인", measurement=AssessmentMeasurement(
+            complete=False, reason="미확인 대상 포함", targets=[
+                TargetAssessment(
+                    subject=identifier, status=status,
+                    observed={"platform": "AmazonBedrock", "source": "agent365_catalog",
+                              "source_model_identifier": model, "enabled": False, "owner_count": 0,
+                              "api_key": "do-not-export-this-key"},
+                    evidence_refs=["evidence:" + identifier],
+                ) for identifier, model, status in (
+                    ("tokyo", "nova", "compliant"), ("seoul", None, "unknown"),
+                )
+            ],
+        ),
+    )]
+    original = [finding.model_dump(mode="json") for finding in findings]
+    path = tmp_path / "resources.xlsx"
+    write_workbook(data, findings, path)
+    book = load_workbook(path)
+    details, raw = book["8_수집결과 근거"], book["8a_수집 Raw 데이터"]
+    assert details["A3"].value == raw["A3"].value == "플랫폼"
+    targets = {details.cell(row, 12).value: row for row in (4, 5)}
+    for identifier, row in targets.items():
+        assert details.cell(row, 2).value == "같은 이름"
+        assert details.cell(row, 4).value == data.assessment_provenance.criteria_snapshot["items"]["DS-SY-04"]["title"]
+        assert details.cell(row, 8).value == "N/A"
+        assert "종합 판정 보류" in details.cell(row, 7).value
+        assert "활성화 여부: false" in details.cell(row, 6).value
+        assert "소유자 수: 0" in details.cell(row, 6).value
+        assert "수집 원천:" not in details.cell(row, 6).value
+        location = details.cell(row, 11).hyperlink.location
+        assert details.cell(row, 2).hyperlink.location == location
+        raw_row = int(location.split("!A")[1])
+        assert raw.cell(raw_row, 11).value == identifier
+        assert raw.cell(raw_row, 2).value == "같은 이름"
+        original_location = raw.cell(raw_row, 10).hyperlink.location
+        source_row = int(original_location.split("!A")[1])
+        assert raw.cell(source_row, 1).value == identifier
+    header = next(table for table in raw.tables.values() if table.ref.startswith("A3:"))
+    last = int(re.search(r"\d+$", header.ref)[0])
+    fields = {(raw.cell(row, 11).value, raw.cell(row, 5).value): row for row in range(4, last + 1)}
+    assert raw.cell(fields[("tokyo", "connected_metadata.model_identifier")], 6).value == "nova"
+    assert raw.cell(fields[("seoul", "connected_metadata.region")], 6).value == "ap-northeast-2"
+    missing = fields[("tokyo", "last_used_at")]
+    assert raw.cell(missing, 6).value is None and raw.cell(missing, 7).value == "미확인"
+    assert "feature_unavailable" in raw.cell(missing, 8).value
+    assert raw.cell(fields[("tokyo", "owner_count")], 6).value == 0
+    assert raw.cell(fields[("tokyo", "is_blocked")], 6).value is False
+    assert [finding.model_dump(mode="json") for finding in findings] == original
+    assert not any("do-not-export-this-key" in str(cell.value) for row in details for cell in row)
+    grade_link = book[GRADES].cell(8, 12).hyperlink
+    assert grade_link.location == f"'{details.title}'!A4"
+
+
+def test_resource_view_does_not_guess_ambiguous_names_or_evaluate_cell_text(tmp_path: Path) -> None:
+    from easm_agent.report_resource_views import target_identity
+
+    data = collection()
+    data.agents = [AgentEvidence(
+        collected_at=NOW, agent_id="shared-id", agent_name=name, platform="foundry",
+        subscription_id=subscription, resource_id=f"/subscriptions/{subscription}/projects/shared",
+        detection_confidence="manual",
+    ) for subscription, name in (("one", "first"), ("two", "second"))]
+    data.agents[0].tags["api_key"] = "do-not-export-nested-tag"
+    assert target_identity(data, TargetAssessment(subject="shared-id")).name == "shared-id"
+    target = TargetAssessment(
+        subject="shared-id", observed={"subscription_id": "two", "platform": "foundry"},
+    )
+    assert target_identity(data, target).name == "second"
+    data.agent365_packages = [Agent365Package(
+        package_id="package", display_name="=1+2", platform="SnowflakeAI",
+        connected_metadata={"model_identifier": "=2+3"},
+    )]
+    path = tmp_path / "safe.xlsx"
+    write_workbook(data, [Finding(
+        se_code="DS-SY-04", scope="partial", level="N/A", rationale="대상 확인",
+        measurement=AssessmentMeasurement(complete=False, targets=[TargetAssessment(
+            subject="package#endpoint-1", observed={"source": "agent365_catalog", "platform": "SnowflakeAI"},
+        )]),
+    )], path)
+    book = load_workbook(path)
+    assert book["8_수집결과 근거"]["B4"].value == "=1+2"
+    assert book["8_수집결과 근거"]["B4"].data_type == "s"
+    assert any(cell.value == "=2+3" and cell.data_type == "s"
+               for row in book["8a_수집 Raw 데이터"] for cell in row)
+    assert not any("do-not-export-nested-tag" in str(cell.value)
+                   for row in book["8a_수집 Raw 데이터"] for cell in row)
 
 
 def test_observed_zero_and_unavailable_have_distinct_inputs_scores_and_audit(tmp_path: Path) -> None:
@@ -367,7 +478,7 @@ def test_matrix_scope_for_combined_copilot_and_azure_checks() -> None:
     assert breakdown["P2"] == (0, 1)
     assert breakdown["P3"] == (1, 1)
     assert platform_scope("BI-SY-13", True, config) == {
-        "P1": "A", "P2": "A", "P3": "A", "P4": "미대상",
+        "P1": "○", "P2": "○", "P3": "○", "P4": "미대상",
         "P5": "미대상", "P6": "미대상", "P7": "미대상",
     }
     assert platform_scope("BI-SY-13", False, config)["P2"] == "X"
@@ -387,7 +498,7 @@ def test_matrix_method_uses_evidence_origin_not_file_transport() -> None:
         ]),
     )
     config = load_criteria()["items"]["BI-SY-09"]
-    assert platform_scope("BI-SY-09", True, config, finding, data)["P1"] == "A"
+    assert platform_scope("BI-SY-09", True, config, finding, data)["P1"] == "○"
     finding.measurement.targets[0].observed["review_source"] = "official_admin_portal_read"
     assert platform_scope("BI-SY-09", True, config, finding, data)["P1"] == "△"
     url = "https://admin.powerplatform.microsoft.com/security/dataprotection/dlp"
@@ -397,7 +508,7 @@ def test_matrix_method_uses_evidence_origin_not_file_transport() -> None:
         portal_pages=[{"url": url, "observed_at": NOW, "http_status": 200, "state": "empty", "object_count": 0}],
     )]
     assert platform_scope("DS-SY-02", True, data=data)["P1"] == "△"
-    assert platform_scope("DM-SY-01", True, data=data)["P1"] == "A"
+    assert platform_scope("DM-SY-01", True, data=data)["P1"] == "○"
 
 
 def test_generated_export_status_is_not_preserved_after_collection_failure(tmp_path: Path) -> None:
@@ -604,14 +715,14 @@ def test_matrix_sheet_shows_real_platform_breakdown_and_reconciles_unmapped_iden
     )], path)
     book = load_workbook(path)
     matrix = book[MATRIX]
-    assert matrix["E10"].value == "A" and matrix["F10"].value == "A" and matrix["G10"].value == "A"
+    assert matrix["E10"].value == "○" and matrix["F10"].value == "○" and matrix["G10"].value == "○"
     assert matrix["H10"].value == "미대상"
     assert "P1 1/1 · P2 0/0 · P3 1/1" in matrix["Q10"].value
     assert "미귀속 1건 중 충족 0건" in matrix["Q10"].value
     platform = book["1a_플랫폼 기준"]
     assert platform["M5"].value == (
         "=COUNTIF(INDEX('2c_수집 매트릭스'!$E$8:$K$33,0,"
-        "MATCH($A5,'2c_수집 매트릭스'!$E$6:$K$6,0)),\"A\")"
+        "MATCH($A5,'2c_수집 매트릭스'!$E$6:$K$6,0)),\"○\")"
     )
     assert platform["L5"].value == "=M5+O5"
     assert platform["P5"].value == (
@@ -624,7 +735,7 @@ def test_matrix_sheet_shows_real_platform_breakdown_and_reconciles_unmapped_iden
         "=COUNTIF(INDEX('2c_수집 매트릭스'!$E$8:$K$33,0,"
         "MATCH($A5,'2c_수집 매트릭스'!$E$6:$K$6,0)),\"미대상\")"
     )
-    assert matrix["L10"].value == '=COUNTIF(E10:K10,"A")'
+    assert matrix["L10"].value == '=COUNTIF(E10:K10,"○")+COUNTIF(E10:K10,"△")'
 
 
 def test_manual_operator_review_markings_survive_regeneration(tmp_path: Path) -> None:
@@ -645,7 +756,7 @@ def test_manual_operator_review_markings_survive_regeneration(tmp_path: Path) ->
 
 @pytest.mark.parametrize(
     ("marker", "manual_score", "expected"),
-    [("△", 4, 4), ("△", None, None), ("A", 4, 2), ("X", 4, None), ("미대상", 4, None)],
+    [("△", 4, 4), ("△", None, None), ("○", 4, 2), ("A", 4, 2), ("X", 4, None), ("미대상", 4, None)],
 )
 def test_manual_system_score_requires_operator_marker(marker, manual_score, expected) -> None:
     from easm_agent.report_values import build_report_values
@@ -684,9 +795,9 @@ def test_unknown_collection_marker_cannot_silently_discard_a_score(tmp_path: Pat
     book[MATRIX]["E8"], book[GRADES]["U5"] = "Z", 4
     source = tmp_path / "invalid.xlsx"
     book.save(source)
-    with pytest.raises(ValueError, match="E8.*A, △, X"):
+    with pytest.raises(ValueError, match="E8.*○, △, X"):
         build_report_values(book)
-    with pytest.raises(ValueError, match="E8.*A, △, X"):
+    with pytest.raises(ValueError, match="E8.*○, △, X"):
         write_workbook(collection(), [], tmp_path / "output.xlsx", interview_workbook=source)
 
 
@@ -712,10 +823,109 @@ def test_manual_system_grade_survives_regeneration_and_preserves_api_evidence(tm
     assert cached[GRADES]["I5"].value == 2 and cached[GRADES]["K5"].value == 4
     assert cached[GRADES]["D35"].value == cached["7_보고서 산출"]["K5"].value == 4
     assert cached[MATRIX]["W8"].value == "수동 판정"
+    assert cached[MATRIX]["L8"].value == sum(
+        output[MATRIX].cell(8, column).value in ("○", "△") for column in range(5, 12)
+    )
     item = read_assessment(target).system_items[0]
     assert item.score == 4 and item.status == "운영자 직접 확인" and item.metric == "수동 L4"
     validation = next(rule for rule in output[MATRIX].data_validations.dataValidation if "E8" in str(rule.sqref))
-    assert validation.formula1 == '"A,△,X,미대상"' and validation.showErrorMessage
+    assert validation.formula1 == '"○,△,X,미대상"' and validation.showErrorMessage
+
+
+def test_current_guidance_removes_obsolete_markers_caps_and_item_references(tmp_path: Path) -> None:
+    data = collection()
+    path = tmp_path / "guidance.xlsx"
+    write_workbook(data, [], path)
+    book = load_workbook(path)
+    guide = book[GUIDE]
+    assert "○ · △ · X · 미대상" in guide["C11"].value
+    assert "DP-SY-12" not in guide["C9"].value
+    assert "DM-SY-03" not in guide["C44"].value
+    assert "고아 구성" not in guide["C45"].value
+    assert "1~5 정수" in guide["C28"].value and "수기 조정" not in guide["C28"].value
+    assert "최종 점수에 반영" in guide["C37"].value
+    assert "잠정 상한" not in guide["C47"].value
+    assert "A · E" not in book[MATRIX]["E40"].value
+    assert "미적용" in book["1_진단 개요"]["B42"].value
+    assert "$B$42" not in book["7a_보고서 산출(범위·신뢰도)"]["D40"].value
+    cached = load_workbook(path, data_only=True)
+    assert cached[MATRIX]["D39"].value == cached[MATRIX]["D46"].value == cached[MATRIX]["D47"].value == 26
+    assert cached["7a_보고서 산출(범위·신뢰도)"]["B40"].value == 26
+    assert "미확인" in book[MATRIX]["D46"].value
+
+
+def test_owner_inventory_is_not_overwritten_by_graph_orphan_population(tmp_path: Path) -> None:
+    from easm_agent.models import EntraAgentIdentity
+
+    data = collection()
+    data.facts.update(agent_inventory_complete=True, entra_agents_complete=True)
+    data.agents = [AgentEvidence(
+        collected_at=NOW, agent_id=identifier, agent_name=identifier, platform="foundry",
+        owner=owner, detection_confidence="manual",
+    ) for identifier, owner in (("owned", "responsible"), ("unowned", ""))]
+    data.entra_agent_identities = [EntraAgentIdentity(
+        identity_id=f"identity-{index}", owner_count=0, sponsor_count=1,
+        app_roles=["Mail.ReadWrite.All"] if index == 0 else [],
+        overprivileged_roles=["Mail.ReadWrite.All"] if index == 0 else [],
+    ) for index in range(3)]
+    path = tmp_path / "owners.xlsx"
+    write_workbook(data, [], path)
+    details = load_workbook(path)["2b_세부 내역"]
+    assert [details[f"B{row}"].value for row in (5, 6, 7)] == [1, 1, 0]
+    assert details["B12"].value == 1
+    assert "조회 범위 3개" in details["A17"].value
+    data.facts["entra_agents_complete"] = False
+    write_workbook(data, [], path)
+    details = load_workbook(path)["2b_세부 내역"]
+    assert all(details[f"B{row}"].value is None for row in range(12, 16))
+    assert "미완료" in details["A17"].value
+
+
+def test_registry_summary_labels_and_source_notes_follow_saved_criteria(tmp_path: Path) -> None:
+    data = Collection(collected_at=NOW)
+    criteria = load_criteria()
+    data.assessment_provenance = assessment_provenance(criteria, {}, "evaluation")
+    path = tmp_path / "registry.xlsx"
+    write_workbook(data, [Finding(
+        se_code="DM-SY-01", scope="partial", level="L5", metric_value=1, rationale="확인",
+        measurement=AssessmentMeasurement(numerator=1, denominator=1, complete=True),
+    )], path)
+    book = load_workbook(path)
+    assert book[RAW]["K5"].value == "Agent 365 등록부 API 기준"
+    assert "공통 등록부" in book["1_진단 개요"]["D29"].value
+    assert "DM-SY-01" not in book["1_진단 개요"]["D24"].value
+    assert "BI-SY-10" not in book["1_진단 개요"]["D27"].value
+    assert book["2b_세부 내역"]["A31"].value == criteria["items"]["BI-SY-10"]["title"]
+    assert criteria["items"]["BI-SY-10"]["limit"] in book["2b_세부 내역"]["F31"].value
+
+
+def test_legacy_automatic_marker_is_normalized_with_formulas_and_counts(tmp_path: Path) -> None:
+    from easm_agent.report_integrated import format_integrated_workbook
+    from easm_agent.report_values import build_report_values, configure_calculation_formulas
+
+    book = load_workbook(assessment_template_path())
+    book[MATRIX]["E8"] = "A"
+    book[GRADES]["U5"] = 3
+    format_integrated_workbook(book)
+    configure_calculation_formulas(book)
+    assert book[MATRIX]["E8"].value == "○"
+    assert '"○"' in book[GRADES]["K5"].value
+    assert '"A"' not in book[GRADES]["K5"].value
+    values = build_report_values(book)
+    assert values.cells[GRADES, "K5"] == 3
+    assert values.cells["1a_플랫폼 기준", "J5"] >= 1
+    assert all(
+        '"A"' not in formula
+        for rules in book[MATRIX].conditional_formatting._cf_rules.values()
+        for rule in rules for formula in rule.formula
+    )
+    source = tmp_path / "source.xlsx"
+    book.save(source)
+    target = tmp_path / "target.xlsx"
+    write_workbook(collection(), [], target, interview_workbook=source)
+    matrix = load_workbook(target)[MATRIX]
+    assert {cell.value for row in matrix.iter_rows(min_row=8, max_row=33, min_col=5, max_col=11)
+            for cell in row} <= {"○", "△", "X", "미대상"}
 
 
 def test_sheet_tab_colors_group_overview_sy_interview_and_report_sheets() -> None:

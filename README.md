@@ -277,17 +277,20 @@ easm-agent deck --output-dir output --customer "<고객사명>"
 | 3_SE 판정 · 3a_단계 신뢰도 | 26개 API 등급·충족률·판정 근거, 단계별 측정 범위·신뢰도·보정 적용 |
 | 4_프로세스 점수 · 5_문서 실사 · 6_인터뷰 기록 | 인터뷰 54개 점수·문서 확인·인용 입력 |
 | 7_보고서 산출 · 7a_보고서 산출(범위·신뢰도) | 상단 단계별 점수·보정 여부, 하단 보고서 페이지별 대응표(판정과 원천 측정값 분리), 26개 항목의 측정 범위·신뢰도 |
-| 8_수집결과 근거 · 8a_수집 Raw 데이터 | 설정·분자·분모, 대상별 판정·직접 증적·적용 기준 출처, 원본 값. 기준 사본·해시·수집기 버전은 결과 JSON에도 보관 |
+| 8_수집결과 근거 | 상단에서 플랫폼·Agent/리소스 이름·SY 코드·대상 판정으로 필터하여 설정현황 확인. 이름 또는 `원본 필드` 링크로 해당 대상의 세부 설정 이동. 항목 종합 등급과 개별 대상 판정은 구분 |
+| 8a_수집 Raw 데이터 | 상단에서 Agent/리소스별 설정 필드·값·조회 사유·증적 확인. `원본 레코드` 링크로 하단의 원형 보존 표 이동. null·조회 실패와 실제 0·false를 구분. 기준 사본·해시는 결과 JSON에 보관 |
 | 8b_수집이슈 Raw 데이터 · 8c_필드누락사유 | 조회 실패·자료 부족 원인 |
 
 **수집 방식 표기(2c_수집 매트릭스)**
 
 | 표기 | 의미 |
 | --- | --- |
-| A | 자동수집. 승인된 위임 사용자의 API 조회 파일 포함 |
+| ○ | 자동수집. 승인된 위임 사용자의 API 조회 파일 포함 |
 | △ | 운영자 직접 확인. 해당 항목의 수동 점수를 최종 판정에 반영 |
 | X | 수집 대상이지만 조회 실패·권한 부족·필수 값 미확인으로 값을 확보하지 못함 |
 | 미대상 | 해당 항목·플랫폼을 수집 범위에 포함하지 않음. 적용 대상 없음·범위 밖·현재 수집 경로 없음 |
+
+`측정 플랫폼 수`는 해당 항목의 ○+△ 플랫폼 수입니다. 이는 Agent 수·충족률과 다릅니다. API 필수 값 미확인은 N/A로 남기며, 낮은 신뢰도를 이유로 L2를 부여하지 않습니다. 안내·항목명은 현행 기준을 따르고 기존 인터뷰·문서의 인용 원문은 보존합니다.
 
 **수동 점수 반영**
 
@@ -322,7 +325,7 @@ bash setup.sh cleanup-apply  # 진단 앱·SP·해당 역할 할당 삭제, 미�
 
 ## 점검 항목 (System Evidence 26개)
 
-기준은 [criteria.yaml](config/criteria.yaml), 분자·분모·한계는 [점검표](docs/checklist.md)를 따릅니다. 등록부 앱·도구·미귀속 패키지는 Agent로 채점하지 않습니다. OE-SY-18은 완료된 두 스냅샷이 필요하며 첫 수집은 판정 보류입니다.
+기준은 [criteria.yaml](config/criteria.yaml), 분자·분모·한계는 [점검표](docs/checklist.md)를 따릅니다. 등록부 앱·도구·미귀속 패키지는 Agent로 채점하지 않습니다. OE-SY-18은 같은 테넌트의 완료된 두 API 스냅샷을 비교합니다. 최초 수집은 기준 목록과 현재 목록을 각각 조회하며, 완료된 기준은 `evidence_dir` 상위의 `registry-snapshots`에 보존하여 출력 삭제와 분리합니다. 조회 실패·불완전 목록은 판정 보류이며 기존 완료 기준을 덮어쓰지 않습니다.
 
 충족률은 0% L1, 80% 미만 L2, 90% 미만 L3, 100% 미만 L4, 100% L5입니다. ✅는 구현 여부이며 미조회·빈 분모는 `null`입니다. DLP·환경은 별도 관리자 신원으로 읽으며, 데모 원클릭은 [자동 내보내기](demo/README.md#api-샘플-추가와-반복-배포)를 수행합니다. 일반 `collect`에는 Step 5의 증적 파일을 전달합니다.
 
@@ -358,6 +361,49 @@ bash setup.sh cleanup-apply  # 진단 앱·SP·해당 역할 할당 삭제, 미�
 ## 보고서 전용 점검 항목
 
 보조 지표 13개(27~39)는 **26개 등급에 합산하지 않습니다.** [추가 보고서 증적](docs/api-notes.md#추가-보고서-증적)이 없으면 `null`·사유를 남깁니다.
+
+## Agent 365 수집 항목
+
+아래는 **Agent 365 등록부를 Microsoft Graph로 조회하는 경로에 한정한 필드 목록**입니다. 프로젝트 전체의 플랫폼별 수집 범위를 비교하는 표가 아닙니다. 예시값은 가상 값이며, 표에 있는 필드도 원천 플랫폼·권한·응답에 따라 `null`일 수 있습니다.
+
+| 수집 경로 | 대상·범위 |
+| --- | --- |
+| Agent 365 등록부 공통 조회 | 등록된 MS·이기종 패키지의 공통 필드 조회. 모든 플랫폼에서 모든 값이 제공된다는 뜻은 아님 |
+| Agent 365 연결 정의 추가 추출 | Bedrock·Snowflake의 연결 정의에 포함된 원본 메타데이터를 선별 추출. 원본 서비스 전체 설정 조회가 아님 |
+| MS 플랫폼별 별도 API 수집 | Foundry·Azure·Power Platform·Entra에서 모델·도구·평가·인증·운영 구성 등을 별도 조회. 아래 표에는 포함하지 않으며, [지원 Agent 플랫폼](#지원-agent-플랫폼)과 [점검 항목](#점검-항목-system-evidence-26개) 참조 |
+
+**이기종 전용 추출 필드가 있다는 것이 MS 에이전트보다 수집 범위가 넓거나 정보가 더 풍부하다는 뜻은 아닙니다.** 공통 조회 필드와 연결 전용 필드는 서로 다른 응답 구조를 처리하기 위한 구분입니다.
+
+| 적용 대상 | 정보 구분 | 수집하도록 구현된 항목 | 예시값 |
+| --- | --- | --- | --- |
+| Agent 365 등록부 공통 조회 | 기본 식별 | 패키지 ID, 이름, 플랫폼, Entra Agent ID, 매니페스트 ID, 앱 ID | ID: `<package-id>` / `<agent-identity-id>` / `<manifest-id>` / `<app-id>`, 이름: `고객지원 Agent`, 플랫폼: `Copilot Studio` |
+| Agent 365 등록부 공통 조회 | 유형·버전 | 패키지 유형, 패키지 버전, 매니페스트 버전 | `custom`, `1.2.3`, `2.0` |
+| Agent 365 등록부 공통 조회 | 생성·변경 | 생성 시각, 마지막 수정 시각 | `2026-01-15T00:00:00Z`, `2026-02-01T03:00:00Z` |
+| Agent 365 등록부 공통 조회 | 접근·배포 | 접근 허용 범위 `availableTo`, 배포 범위 `deployedTo`, 차단 여부 `isBlocked` | `allowedForSome`, `acquiredForSome`, `false` |
+| Agent 365 등록부 공통 조회 | 요청·관리 상태 | 요청 유형, 요청 상태, 거버넌스 유형 | `publish`, `pending`, `Unmanaged` |
+| Agent 365 등록부 공통 조회 | 소유자 | 소유자 수 | `owner_count=2` |
+| Agent 365 등록부 공통 조회 | 허용·배포·공유 대상 | `allowedUsersAndGroups`, `acquireUsersAndGroups`, `sharedWithUsersAndGroups` | 각 목록의 집계 예: 전체 `3`, 사용자 `2`, 그룹 `1` |
+| Agent 365 등록부 공통 조회 | 호스트·요소 분류 | 지원 호스트, 요소 유형, MCP/Skill 카탈로그 유형 | 호스트 `["teams"]`, 요소 `["AgentMetadatas"]`, 도구 카탈로그 유형 `["AgentConnectors", "AgentSkills"]` - 각각 별도 패키지 예 |
+| Agent 365 등록부 공통 조회 | 분류·민감도 | 분류 목록, 분류 항목 수, 민감도 문자열, 민감도 문자열 존재 여부 | `["Development"]`, `1`, `general`, `true` |
+| Agent 365 등록부 공통 조회 | 설명 | 짧은 설명 존재 여부 | `description_present=true` |
+| Agent 365 등록부 공통 조회 | 활동 관련 응답 필드 | 30일 활성 사용자·세션·실행 시간·예외 건수, 마지막 사용 시각 | 사용자 `12`, 세션 `40`, 실행 `1.5`시간, 예외 `2`, `2026-02-01T03:00:00Z` |
+| Agent 365 등록부 공통 조회 | 필드 제공 현황 | 문서화된 상세 필드와 연결 원본 키의 존재·빈 값·미제공·제외 상태 | `present`, `empty`, `not_found`, `content_excluded`, `projected_only` |
+| Agent 365 등록부 공통 조회 | 수집 신뢰도·증적 | 상세 조회 완료 여부, 메타데이터 완전성, 필드별 수집 원천, 증적 참조, 누락·오류 사유 | `detail_read_completed=true`, `metadata_complete=false`, 원천 `detail`, 증적 `evidence:<sha256>`, 사유 `permission_denied` |
+| 연결 정의 추가 추출(Bedrock,Snowflake) | 원본 연결 식별 | 원본 Agent ID, 연결 ID | `source_agent_id_sha256="<64자리 SHA256>"`, `connection_id_sha256="<64자리 SHA256>"` |
+| 연결 정의 추가 추출(Bedrock,Snowflake) | 원본 구성 | 모델 식별자, 지역, Agent 하위 유형 | Bedrock 예: `amazon.nova-lite-v1:0`, `ap-northeast-1`, `AWS.AgentCore.Harness` |
+| 연결 정의 추가 추출(Bedrock,Snowflake) | 원본 수명주기 | 게시 상태, 원본 버전, 원본 상태, 원본 생성·수정 시각 | `Published`, `2`, `Active`, `2026-01-15T00:00:00Z`, `2026-02-01T03:00:00Z` |
+| 연결 정의 추가 추출(Bedrock,Snowflake) | 등록 경로 | 등록 유형, 등록 공급자, 원본 저장소 | Bedrock: `ConnectedPlatform` / `AWSBedrock` / `BedrockAgentCore`, Snowflake: `ConnectedPlatform` / `SnowflakeAI` / `SnowflakeAI` |
+| 연결 정의 추가 추출(Bedrock,Snowflake) | 원본 식별자 집합 | Agent ID, Runtime ID·ARN, Engine ID, Project ID, Snowflake Database·Schema 식별자 | `identifiers_sha256["mac.agentRuntimeId"]="<64자리 SHA256>"` 또는 `identifiers_sha256["mac.snowflakeSchema"]="<64자리 SHA256>"` |
+| 연결 정의 추가 추출(Bedrock,Snowflake) | 내용 존재 여부 | 원본 ID·관리 주체·실행 지침·설명·위치·URL의 존재 여부 | `Instructions_present=true`, `AgentLocation_present=false`, `ManagedBy_present=null` |
+| 연결 정의 추가 추출(Bedrock,Snowflake) | 엔드포인트 | 엔드포인트별 HTTPS 사용 및 URL 내 인증정보 부재 여부 | `endpoint_https=[true, false]` |
+
+- 공통 조회 대상은 해당 인증·테넌트에서 조회 가능한 Agent 365 등록 패키지입니다. 미등록 Agent까지 자동 발견하거나 모든 필드가 채워진다는 뜻은 아닙니다.
+- 예시는 필드별 형식을 보여주며, 동일 Agent에서 모든 항목이 제공된다는 뜻은 아닙니다.
+- 소유자·사용자·그룹은 개수만, 원본 식별자는 SHA256만, 설명·지침·URL은 존재 여부·보안 형태만 보관합니다. 등록부 구성으로 원본 IAM 권한·실행 성공·민감도 레이블 적용을 추론하지 않습니다.
+- 다른 연결 플랫폼도 공통 필드는 수집하지만, 원본별 내부 메타데이터의 추가 해석은 별도 구현이 필요합니다. 내부 `SourceIds`·`mac.*`의 공개된 안정 스키마는 없어 누락·형식 변경 시 `null`과 사유를 유지합니다.
+- `Collect agent observability data`를 해제해도 등록부 메타데이터 조회와 기존 API 응답의 활동 필드 파싱은 유지됩니다. 반환된 `0`을 실제 미사용으로 판정하지 않습니다.
+
+구현: [수집 로직](src/easm_agent/collect_agent365.py) · [저장 모델](src/easm_agent/models.py). 공식 문서: [Connected platforms](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/connected-platforms) · [패키지 상세 조회](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackagedetail-get). 세부 한계는 [API 참고](docs/api-notes.md#이기종-agent)를 따릅니다.
 
 ## 개발 참고
 

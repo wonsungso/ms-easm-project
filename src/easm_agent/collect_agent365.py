@@ -312,12 +312,13 @@ class Agent365Collector:
 
     def __init__(
         self, http: ReaderHTTP, now: datetime, store: EvidenceStore | None = None,
-        *, include_tools: bool = False, tool_catalog: bool = False,
+        *, include_tools: bool = False, tool_catalog: bool = False, catalog_only: bool = False,
     ) -> None:
         if http.store is not None:
             raise ValueError("Agent 365 원본 응답은 최소 필드 선별 전에 저장할 수 없습니다.")
         self.http, self.now, self.store = http, now, store
         self.include_tools, self.tool_catalog = include_tools, tool_catalog
+        self.catalog_only = catalog_only
 
     def discover(self) -> Collection:
         result = Collection(collected_at=self.now, facts={
@@ -474,8 +475,9 @@ class Agent365Collector:
             result.issues.append(issue(
                 self.http, "agent365_registry", catalog_url, exc, self.required_roles,
             ))
-        self.collect_details(result)
-        if self.include_tools and not self.tool_catalog:
+        if not self.catalog_only:
+            self.collect_details(result)
+        if self.include_tools and not self.tool_catalog and not self.catalog_only:
             try:
                 tools = Agent365Collector(self.http, self.now, self.store, tool_catalog=True).discover()
             except (ClientAuthenticationError, ValueError, KeyError, TypeError) as exc:

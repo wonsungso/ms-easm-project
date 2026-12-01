@@ -95,8 +95,8 @@ def _numeric(book: Workbook, address: str, *, integer: bool = False) -> float:
 def system_grade(book: Workbook, row: int) -> tuple[int | None, bool]:
     markers = [book["2c_수집 매트릭스"].cell(row + 3, column).value for column in range(5, 12)]
     for column, marker in enumerate(markers, 5):
-        if marker not in ("A", "△", "X", "미대상", "E", "해당 없음", "미확인", None, ""):
-            raise ValueError(f"2c_수집 매트릭스!{chr(64 + column)}{row + 3}: 수집 방식은 A, △, X, 미대상이어야 합니다.")
+        if marker not in ("○", "△", "X", "미대상", "A", "E", "해당 없음", "미확인", None, ""):
+            raise ValueError(f"2c_수집 매트릭스!{chr(64 + column)}{row + 3}: 수집 방식은 ○, △, X, 미대상이어야 합니다.")
     if "△" in markers:
         value = book[GRADES][f"J{row}"].value
         if value is None or value == "":
@@ -104,10 +104,14 @@ def system_grade(book: Workbook, row: int) -> tuple[int | None, bool]:
         if type(value) not in (int, float) or not float(value).is_integer() or not 1 <= value <= 5:
             raise ValueError(f"{GRADES}!J{row}: △ 항목의 수동 점수는 1~5 정수여야 합니다.")
         return int(value), True
-    return (_score(book[GRADES][f"U{row}"].value) if any(value in ("A", "E") for value in markers) else None), False
+    return (_score(book[GRADES][f"U{row}"].value) if any(value in ("○", "A", "E") for value in markers) else None), False
 
 
 def configure_calculation_formulas(book: Workbook) -> None:
+    for row in book["2c_수집 매트릭스"].iter_rows(min_row=8, max_row=33, min_col=5, max_col=11):
+        for cell in row:
+            if cell.value == "A":
+                cell.value = "○"
     gate = f'=IF(COUNT(\'{GRADES}\'!$U$5:$U$30)=0,"판정 보류",'
     for name in (GRADES, REPORT, "3a_단계 신뢰도"):
         for row in book[name]:
@@ -117,7 +121,7 @@ def configure_calculation_formulas(book: Workbook) -> None:
     for row in range(5, 31):
         matrix_row = row + 3
         manual = f'COUNTIF(\'2c_수집 매트릭스\'!E{matrix_row}:K{matrix_row},"△")>0'
-        automatic = f'COUNTIF(\'2c_수집 매트릭스\'!E{matrix_row}:K{matrix_row},"A")>0'
+        automatic = f'COUNTIF(\'2c_수집 매트릭스\'!E{matrix_row}:K{matrix_row},"○")>0'
         valid = f'IFERROR(AND(ISNUMBER(J{row}),J{row}>=1,J{row}<=5,J{row}=INT(J{row})),FALSE)'
         book[GRADES][f"I{row}"] = f'=IF(ISNUMBER(U{row}),U{row},"N/A")'
         book[GRADES][f"K{row}"] = (
@@ -302,6 +306,8 @@ def build_report_values(book: Workbook) -> ReportValues:
         result.cells[GRADES, f"I{row}"] = automatic_score if automatic_score is not None else "N/A"
         result.cells[GRADES, f"K{row}"] = score if score is not None else "N/A"
         matrix_row = row + 3
+        markers = [book["2c_수집 매트릭스"].cell(matrix_row, column).value for column in range(5, 12)]
+        result.cells["2c_수집 매트릭스", f"L{matrix_row}"] = sum(marker in ("○", "A", "△") for marker in markers)
         result.cells["2c_수집 매트릭스", f"U{matrix_row}"] = result.cells[GRADES, f"I{row}"]
         result.cells["2c_수집 매트릭스", f"V{matrix_row}"] = result.cells[GRADES, f"K{row}"]
         result.cells["2c_수집 매트릭스", f"W{matrix_row}"] = (
@@ -316,9 +322,24 @@ def build_report_values(book: Workbook) -> ReportValues:
             group_scores.setdefault(str(book[GRADES].cell(row, 3).value), []).append(score)
     platform = book["1a_플랫폼 기준"]
     canonical = "생성·등록·배포" in str(platform["G4"].value or "")
-    count_columns = dict(zip(("A", "△", "X", "미대상"), ("M", "O", "P", "Q") if canonical else ("J", "L", "M", "N"), strict=True))
+    count_columns = dict(zip(("○", "△", "X", "미대상"), ("M", "O", "P", "Q") if canonical else ("J", "L", "M", "N"), strict=True))
     total_column = "L" if canonical else "I"
     matrix = book["2c_수집 매트릭스"]
+    result.cells[matrix.title, "D39"] = len(grade_rows)
+    result.cells[matrix.title, "D47"] = sum(
+        result.cells[GRADES, f"K{row}"] == "N/A" for row in grade_rows.values()
+    )
+    states = [matrix.cell(row, 19).value for row in range(8, 34)]
+    if all(state in ("높음", "보통", "미확인") for state in states):
+        for state, cell in (("높음", "D44"), ("보통", "D45"), ("미확인", "D46")):
+            result.cells[matrix.title, cell] = states.count(state)
+        first_unknown = next((index + 1 for index, state in enumerate(states) if state == "미확인"), 0)
+        result.cells[matrix.title, "D48"] = first_unknown
+        result.cells[matrix.title, "D49"] = (
+            str(matrix.cell(first_unknown + 7, 1).value) + " " + str(matrix.cell(first_unknown + 7, 2).value)
+            if first_unknown else "해당 없음"
+        )
+        result.cells["7a_보고서 산출(범위·신뢰도)", "B40"] = states.count("미확인")
     counts: dict[tuple[str, int], int] = {}
     for row in range(5, 12):
         columns = [index for index in range(5, 12) if matrix.cell(6, index).value in (
@@ -327,11 +348,12 @@ def build_report_values(book: Workbook) -> ReportValues:
         if len(columns) != 1:
             raise ValueError(f"2c_수집 매트릭스: {platform[f'A{row}'].value} 플랫폼 코드 연결 형식 불일치")
         column = columns[0]
-        markers = [matrix.cell(index, column).value for index in range(8, 34)]
+        markers = ["○" if matrix.cell(index, column).value == "A" else matrix.cell(index, column).value
+                   for index in range(8, 34)]
         for marker, letter in count_columns.items():
             counts[letter, row] = markers.count(marker)
             result.cells[platform.title, f"{letter}{row}"] = counts[letter, row]
-        counts[total_column, row] = markers.count("A") + markers.count("△")
+        counts[total_column, row] = markers.count("○") + markers.count("△")
         result.cells[platform.title, f"{total_column}{row}"] = counts[total_column, row]
     for letter in (*count_columns.values(), total_column):
         for total_row in (12, 13, 14):

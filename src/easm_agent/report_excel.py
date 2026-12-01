@@ -10,14 +10,16 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.cell.cell import Cell
 from openpyxl.cell.rich_text import CellRichText, TextBlock
 from openpyxl.cell.text import InlineFont
 from openpyxl.comments import Comment
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-from openpyxl.utils import get_column_letter
+from openpyxl.utils import get_column_letter, range_boundaries
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.table import Table, TableStyleInfo
+from openpyxl.worksheet.views import Selection
 from openpyxl.worksheet.worksheet import Worksheet
 from pydantic import BaseModel
 
@@ -52,6 +54,14 @@ from easm_agent.proposals import DOMAINS, TITLES, azure_agents
 from easm_agent.report_backdata import with_evidence_only_findings
 from easm_agent.report_evidence import supplemental_metrics
 from easm_agent.report_interviews import result_cell_updates
+from easm_agent.report_resource_views import (
+    STATUSES,
+    EvidenceIdentity,
+    field_values,
+    record_identity,
+    settings_text,
+    target_identity,
+)
 from easm_agent.report_resources import ResourceName, resource_names, resource_summary
 from easm_agent.report_template import (
     COLLECTION_METHODS,
@@ -482,12 +492,55 @@ def _raw_rows(models: Iterable[BaseModel]) -> Iterable[dict[str, Any]]:
 
 def _raw_sheet(
     book: Workbook, sections: Iterable[tuple[str, type[BaseModel], Sequence[BaseModel]]],
-    *, integrated: bool = False,
-) -> None:
+    *, integrated: bool = False, data: Collection | None = None,
+    package_ids: set[str] | None = None,
+) -> dict[EvidenceIdentity, int]:
     name = FIXED_SHEET_NAMES[RAW_TITLE] if integrated else f"{len(book.worksheets) + 1}. {RAW_TITLE}"
     sheet = book.create_sheet(name)
-    sheet.freeze_panes = "A3"
+    sections = list(sections)
+    identities: dict[EvidenceIdentity, list[int]] = {}
+    source_links: list[tuple[int, str]] = []
     row = 1
+    if integrated and data is not None:
+        rows = []
+        original_start = 1
+        for title, _, records in sections:
+            for index, record in enumerate(records):
+                if isinstance(record, Agent365Package) and package_ids is not None and record.package_id not in package_ids:
+                    continue
+                values = redact(record.model_dump(mode="json"))
+                identity = record_identity(record, data)
+                identities.setdefault(identity, []).append(len(rows) + 4)
+                for field, value, status in field_values(values):
+                    refs = values.get("metadata_evidence_refs", {}).get(field) or (
+                        values.get("detail_evidence_refs") if field.startswith("connected_metadata.")
+                        else values.get("evidence_refs")
+                    ) or []
+                    rows.append({
+                        "플랫폼": identity.platform, "Agent·리소스 이름": identity.name,
+                        "범위": identity.scope, "원본 구분": title.removesuffix(" Raw 데이터"),
+                        "설정 필드": field, "확인한 값": value,
+                        "필드 상태": "미확인" if status or value is None else "관측",
+                        "사유": (
+                            f"{status['reason']}: {status['detail']}" if status else
+                            "not_found: 원본 값 null - 0·미사용으로 해석하지 않음" if value is None else None
+                        ),
+                        "증적 ID": refs, "원본 레코드": "원본 보기", "대상 식별자": identity.identifier,
+                    })
+                    source_links.append((len(rows) + 3, f"A{original_start + index + 2}"))
+            original_start += max(1, len(records)) + 4
+        _table(book, RAW_TITLE, [
+            "플랫폼", "Agent·리소스 이름", "범위", "원본 구분", "설정 필드", "확인한 값",
+            "필드 상태", "사유", "증적 ID", "원본 레코드", "대상 식별자",
+        ], rows, sheet=sheet, start_row=3)
+        _cell(sheet, 1, 1, "평가 대상·연동 Agent와 수집 리소스의 설정 필드 - 플랫폼·이름·필드 상태로 필터. null과 0·false를 구분."
+              + " 전체 등록부 포함 원본 표는 하단 보존. 긴 값은 수식 입력줄·원본 확인.")
+        sheet.merge_cells("A1:K1")
+        row = sheet.max_row + 4
+        for display_row, coordinate in source_links:
+            source_row = int(coordinate[1:]) + row - 1
+            _internal_link(sheet.cell(display_row, 10), sheet.title, f"A{source_row}")
+    sheet.freeze_panes = "C4" if integrated else "A3"
     for title, model, records in sections:
         label = "구성 관측" if title == "제안 Raw 데이터" else title.removesuffix(" Raw 데이터")
         count = f"{len(records)}개 레코드" if records else "확보된 레코드 없음"
@@ -498,6 +551,77 @@ def _raw_sheet(
         _table(book, RAW_TITLE, [*model.model_fields, ORIGINAL], _raw_rows(records),
                sheet=sheet, start_row=row + 1)
         row += max(1, len(records)) + 4
+    return {identity: rows[0] for identity, rows in identities.items()}
+
+
+def _internal_link(cell: Cell, title: str, coordinate: str) -> None:
+    escaped = title.replace("'", "''")
+    cell.hyperlink = Hyperlink(
+        ref=cell.coordinate, location=f"'{escaped}'!{coordinate}",
+        display=str(cell.value), tooltip="관련 증적 위치로 이동",
+    )
+    font = copy(cell.font)
+    font.color, font.underline = "FF0563C1", "single"
+    cell.font = font
+
+
+def _resource_assessment_rows(data: Collection, findings: list[Finding]) -> list[dict[str, Any]]:
+    from easm_agent.report_integrated import criteria_for
+
+    criteria = criteria_for(data)["items"]
+    rows = []
+    for finding in findings:
+        title = criteria.get(finding.se_code, {}).get("title", finding.se_code)
+        for target in finding.measurement.targets if finding.measurement else []:
+            identity = target_identity(data, target)
+            rows.append({
+                "플랫폼": identity.platform, "Agent·리소스 이름": identity.name,
+                "SY 코드": finding.se_code, "점검 항목": title,
+                "대상 판정": STATUSES[target.status],
+                "확인한 설정·값": settings_text(redact(target.observed)),
+                "사유·한계": "\n".join(filter(None, [
+                    target.reason,
+                    "항목 종합 판정 보류: " + (finding.measurement.reason or finding.rationale)
+                    if finding.level == "N/A" else None,
+                ])),
+                "항목 등급": finding.level, "범위": identity.scope,
+                "증적 ID": target.evidence_refs, "원본 필드": None, "대상 식별자": target.subject,
+                "_identity": identity,
+            })
+        if finding.measurement is None or not finding.measurement.targets:
+            rows.append({
+                "플랫폼": "미확인", "Agent·리소스 이름": "대상별 증적 없음",
+                "SY 코드": finding.se_code, "점검 항목": title,
+                "대상 판정": "미확인", "항목 등급": finding.level,
+                "사유·한계": finding.rationale, "증적 ID": finding.evidence_refs,
+            })
+    return sorted(rows, key=lambda row: (
+        row["플랫폼"], row["Agent·리소스 이름"], row.get("대상 식별자", ""), row["SY 코드"],
+    ))
+
+
+def _resource_view_layout(book: Workbook) -> None:
+    for title, widths in (
+        (DETAILS_TITLE, (22, 30, 14, 28, 18, 60, 42, 18, 35, 38, 22, 48)),
+        (RAW_TITLE, (22, 30, 35, 22, 48, 64, 16, 44, 38, 18, 48)),
+    ):
+        sheet = book[FIXED_SHEET_NAMES[title]]
+        for column, width in enumerate(widths, 1):
+            sheet.column_dimensions[get_column_letter(column)].width = width
+        sheet.freeze_panes = "C4"
+        sheet.sheet_view.topLeftCell = "A1"
+        sheet.sheet_view.selection = [
+            Selection(pane="topRight", activeCell="C1", sqref="C1"),
+            Selection(pane="bottomLeft", activeCell="A4", sqref="A4"),
+            Selection(pane="bottomRight", activeCell="C4", sqref="C4"),
+        ]
+        sheet.sheet_view.zoomScale = 85
+        sheet.row_dimensions[1].height = 36
+        for table in sheet.tables.values():
+            _, header, last_column, last = range_boundaries(table.ref)
+            sheet.row_dimensions[header].height = 30
+            _fit_audit_rows(sheet, header + 1, last, last_column)
+        sheet.print_title_rows = "1:3"
 
 
 def _missing_rows(data: Collection) -> Iterable[dict[str, Any]]:
@@ -815,6 +939,9 @@ def write_workbook(
             "증적 ID": finding.evidence_refs,
         })
     details.sort(key=lambda item: result_rows.get(item["SY 코드"], float("inf")))
+    if integrated:
+        for detail in details:
+            detail["점검 항목"] = criteria_for(data)["items"][detail["SY 코드"]]["title"]
     by_code = {item.se_code: item for item in findings}
     for detail in details:
         finding = by_code.get(detail["SY 코드"])
@@ -860,12 +987,29 @@ def write_workbook(
                 "Agent 365 등록부에 같은 판정 정보 미제공\n" + check.detail
             )
         detail["교차검증 증적"] = check.evidence_refs if check else []
+    resource_view_rows = _resource_assessment_rows(data, findings) if integrated else []
+    resource_view = None
+    resource_view_first: dict[str, int] = {}
+    summary_start = 3
+    if integrated:
+        resource_view = _table(book, DETAILS_TITLE, [
+            "플랫폼", "Agent·리소스 이름", "SY 코드", "점검 항목", "대상 판정", "확인한 설정·값",
+            "사유·한계", "항목 등급", "범위", "증적 ID", "원본 필드", "대상 식별자",
+        ], ({key: value for key, value in row.items() if not key.startswith("_")}
+            for row in resource_view_rows), start_row=3, integrated=True)
+        for number, row in enumerate(resource_view_rows, 4):
+            resource_view_first.setdefault(row["SY 코드"], number)
+        summary_start = resource_view.max_row + 4
+        _cell(resource_view, summary_start - 1, 1, "항목별 종합 근거 - 대상별 판정과 구분. 등급은 기존 26개 기준 유지")
+        resource_view.merge_cells(
+            start_row=summary_start - 1, end_row=summary_start - 1, start_column=1, end_column=12,
+        )
     proposals_sheet = _table(book, DETAILS_TITLE, [
         "SY 코드", "진단 영역", "점검 항목", "조회 상태", "조회 제한 사유",
         "수집 구성 요약", "구성 값·건수", "검증 한계", "증적 ID",
         "Agent 365 교차검증", "교차검증 범위·결과", "교차검증 증적",
-    ], details, start_row=3, integrated=integrated)
-    for row, item in enumerate(details, 4):
+    ], details, sheet=resource_view, start_row=summary_start, integrated=integrated)
+    for row, item in enumerate(details, summary_start + 1):
         code = item["SY 코드"]
         if code not in result_rows:
             continue
@@ -876,11 +1020,13 @@ def write_workbook(
         font.underline = "single"
         cell.font = font
         cell.hyperlink = Hyperlink(
-            ref=cell.coordinate, location=f"'{proposals_sheet.title}'!A{row}",
+            ref=cell.coordinate, location=f"'{proposals_sheet.title}'!A{resource_view_first.get(code, row)}",
             display="수집결과", tooltip=f"{code} 수집결과 근거로 이동",
         )
     _cell(proposals_sheet, 1, 1, (
-        "수집된 설정·값·건수와 검증 한계. 하단에 리소스 목록·대상별 판정·기준 출처 포함. "
+        ("Agent·리소스별 평가 설정 - 플랫폼·이름·SY 코드·대상 판정으로 필터. 원본 필드 링크로 세부 설정 확인. "
+         if integrated else "수집된 설정·값·건수와 검증 한계. ")
+        + "하단에 리소스 목록·대상별 판정·기준 출처 포함. "
         + ("다음조치는 3_SE 판정 M열 확인" if integrated else "다음조치는 6. 수집 결과의 L열 확인")
     ))
     proposals_sheet.merge_cells("A1:L1")
@@ -900,7 +1046,7 @@ def write_workbook(
         "교차검증에 사용한 최소 필드 등록부 및 기존 API 증적 ID",
     )
     for column, explanation in enumerate(explanations, 1):
-        proposals_sheet.cell(3, column).comment = Comment(explanation, "EASM Agent")
+        proposals_sheet.cell(summary_start, column).comment = Comment(explanation, "EASM Agent")
     sections: list[tuple[str, type[BaseModel], Sequence[BaseModel]]] = [
         ("Agent Raw 데이터", AgentEvidence, data.agents),
         ("제안 Raw 데이터", ProposalObservation, data.proposal_observations),
@@ -933,7 +1079,21 @@ def write_workbook(
             )
         ]),
     ]
-    _raw_sheet(book, sections, integrated=integrated)
+    package_ids = {
+        target.subject.split("#", 1)[0]
+        for finding in findings if finding.measurement
+        for target in finding.measurement.targets
+        if str(target.observed.get("source", "")).startswith("agent365_")
+    } | {package.package_id for package in data.agent365_packages
+         if package.connected_metadata.source_agent_id_sha256}
+    raw_positions = _raw_sheet(book, sections, integrated=integrated, data=data, package_ids=package_ids)
+    for number, row in enumerate(resource_view_rows, 4):
+        raw_row = raw_positions.get(row.get("_identity"))
+        if raw_row is not None:
+            cell = proposals_sheet.cell(number, 11)
+            _cell(proposals_sheet, number, 11, "설정 필드 보기")
+            _internal_link(cell, FIXED_SHEET_NAMES[RAW_TITLE], f"A{raw_row}")
+            _internal_link(proposals_sheet.cell(number, 2), FIXED_SHEET_NAMES[RAW_TITLE], f"A{raw_row}")
     issue_title = "수집이슈 Raw 데이터"
     _table(
         book, issue_title, [*Issue.model_fields, ORIGINAL], _raw_rows(data.issues), integrated=integrated,
@@ -1054,6 +1214,7 @@ def write_workbook(
         from easm_agent.report_integrated import GUIDE
 
         apply_template_layout(book, template)
+        _resource_view_layout(book)
         filename = presentation_name(data)
         value = str(book[GUIDE]["C7"].value or "")
         book[GUIDE]["C7"] = re.sub(

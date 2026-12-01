@@ -101,6 +101,16 @@ def test_registry_uses_documented_get_and_saves_only_minimal_fields(tmp_path: Pa
     assert package.field_status["available_to"].reason == "not_found"
 
 
+def test_first_run_baseline_reads_only_complete_catalog_not_details_or_tools(tmp_path: Path) -> None:
+    source = http([{"id": "package", "version": "1"}])
+    result = Agent365Collector(source, NOW, EvidenceStore(tmp_path, NOW),
+                               catalog_only=True, include_tools=True).discover()
+    assert result.facts["agent365_registry_complete"] is True
+    assert result.agent365_packages[0].evidence_refs
+    source.list_graph.assert_called_once_with(REGISTRY_URL)
+    source.request.assert_not_called()
+
+
 @pytest.mark.parametrize("description,expected", [("private instruction text", True), ("  ", False), (None, None)])
 def test_description_presence_is_minimized_without_retaining_body(tmp_path, description, expected):
     source = http([{"id": "p"}])
@@ -288,14 +298,15 @@ def test_report_keeps_grades_and_separates_crosscheck_details(tmp_path: Path) ->
     ], path)
     book = load_workbook(path)
     details = book["8_수집결과 근거"]
-    table = next(table for table in details.tables.values() if table.ref.startswith("A3:"))
-    rows = {details.cell(row, 1).value: row for row in range(4, range_boundaries(table.ref)[3] + 1)}
+    table = next(table for table in details.tables.values() if table.tableColumns[0].name == "SY 코드")
+    _, header, _, last = range_boundaries(table.ref)
+    rows = {details.cell(row, 1).value: row for row in range(header + 1, last + 1)}
     assert details.cell(rows["DS-SY-03"], 10).value == "일부 일치"
     assert "참고 관측" in details.cell(rows["DS-SY-03"], 11).value
     assert details.cell(rows["OE-SY-17"], 10).value == "동일 정보 미제공"
     assert "플랫폼 API로 평가" in details.cell(rows["OE-SY-17"], 11).value
     assert "평가 제외 아님" in details.cell(rows["OE-SY-17"], 11).value
-    assert len(book["8a_수집 Raw 데이터"].tables) == 18
+    assert len(book["8a_수집 Raw 데이터"].tables) == 19
     assert finding.level == "L5"
 
 

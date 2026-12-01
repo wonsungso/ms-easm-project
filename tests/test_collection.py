@@ -29,6 +29,38 @@ def fake_credential() -> Mock:
     return credential
 
 
+def test_registry_first_run_bootstraps_and_next_run_ignores_deleted_output(tmp_path: Path) -> None:
+    sid = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    settings = Settings(
+        tenant_id=TENANT, expected_principal_id=PRINCIPAL, subscriptions=[sid],
+        evidence_dir=tmp_path / "evidence", agent365_registry=True, agent365_tools_enabled=False,
+    )
+    http = Mock(spec=ReaderHTTP, store=None, last_ref=None)
+    http.list_graph.return_value = [{
+        "id": "package", "platform": "Foundry", "version": "1", "elementTypes": ["AgentMetadatas"],
+    }]
+    http.request.return_value = {"id": "package", "version": "1"}
+    inventory = Collection(collected_at=NOW, completed_subscriptions=[sid], facts={"inventory_complete": True})
+    with patch("easm_agent.collect.verify_identity"), patch(
+        "easm_agent.collect.collect_subscription", return_value=inventory,
+    ), patch("easm_agent.collect.EntraCollector") as entra, patch(
+        "easm_agent.collect.ReaderHTTP", return_value=http,
+    ):
+        entra.return_value.discover.return_value = Collection(collected_at=NOW)
+        first = collect(settings, fake_credential(), NOW)
+        assert first.facts["agent365_comparison"]["status"] == "compared"
+        assert first.facts["agent365_snapshot_cache"]["baseline_source"] == "first_run_api_snapshot"
+        assert first.facts["agent365_snapshot_cache"]["saved"] is True
+        assert http.list_graph.call_count == 2
+        old_report = tmp_path / "old-report.json"
+        old_report.write_text("old output", encoding="utf-8")
+        old_report.unlink()
+        second = collect(settings, fake_credential(), NOW)
+        assert second.facts["agent365_comparison"]["status"] == "compared"
+        assert second.facts["agent365_snapshot_cache"]["baseline_source"] == "retained_api_snapshot"
+        assert http.list_graph.call_count == 3
+
+
 def test_redaction_preserves_numeric_usage_and_masks_sensitive_content(tmp_path: Path) -> None:
     payload = {
         "tokens": 42, "input_tokens": 12, "api_key": "do-not-store",

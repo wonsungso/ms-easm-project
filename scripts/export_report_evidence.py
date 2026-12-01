@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
 import uuid
+from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
 
 from azure.core.exceptions import ClientAuthenticationError
-from azure.identity import AzureCliCredential
+from azure.identity import AzureCliCredential, DeviceCodeCredential
 
 from easm_agent.azure import (
     MSGRAPH,
@@ -25,6 +27,7 @@ from easm_agent.report_evidence import ReportEvidenceExport
 
 AGENTS_URL = MSGRAPH + "/v1.0/servicePrincipals/microsoft.graph.agentIdentity?$select=id"
 POLICIES_URL = MSGRAPH + "/beta/identity/conditionalAccess/policies?$select=id,state,conditions"
+REQUIRED_SCOPES = frozenset({"AgentIdentity.Read.All", "Policy.Read.All"})
 
 
 def explicit_policy_targets(agents: list[dict], policies: list[dict]) -> list[BooleanControlRecord]:
@@ -93,12 +96,26 @@ def export_conditional_access(
     http = ReaderHTTP(delegated, store=None)
     records: list[BooleanControlRecord] = []
     reason: Reason | None = None
+    stage = "delegated_authorization"
     try:
-        records = explicit_policy_targets(http.list_graph(AGENTS_URL), http.list_graph(POLICIES_URL))
+        delegated.get_token(MSGRAPH_SCOPE)
+        if not REQUIRED_SCOPES <= delegated.granted_scopes:
+            missing = ", ".join(sorted(REQUIRED_SCOPES - delegated.granted_scopes))
+            raise AccessError(
+                "permission_denied", f"위임 읽기 권한 누락: {missing}. 별도 보고서 읽기 앱의 관리자 동의 필요",
+            )
+        stage = "agent_identities"
+        agents = http.list_graph(AGENTS_URL)
+        stage = "conditional_access_policies"
+        policies = http.list_graph(POLICIES_URL)
+        stage = "policy_target_validation"
+        records = explicit_policy_targets(agents, policies)
     except AccessError as exc:
         reason = exc.reason
+        logging.getLogger(__name__).warning("조건부 접근 읽기 실패: 단계=%s; 사유=%s; %s", stage, reason, exc)
     except ClientAuthenticationError:
         reason = "permission_denied"
+        logging.getLogger(__name__).warning("조건부 접근 관리자 인증 실패. 토큰 원문 미출력 - 해당 읽기 앱 재로그인 필요")
     except (ValueError, KeyError, TypeError, AttributeError):
         reason = "error"
     finally:
@@ -123,6 +140,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tenant-id")
     parser.add_argument("--conditional-access", action="store_true")
     parser.add_argument("--approved", action="store_true")
+    parser.add_argument("--client-id", type=lambda value: str(uuid.UUID(value)),
+                        help="두 Graph 위임 읽기 권한이 승인된 별도 공개 클라이언트 - 기기 코드 로그인")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
     if args.schema:
@@ -134,7 +153,16 @@ def main(argv: list[str] | None = None) -> int:
         tenant = str(uuid.UUID(args.tenant_id))
         if args.output.exists():
             raise FileExistsError("기존 증적을 덮어쓰지 않습니다.")
-        with AzureCliCredential(tenant_id=tenant) as credential:
+        with ExitStack() as stack:
+            credential = stack.enter_context(
+                DeviceCodeCredential(
+                    tenant_id=tenant, client_id=args.client_id,
+                    prompt_callback=lambda uri, code, expires: print(
+                        f"보고서 읽기 관리자 인증: {uri} - 코드 {code} - 만료 {expires}", flush=True,
+                    ),
+                ) if args.client_id else
+                AzureCliCredential(tenant_id=tenant),
+            )
             export = export_conditional_access(tenant, credential, approved=args.approved)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with args.output.open("x", encoding="utf-8") as target:

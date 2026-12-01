@@ -302,6 +302,24 @@ def test_xlsx_only_cost_chart_uses_declared_currency_and_preserves_unknown_month
     assert "USD" in shapes[37107].text
 
 
+def test_cost_kpi_uses_compact_ratio_instead_of_wrapping_currency_amounts(workbook: Path) -> None:
+    from easm_agent.report_biz_pptx import populate_executive_deck
+
+    metrics = {
+        "se.OT-SY-24" + suffix: ReportMetric(
+            key="se.OT-SY-24" + suffix, label="합성 비용 배분", value=value,
+            unit=unit, status="observed", reason=None, limitation="합성 테스트 관측값",
+        )
+        for suffix, value, unit in (("", 0, "ratio"), (".numerator", 0, "USD"), (".denominator", 1, "USD"))
+    }
+    deck = Presentation(presentation_template_path())
+    populate_executive_deck(list(deck.slides), DeckData(read_assessment(workbook), metrics), workbook)
+    shapes = {s.shape_id: s for s in deck.slides[26].shapes}
+    assert shapes[44171].text == "0%"
+    assert shapes[44173].text == "금액 기준"
+    assert shapes[44172].text == "80% 이상" and shapes[44174].text == "L3 기준"
+
+
 @pytest.mark.parametrize(("customer", "expected"), [(DEFAULT_CUSTOMER, "고객사"), ("테스트 고객", "테스트 고객")])
 def test_customer_placeholders_are_replaced_throughout_visible_template(
     workbook: Path, customer: str, expected: str,
@@ -523,6 +541,24 @@ def test_tables_and_crosscheck_numbers_stay_in_their_display_regions(workbook: P
     for identifier in (18, 26, 33, 40, 47, 54):
         target = next(target for target in slide.shapes if target.shape_id == identifier)
         assert 1.5 * 914400 <= target.left <= 6.3 * 914400
+    for identifiers in ((16, 17, 18, 19), (24, 25, 26, 27), (31, 32, 33, 34),
+                        (38, 39, 40, 41), (45, 46, 47, 48), (52, 53, 54, 55)):
+        if not any(target.shape_id == identifiers[0] for target in slide.shapes):
+            assert not any(target.shape_id == identifiers[1] for target in slide.shapes)
+            continue
+        first, second, first_label, second_label = [
+            next(target for target in slide.shapes if target.shape_id == identifier)
+            for identifier in identifiers
+        ]
+        for point, label in ((first, first_label), (second, second_label)):
+            gap = min(
+                abs(point.left - label.left - label.width),
+                abs(label.left - point.left - point.width),
+            )
+            assert gap < .08 * 914400
+            assert label.left + label.width < point.left or label.left > point.left + point.width
+        if abs(first.left + first.width//2 - second.left - second.width//2) < first.width//2:
+            assert second.width < first.width and second.height < first.height
     for page, footer_id in ((17, 31758), (20, 40679)):
         slide = deck.slides[page]
         footer = next(target for target in slide.shapes if target.shape_id == footer_id)
@@ -532,6 +568,42 @@ def test_tables_and_crosscheck_numbers_stay_in_their_display_regions(workbook: P
     headline = next(target.text for target in deck.slides[15].shapes if target.shape_id == 24652)
     assert "일치" not in headline
     assert any("20개 문항" in target.text for target in _walk(deck.slides[7].shapes) if target.has_text_frame)
+
+
+def test_equal_phase_scores_keep_both_markers_visible_and_labels_outside(
+    workbook: Path, tmp_path: Path,
+) -> None:
+    from easm_agent.report_values import REPORT, build_report_values
+
+    def measured(book):
+        values = build_report_values(book)
+        for row in (5, 6):
+            values.cells[REPORT, f"J{row}"] = 3.3
+            values.cells[REPORT, f"K{row}"] = 3.3
+        values.cells[REPORT, "J6"] = 3.2
+        values.cells[REPORT, "K6"] = 5.0
+        return values
+
+    output = tmp_path / "equal-phase-scores.pptx"
+    with patch("easm_agent.report_values.build_report_values", side_effect=measured):
+        write_presentation(workbook, output)
+    slide = Presentation(output).slides[22]
+    for identifiers in ((16, 17, 18, 19), (24, 25, 26, 27)):
+        first, second, first_label, second_label = [
+            next(target for target in slide.shapes if target.shape_id == identifier)
+            for identifier in identifiers
+        ]
+        if identifiers[0] == 16:
+            assert first.left + first.width//2 == second.left + second.width//2
+            assert second.width < first.width and second.height < first.height
+            assert first_label.left + first_label.width < first.left
+            assert second_label.left > first.left + first.width
+        else:
+            assert first_label.left > first.left + first.width
+            assert second_label.left + second_label.width < second.left
+        for label in (first_label, second_label):
+            assert label.text_frame.word_wrap is False
+            assert label.text_frame.margin_left == label.text_frame.margin_right == 0
 
 
 def test_orphan_table_reuses_measured_overprivileged_role_breakdown_not_pending(workbook: Path) -> None:

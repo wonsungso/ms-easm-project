@@ -608,7 +608,8 @@ def test_agent365_registry_is_opt_in_minimized_and_preserves_failures(
     }
     session = Mock()
     session.request.side_effect = [
-        response(payload, status), response({"id": "package", "activeUsers": 7}, 200),
+        response(payload, status), response(payload, status),
+        response({"id": "package", "activeUsers": 7}, 200),
     ]
     auth = credential()
     with patch("easm_agent.collect.verify_identity"), patch(
@@ -626,13 +627,14 @@ def test_agent365_registry_is_opt_in_minimized_and_preserves_failures(
         session.request.assert_not_called()
         assert not result.agent365_packages and not result.agent365_crosschecks
         return
-    registry.assert_called_once()
+    assert registry.call_count == 2
+    assert registry.call_args_list[0].kwargs["catalog_only"] is True
     assert registry.call_args.args[0].store is None
     minimized_store = registry.call_args.args[2]
     assert minimized_store.path.is_relative_to(Path(result.facts["evidence_directory"]))
     assert minimized_store.path != Path(result.facts["evidence_directory"])
     crosscheck.assert_called_once()
-    assert session.request.call_count == (2 if reason is None else 1)
+    assert session.request.call_count == (3 if reason is None else 2)
     assert session.request.call_args_list[0].args == ("GET", REGISTRY_URL)
     assert all(call.args[0] == "GET" for call in session.request.call_args_list)
     assert auth.get_token.call_args.args == ("https://graph.microsoft.com/.default",)

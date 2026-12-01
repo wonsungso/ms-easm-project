@@ -12,11 +12,11 @@
   "memory": {"disabled": {}},
   "environment": {
     "agentCoreRuntimeEnvironment": {
-      "lifecycleConfiguration": {"idleRuntimeSessionTimeout": 60, "maxLifetime": 120}
+      "lifecycleConfiguration": {"idleRuntimeSessionTimeout": 60, "maxLifetime": 600}
     }
   },
-  "maxIterations": 2,
+  "maxIterations": 8,
   "maxTokens": 256,
-  "timeoutSeconds": 30,
+  "timeoutSeconds": 180,
   "tags": {"project": "easm-connected-demo"}
 }

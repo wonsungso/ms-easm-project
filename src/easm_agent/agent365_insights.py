@@ -2,17 +2,103 @@
 
 from __future__ import annotations
 
+import hashlib
+import os
+import uuid
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, Field, StrictBool, StrictInt
+from pydantic import AwareDatetime, Field, StrictBool, StrictInt, model_validator
 
 from easm_agent.azure import EvidenceStore
-from easm_agent.models import Collection, EvidenceModel
+from easm_agent.models import Agent365Package, Collection, EvidenceModel, try_timestamp
 
 PORTAL_URL = "https://admin.cloud.microsoft/#/agents/all/connected-platforms"
+CATALOG_URL = "https://graph.microsoft.com/v1.0/copilot/admin/catalog/packages"
+SNAPSHOT_FIELDS = {
+    "package_id", "platform", "version", "available_to", "deployed_to", "is_blocked",
+    "owner_count", "element_types", "created_at", "last_modified_at", "evidence_refs",
+    "detail_evidence_refs",
+}
+SNAPSHOT_CONNECTED_FIELDS = {"model_identifier", "region", "published_status", "source_version", "source_status"}
+
+
+class CatalogSnapshot(EvidenceModel):
+    schema_version: Literal[1]
+    complete: Literal[True]
+    tenant_id: str
+    observed_at: AwareDatetime
+    evidence_refs: list[str] = Field(min_length=1)
+    packages: list[Agent365Package]
+
+    @model_validator(mode="after")
+    def validate_snapshot(self) -> CatalogSnapshot:
+        self.tenant_id = str(uuid.UUID(self.tenant_id))
+        ids = [p.package_id for p in self.packages]
+        if len(ids) != len(set(ids)) or any(not p.evidence_refs for p in self.packages):
+            raise ValueError("등록부 스냅샷의 패키지 ID 또는 API 증적이 유효하지 않습니다.")
+        return self
+
+
+def _snapshot_path(directory: Path, tenant: str) -> Path:
+    identifier = hashlib.sha256(str(uuid.UUID(tenant)).encode()).hexdigest()
+    return directory / (identifier + ".json")
+
+
+def read_catalog_snapshot(directory: Path, tenant: str, store: EvidenceStore) -> Collection | None:
+    path = _snapshot_path(directory, tenant)
+    if not path.is_file():
+        return None
+    snapshot = CatalogSnapshot.model_validate_json(path.read_text(encoding="utf-8"))
+    if snapshot.tenant_id != str(uuid.UUID(tenant)) or snapshot.observed_at >= datetime.now(UTC):
+        raise ValueError("이전 등록부 스냅샷의 테넌트·관측 시각이 유효하지 않습니다.")
+    ref = store.save(CATALOG_URL, {
+        "source_kind": "retained_api_catalog_snapshot",
+        "snapshot": snapshot.model_dump(mode="json"),
+        "limit": "이전 완료 API 목록의 최소 필드 보존. 이번 실행의 새 API 응답이 아님",
+    })
+    for package in snapshot.packages:
+        package.evidence_refs = [ref]
+        package.detail_evidence_refs = [ref]
+    return Collection(collected_at=snapshot.observed_at, agent365_packages=snapshot.packages, facts={
+        "agent365_requested": True, "agent365_registry_complete": True,
+        "agent365_collected_at": snapshot.observed_at.isoformat(), "agent365_tenant_id": snapshot.tenant_id,
+        "agent365_registry_refs": [ref],
+    })
+
+
+def save_catalog_snapshot(directory: Path, data: Collection) -> bool:
+    if data.facts.get("agent365_registry_complete") is not True:
+        return False
+    packages = []
+    for package in data.agent365_packages:
+        values = package.model_dump(mode="json", include=SNAPSHOT_FIELDS)
+        values["connected_metadata"] = package.connected_metadata.model_dump(
+            mode="json", include=SNAPSHOT_CONNECTED_FIELDS,
+        )
+        packages.append(values)
+    snapshot = CatalogSnapshot.model_validate({
+        "schema_version": 1, "complete": True, "tenant_id": data.facts.get("agent365_tenant_id"),
+        "observed_at": data.facts.get("agent365_collected_at"), "packages": packages,
+        "evidence_refs": sorted(_catalog_references(data)),
+    })
+    path = _snapshot_path(directory, snapshot.tenant_id)
+    directory.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(".snapshot-" + uuid.uuid4().hex + ".tmp")
+    try:
+        temporary.write_text(snapshot.model_dump_json(indent=2), encoding="utf-8")
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return True
+
+
+def _catalog_references(data: Collection) -> set[str]:
+    return {
+        ref for package in data.agent365_packages for ref in package.evidence_refs
+    } | set(data.facts.get("agent365_registry_refs", []))
 
 
 class ConnectionObservation(EvidenceModel):
@@ -114,6 +200,12 @@ def catalog_changes(current: Collection, previous: Collection | None) -> dict:
     tenant = current.facts.get("agent365_tenant_id")
     if not tenant or tenant != previous.facts.get("agent365_tenant_id"):
         return {**unavailable, "reason": "두 등록부 스냅샷의 동일 테넌트 미확인"}
+    previous_at = try_timestamp(previous.facts.get("agent365_collected_at", previous.collected_at.isoformat()))
+    current_at = try_timestamp(now)
+    if previous_at is None or current_at is None or previous_at >= current_at:
+        return {**unavailable, "reason": "이전·현재 API 관측 시각의 선후 관계 미확인"}
+    if not _catalog_references(previous) or not _catalog_references(current):
+        return {**unavailable, "reason": "이전 또는 현재 API 목록 증적 참조 미확인"}
     changes = []
     before = {package.package_id: package for package in previous.agent365_packages}
     after = {package.package_id: package for package in current.agent365_packages}
@@ -124,7 +216,10 @@ def catalog_changes(current: Collection, previous: Collection | None) -> dict:
         package = new or old
         if package is None:
             continue
-        refs = sorted(set((old.detail_evidence_refs if old else []) + (new.detail_evidence_refs if new else [])))
+        refs = sorted(set(
+            (old.evidence_refs + old.detail_evidence_refs if old else [])
+            + (new.evidence_refs + new.detail_evidence_refs if new else [])
+        ))
         base = {"package_id": identifier, "platform": package.platform, "evidence_refs": refs}
         if old is None or new is None:
             changes.append({**base, "kind": "added_to_catalog" if old is None else "absent_from_catalog"})
@@ -149,9 +244,6 @@ def catalog_changes(current: Collection, previous: Collection | None) -> dict:
             "agent365_collected_at", previous.collected_at.isoformat()),
         "observed_at": now, "changes": changes,
         "observed_package_ids": sorted(after),
-        "evidence_refs": sorted({
-            ref for collection in (previous, current)
-            for package in collection.agent365_packages for ref in package.evidence_refs
-        }),
+        "evidence_refs": sorted(_catalog_references(previous) | _catalog_references(current)),
         "limit": "목록 제외는 원본 Agent 삭제 증거가 아니며 필드 미확인을 구성 변경으로 해석하지 않음",
     }

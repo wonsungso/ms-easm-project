@@ -55,6 +55,7 @@ class DelegatedReaderCredential:
             raise ValueError("승인된 위임 읽기 대상만 허용합니다.")
         self.credential, self.tenant, self.scope = credential, str(uuid.UUID(tenant)), scope
         self.verified = False
+        self.granted_scopes: frozenset[str] = frozenset()
 
     def get_token(self, *scopes: str) -> Token:
         if scopes != (self.scope,):
@@ -79,6 +80,7 @@ class DelegatedReaderCredential:
                 "permission_denied", "대상 테넌트 위임 사용자 토큰 확인 실패 - 토큰 원문 미저장",
             ) from exc
         self.verified = True
+        self.granted_scopes = frozenset(claims["scp"].split())
         return token
 
 

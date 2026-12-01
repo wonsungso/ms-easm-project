@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
 from typing import Any
 
 from azure.core.exceptions import ClientAuthenticationError
 
+from easm_agent.agent365_insights import (
+    catalog_changes,
+    read_catalog_snapshot,
+    save_catalog_snapshot,
+)
 from easm_agent.azure import (
     ARM,
     AccessError,
@@ -196,10 +202,45 @@ def collect(settings: Settings, credential: Credential, now: datetime | None = N
         registry_store = EvidenceStore(store.path / "agent365", instant)
         registry_http = ReaderHTTP(credential, store=None)
         try:
-            merge(result, Agent365Collector(
-                registry_http, instant, registry_store, include_tools=settings.agent365_tools_enabled,
-            ).discover())
+            snapshot_directory = settings.evidence_dir.parent / "registry-snapshots"
+            cache_error = None
+            try:
+                previous = read_catalog_snapshot(snapshot_directory, settings.tenant_id, registry_store)
+            except (OSError, ValueError) as exc:
+                cache_error = type(exc).__name__
+                logging.getLogger(__name__).warning(
+                    "이전 등록부 캐시 읽기 실패(%s). 실제 API 목록으로 기준 스냅샷을 재조회합니다.", cache_error,
+                )
+                previous = None
+            baseline_source = "retained_api_snapshot"
+            if previous is None:
+                baseline_source = "first_run_api_snapshot"
+                previous = Agent365Collector(
+                    registry_http, datetime.now(UTC), registry_store, catalog_only=True,
+                ).discover()
+                previous.facts["agent365_tenant_id"] = settings.tenant_id
+                if previous.facts.get("agent365_registry_complete") is not True:
+                    result.issues.extend(
+                        item.model_copy(update={"collector": "agent365_baseline"}) for item in previous.issues
+                    )
+            registry = Agent365Collector(
+                registry_http, datetime.now(UTC), registry_store, include_tools=settings.agent365_tools_enabled,
+            ).discover()
+            registry.facts["agent365_tenant_id"] = settings.tenant_id
+            merge(result, registry)
             result.facts["agent365_tenant_id"] = settings.tenant_id
+            result.facts["agent365_comparison"] = catalog_changes(result, previous)
+            result.facts["agent365_snapshot_cache"] = {
+                "baseline_source": baseline_source, "read_error": cache_error, "saved": False,
+            }
+            try:
+                result.facts["agent365_snapshot_cache"]["saved"] = save_catalog_snapshot(snapshot_directory, registry)
+            except (OSError, ValueError) as exc:
+                logging.getLogger(__name__).warning("등록부 스냅샷 저장 실패: %s", type(exc).__name__)
+                result.issues.append(Issue(
+                    collector="agent365_snapshot_cache", target="local_registry_snapshot", reason="error",
+                    detail="등록부 스냅샷 캐시 저장 실패: " + type(exc).__name__ + " - 다음 실행 전 저장 위치 확인",
+                ))
         except (ClientAuthenticationError, ValueError, KeyError, TypeError) as exc:
             result.facts.update(agent365_requested=True, agent365_registry_complete=False)
             error = AccessError(

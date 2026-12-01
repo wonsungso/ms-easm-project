@@ -64,7 +64,7 @@ SHEET_GUIDES = {
     "2b_세부 내역": "MS·이기종 전체 관측 대상의 소유자·생성·등록·배포 구성과 ID·모델·버전·지역을 통합 표시합니다.",
     MATRIX: "항목별 수집 범위 · 측정 대상 · 확인 상태와 판정을 표시합니다. "
             "API 정보 확인율은 전사 Agent 커버리지와 구분합니다. "
-            "A 자동수집 · △ 운영자 직접 확인 · X 수집 불가 · 미대상 수집 범위 밖(사유는 비고·근거 참조). "
+            "○ 자동수집 · △ 운영자 직접 확인 · X 수집 불가 · 미대상 수집 범위 밖(사유는 비고·근거 참조). "
             "△가 있는 항목은 3_SE 판정 J열에 1~5를 입력하면 항목 전체의 최종 점수로 반영합니다.",
     GRADES: "System Evidence 26개 기준의 충족률과 L1~L5 판정을 표시합니다. "
             "△ 항목은 J열 수동 점수(1~5)가 K열 최종 판정에 반영됩니다. 수동 미입력·X·미대상은 N/A. "
@@ -76,6 +76,85 @@ SHEET_GUIDES = {
     "7a_보고서 산출(범위·신뢰도)": "보고서에 옮겨 쓰는 수집 범위 · 데이터 신뢰도 요약입니다. "
                                  "점수 · 지표 수치는 7_보고서 산출 값을 참조합니다.",
 }
+
+GUIDE_TEXT = {
+    "C5": "API 구성·기록과 제공된 인터뷰·문서 입력을 구분하는 통합 보고서입니다. "
+          "26개 API 항목의 충족률·판정, 플랫폼별 수집 범위, 프로세스 점수와 보정 결과를 확인합니다.",
+    "C6": "수동 예시·인터뷰·문서 입력은 실제 API 증적과 별개이며 원문을 보존합니다. "
+          "과거 코드·수치가 포함된 인용은 현행 26개 API 결과로 해석하지 않습니다.",
+    "C9": "7개 플랫폼의 관측 Agent·등록 패키지 수와 원본 ID·Entra Agent ID 보유 현황을 확인합니다. "
+          "DP-SY-15의 연결 조건·모집단은 별도이며 인벤토리 합계로 대체하지 않습니다.",
+    "C10": "2_SE 원천데이터에서 API 분자·분모·추출 시각·미확인 사유를 확인합니다. "
+           "2a는 생성월·구성 상태·Azure 비용, 2b는 관측 대상별 설정 내역입니다.",
+    "C11": "26개 항목 × 7개 플랫폼 수집 방식(○ · △ · X · 미대상), 측정 모집단·미확인 사유를 확인합니다. "
+           "△ 항목의 수동 점수는 3_SE 판정 J열에 입력합니다.",
+    "C12": "26개 API 항목의 구성·기록 충족률과 L1~L5 판정 근거를 확인합니다. "
+           "△ 항목은 J열의 1~5 수동 점수를 반영하며, 미입력·X·미대상은 N/A입니다.",
+    "C22": "○ 자동수집 · △ 운영자 직접 확인(수동 점수 반영) · X 수집 불가 · 미대상 수집 범위 밖",
+    "C28": "미확인·조회 실패·빈 분모는 N/A로 남기고 평균에서 제외합니다. "
+           "J열에는 N/A가 아닌 1~5 정수만 입력하며 △가 없는 항목에는 적용되지 않습니다.",
+    "C34": "플랫폼별 ○·△·X·미대상 항목 수는 1a에서 확인합니다. "
+           "항목 수의 비율을 Agent 단위 자동 수집률로 해석하지 않습니다.",
+    "C37": "△는 운영자 직접 확인입니다. J열 수동 점수가 있는 항목은 최종 점수에 반영하며, "
+           "자동 API 분자·분모·판정은 별도 보존합니다.",
+    "C42": "[자동 생성 + 수식] 플랫폼별 관측 수·원본 ID·Entra Agent ID·구성 상태와 수집 방식별 항목 수",
+    "C43": "[API 값 + 수식] 현행 26개 항목의 분자·분모·단위·원천·추출 시각. 값·참조 수식을 수기 조정하지 않음",
+    "C44": "[관측 + 수식] 현재 대상의 생성월·구성 상태와 Azure 비용. 과거 승인·게시·이기종 비용은 추정하지 않음",
+    "C45": "[관측 + 수식] 전체 인벤토리 소유자·구성 상태·Agent 상세와 별도 Entra 앱 역할 검토 후보",
+    "C46": "[자동 생성 + 수동 확인] ○·△·X·미대상, 플랫폼별 모집단·필수 값 확인 여부·미확인 사유",
+    "C47": "[API 값 + 수식] API 자동 판정·△ 항목의 수동 점수·최종 판정, 단계·유형별 점수와 판정 분포",
+    "C53": "[수식] 수집 범위·API 정보 확인 상태 요약. 항목별 분모·단위·미확인 사유와 함께 해석",
+    "C54": "수집 당시 criteria_snapshot의 현행 26개 기준과 SHA256은 결과 JSON 및 8_수집결과 근거에서 확인합니다.",
+    "C55": "기존 14개 기본 시트와 8·8a·8b·8c 증적 시트를 연결합니다. "
+           "8에서 대상별 설정·판정을 필터하고 이름을 눌러 8a의 설정 필드로 이동합니다.",
+}
+
+
+def workbook_guidance(definitions: dict[str, Any]) -> dict[tuple[str, str], str]:
+    registry = [code for code, config in definitions.items() if config.get("registry_check")]
+    power = [code for code in ("DM-SY-01", "DS-SY-02", "BI-SY-08") if code not in registry]
+    identity = [code for code in ("DS-SY-03", "DP-SY-15", "OE-SY-16", "OE-SY-17") if code not in registry]
+    return {
+        **{(GUIDE, address): value for address, value in GUIDE_TEXT.items()},
+        ("1a_플랫폼 기준", "B7"): "Microsoft Foundry",
+        ("1a_플랫폼 기준", "D19"): "F14는 관측 인벤토리 합계입니다. 항목별 등록부·환경·리소스 분모를 대신하지 않습니다.",
+        ("1a_플랫폼 기준", "D21"): "신뢰도 하한·보정 기준은 1_진단 개요에서 확인합니다. API 미확인에 L2 상한을 부여하지 않습니다.",
+        ("1_진단 개요", "D23"): "Copilot 인벤토리·게시·모델·인증 구성",
+        ("1_진단 개요", "D24"): " · ".join(power) + " / Copilot 환경 지역",
+        ("1_진단 개요", "D25"): " · ".join(identity) + " / 조건부 접근 보조 증적",
+        ("1_진단 개요", "D26"): "Foundry 모델·도구·평가·인증·운영 구성",
+        ("1_진단 개요", "D27"): ("BI-SY-10 · " if "BI-SY-10" not in registry else "") + "OT-SY-25",
+        ("1_진단 개요", "D29"): (
+            f"공통 등록부 {len(registry)}개 항목 · 이기종 메타데이터" if registry else "선택 등록부·이기종 메타데이터"
+        ),
+        ("1_진단 개요", "A42"): "API 미확인 처리",
+        ("1_진단 개요", "B42"): "미적용",
+        ("1_진단 개요", "C42"): "참고",
+        ("1_진단 개요", "D42"): "별도 L2 기본 등급·잠정 상한 미적용. 미확인은 N/A이며 △ 수동 점수는 별도 반영합니다.",
+        (MATRIX, "E40"): "Agent 단위 플랫폼별 측정량 원천 미확인. 방법별 항목 수는 1a 참조",
+        (MATRIX, "E41"): "○ 항목 수와 Agent 단위 자동 수집량은 별도",
+        (MATRIX, "E42"): "Agent 단위 측정량 분해 없이 자동 수집률을 추정하지 않음",
+        (MATRIX, "B47"): "최종 판정 보류 항목 수",
+        (MATRIX, "E47"): "X·미대상 또는 △ 수동 점수 미입력. N/A는 L1·L2로 바꾸지 않음",
+        (MATRIX, "B44"): "필수 API 정보 확인 항목 수",
+        (MATRIX, "B46"): "필수 API 정보 미확인 항목 수",
+        (MATRIX, "B48"): "API 정보 미확인 첫 항목 순서",
+        (MATRIX, "B49"): "API 정보 미확인 첫 항목",
+        ("7a_보고서 산출(범위·신뢰도)", "A23"): "항목별 필수 API 정보 미확인 목록 - 최대 10개",
+        ("7a_보고서 산출(범위·신뢰도)", "A36"): "항목별 API 정보 확인 상태 - 단계별 신뢰도와 구분",
+        ("7a_보고서 산출(범위·신뢰도)", "A40"): "○ 미확인",
+        ("7a_보고서 산출(범위·신뢰도)", "C40"): "필수 API 값 미확인",
+        ("7a_보고서 산출(범위·신뢰도)", "D40"): "API 자동 판정 보류 - △ 수동 판정은 별도",
+        ("7a_보고서 산출(범위·신뢰도)", "E40"): "L2 상한 미적용",
+        ("7a_보고서 산출(범위·신뢰도)", "A41"): "API 정보 미확인 항목",
+        **{
+            ("2b_세부 내역", f"A{row}"): definitions[code]["title"]
+            for row, code in (
+                (28, "OE-SY-16" if "OE-SY-16" in registry else "BI-SY-13"),
+                (29, "OE-SY-19"), (30, "DS-SY-05"), (31, "BI-SY-10"),
+            )
+        },
+    }
 
 
 def _unit_label(unit: str | None, currency: str | None) -> str:
@@ -145,6 +224,8 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
 
     definitions = definitions or load_criteria()["items"]
     last_matrix_row = 7 + len(definitions)
+    for (name, address), value in workbook_guidance(definitions).items():
+        book[name][address] = value
     for name in INTEGRATED_SHEETS:
         sheet = book[name]
         for row in sheet:
@@ -185,7 +266,6 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
         "계산 열 - 흰 바탕 · 검정 글자. 입력·참조 값 열에도 수식이 포함될 수 있으므로 "
         "수식 입력줄에서 확인하고 수식은 직접 수정하지 않습니다."
     )
-    book[GUIDE]["C22"] = "A 자동수집 · △ 운영자 직접 확인(수동 점수 반영) · X 수집 불가 · 미대상 수집 범위 밖"
     matrix = book[MATRIX]
     for row in matrix.iter_rows():
         for cell in row:
@@ -196,11 +276,11 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
             cell.font = font
     matrix.data_validations.dataValidation.clear()
     scope_validation = DataValidation(
-        type="list", formula1='"A,△,X,미대상"', allow_blank=False, showDropDown=False,
+        type="list", formula1='"○,△,X,미대상"', allow_blank=False, showDropDown=False,
         showInputMessage=True, promptTitle="수집 방식",
-        prompt="A 자동수집 · △ 운영자 직접 확인 · X 수집 불가 · 미대상 수집 범위 밖",
+        prompt="○ 자동수집 · △ 운영자 직접 확인 · X 수집 불가 · 미대상 수집 범위 밖",
         showErrorMessage=True, errorStyle="stop", errorTitle="수집 방식 확인",
-        error="A, △, X, 미대상 중 하나를 선택하세요.",
+        error="○, △, X, 미대상 중 하나를 선택하세요.",
     )
     matrix.add_data_validation(scope_validation)
     scope_validation.add(f"E8:K{last_matrix_row}")
@@ -214,6 +294,7 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
             ]
             del matrix.conditional_formatting[str(key.sqref)]
             for rule in kept:
+                rule.formula = [formula.replace('"A"', '"○"') for formula in rule.formula]
                 matrix.conditional_formatting.add(str(key.sqref), rule)
     matrix.conditional_formatting.add(f"E8:K{last_matrix_row}", CellIsRule(
         operator="equal", formula=['"미대상"'],
@@ -223,7 +304,9 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
         for cell in row:
             if cell.value == "해당 없음":
                 cell.value = "미대상"
-            elif cell.value not in ("A", "△", "X", "미대상"):
+            elif cell.value == "A":
+                cell.value = "○"
+            elif cell.value not in ("○", "△", "X", "미대상"):
                 cell.value = "X"
     matrix.column_dimensions["B"].width = 35
     matrix.column_dimensions["D"].width = 35
@@ -324,14 +407,14 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
         cell.font, cell.fill = font, copy(YELLOW)
     platform = book["1a_플랫폼 기준"]
     platform["J4"], platform["L4"], platform["M4"], platform["N4"] = (
-        "자동수집 (A)", "운영자 직접 확인 (△)", "수집 불가 (X)", "미대상",
+        "자동수집 (○)", "운영자 직접 확인 (△)", "수집 불가 (X)", "미대상",
     )
     platform.column_dimensions["K"].hidden = True
     platform.column_dimensions["N"].hidden = False
     for row in range(4, 15):
         platform[f"K{row}"] = None
     for row in range(5, 12):
-        for column, letter in (("J", "A"), ("L", "△"), ("M", "X"), ("N", "미대상")):
+        for column, letter in (("J", "○"), ("L", "△"), ("M", "X"), ("N", "미대상")):
             platform[f"{column}{row}"] = (
                 f"=COUNTIF(INDEX('{MATRIX}'!$E$8:$K${last_matrix_row},0,"
                 f"MATCH($A{row},'{MATRIX}'!$E$6:$K$6,0)),\"{letter}\")"
@@ -397,6 +480,9 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
     scope_sheet["C56"] = "항목"
     scope_sheet["E56"] = "확인 상태"
     scope_last = 56 + len(definitions)
+    matrix["D46"] = f'=COUNTIF(S8:S{last_matrix_row},"미확인")'
+    matrix["D48"] = f'=IFERROR(MATCH("미확인",S8:S{last_matrix_row},0),0)'
+    scope_sheet["B40"] = f'=COUNTIF(\'{MATRIX}\'!S8:S{last_matrix_row},"미확인")'
     scope_sheet["A84"] = "상세 장표 공통 - 전체 26개 API 측정 범위 요약"
     for column, value in {
         "A": "p.12~p.15", "B": f"=COUNTA(B57:B{scope_last})",
@@ -555,7 +641,7 @@ def platform_scope(
                        if target.observed.get("platform") == origin] if finding and finding.measurement else []
             included = [target for target in targets if target.status != "excluded"]
             if included:
-                result[platform] = "A" if complete and all(
+                result[platform] = "○" if complete and all(
                     target.status in ("compliant", "non_compliant") for target in included
                 ) else "X"
             elif not complete:
@@ -567,7 +653,7 @@ def platform_scope(
         covered = {"P1", "P2", "P3"}
     else:
         covered = {"P3"}
-    result = {platform: ("A" if ready else "X") if platform in covered else "미대상"
+    result = {platform: ("○" if ready else "X") if platform in covered else "미대상"
               for platform in PLATFORM_CODES}
     if code in POWER_PLATFORM_CODES and ready and data:
         sources = {"powerplatform.environments"}
@@ -608,7 +694,7 @@ def platform_scope(
             if targets:
                 source_kind = "△" if any(
                     target.observed.get("review_source") == "official_admin_portal_read" for target in targets
-                ) else "A"
+                ) else "○"
                 result[platform] = source_kind if (
                     (complete is True or complete is None and ready)
                     and all(target.status != "unknown" for target in targets)
@@ -630,7 +716,7 @@ def platform_scope(
                 continue
             result[platform] = (
                 "미대상" if targets_ and all(row.status == "excluded" for row in targets_) else
-                "A" if data.facts.get("agent365_registry_complete") is True and targets_
+                "○" if data.facts.get("agent365_registry_complete") is True and targets_
                 and all(row.status in ("compliant", "non_compliant") for row in targets_) else "X"
             )
     return result
@@ -950,6 +1036,7 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
         if ready and not math.isclose(measured.numerator / measured.denominator, finding.metric_value):
             raise ValueError(f"{code}: 충족률과 분자·분모가 일치하지 않습니다.")
         note = (
+            "Agent 365 등록부 API 기준" if config and config.get("registry_check") else
             "승인 관리자 읽기 증적 기준" if code in ("DM-SY-01", "DS-SY-02", "BI-SY-08") else
             "동일 통화 비용 기준" if measured and measured.unit == "amount" else "API 조회 범위 기준"
         ) if ready else readable(finding.reason if finding and finding.reason else "not_found")
@@ -1133,7 +1220,8 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
                 external_note += " - " + " · ".join(reasons)
             put(MATRIX, f"Q{matrix_row}", str(book[MATRIX][f"Q{matrix_row}"].value or "")
                 + " · P5·P6 " + external_note)
-        put(MATRIX, f"L{matrix_row}", f'=COUNTIF(E{matrix_row}:K{matrix_row},"A")')
+        put(MATRIX, f"L{matrix_row}",
+            f'=COUNTIF(E{matrix_row}:K{matrix_row},"○")+COUNTIF(E{matrix_row}:K{matrix_row},"△")')
         scope = finding.scope if finding else None
         put(MATRIX, f"R{matrix_row}", {
             "partial": "일부 범위", "in_scope": "진단 범위", "out_of_scope": "범위 밖",
@@ -1325,14 +1413,14 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
     common_registry = bool(definitions["OE-SY-16"].get("registry_check"))
     if common_registry:
         details["A3"] = "표1. 관측 Agent 인벤토리 소유자 - 공통 등록부 평가와 범위 구분"
-    for row, code, label, limitation in (
-        (28, "OE-SY-16" if common_registry else "BI-SY-13", "소유자 존재",
-         "소유자 존재만 확인. 재직·스폰서·책임 승인 아님"),
-        (29, "OE-SY-19", "인증 방식 구성", "명시된 인증 방식. 실제 로그인 성공 아님"),
-        (30, "DS-SY-05", "인증·전체 테넌트 공유 제한", "공유 제한은 네트워크 격리·공유 승인 아님"),
-        (31, "BI-SY-10", "인증·공유·커넥터 위험 구성", "위험 구성 3종 점검. 실제 노출·조치 기록 아님"),
+    for row, code in (
+        (28, "OE-SY-16" if common_registry else "BI-SY-13"),
+        (29, "OE-SY-19"), (30, "DS-SY-05"), (31, "BI-SY-10"),
     ):
         finding = by_code.get(code)
+        config = definitions[code]
+        label = config["title"]
+        limitation = config["limit"]
         measured = finding.measurement if finding else None
         targets = [
             target for target in measured.targets if target.status != "excluded"
@@ -1443,18 +1531,10 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
     put("7_보고서 산출", "E181", "수준 (1~5)")
 
     identities = data.entra_agent_identities
-    ownership_ready = bool(identities) and data.facts.get("entra_agents_complete") is True and all(
-        entry.owner_count is not None and entry.sponsor_count is not None for entry in identities
+    roles_complete = data.facts.get("entra_agents_complete") is True and not any(
+        role.startswith("unresolved:") for identity in identities for role in identity.app_roles
     )
-    if ownership_ready:
-        for row, value in (
-            (5, sum(entry.owner_count == 0 and entry.sponsor_count > 0 for entry in identities)),
-            (6, sum(entry.owner_count == 0 and entry.sponsor_count == 0 for entry in identities)),
-            (7, sum(entry.owner_count > 0 and entry.sponsor_count == 0 for entry in identities)),
-        ):
-            put("2b_세부 내역", f"B{row}", value)
-    permission_finding = by_code.get("OE-SY-17")
-    if permission_finding and permission_finding.measurement and permission_finding.measurement.complete:
+    if roles_complete:
         names = [str(book["2b_세부 내역"][f"A{row}"].value) for row in range(12, 15)]
         counts = dict.fromkeys([*names, "기타"], 0)
         for identity in identities:
@@ -1463,6 +1543,10 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
                 counts[bucket] += 1
         for row, value in enumerate(counts.values(), 12):
             put("2b_세부 내역", f"B{row}", value)
+    else:
+        for row in range(12, 16):
+            put("2b_세부 내역", f"B{row}", None)
+        details["A17"] = "표2 Entra 앱 역할 조회 미완료·권한 이름 미확인 - 0건·이기종 권한으로 추정하지 않음"
 
     book[GRADES].column_dimensions.group("U", "Y", hidden=True)
     book.active = book.index(book[GUIDE])

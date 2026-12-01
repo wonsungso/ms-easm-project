@@ -4,7 +4,7 @@ import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 import pytest
@@ -186,7 +186,7 @@ def test_reports_compute_metrics_in_memory_to_restore_real_values_without_modify
     book = load_workbook(workbook)
     assert len(book.sheetnames) == 18
     assert metrics_by_key(data, findings, "fixture")["approval.match"].value == 0.5
-    assert len(book["8a_수집 Raw 데이터"].tables) == 18
+    assert len(book["8a_수집 Raw 데이터"].tables) == 19
     book.close()
     deck = next(workbook.parent.glob("AI Agent Governance Readiness*.pptx"))
     presentation = Presentation(deck)
@@ -334,13 +334,64 @@ def test_conditional_access_explicit_ids_exclusions_report_only_and_unknown_sele
 
 
 def test_conditional_access_permission_denial_is_exported_not_invented_as_zero() -> None:
-    with patch("scripts.export_report_evidence.ReaderHTTP") as reader:
+    delegated = Mock(verified=False, granted_scopes=frozenset({"AgentIdentity.Read.All", "Policy.Read.All"}))
+    with patch("scripts.export_report_evidence.ReaderHTTP") as reader, patch(
+        "scripts.export_report_evidence.DelegatedReaderCredential", return_value=delegated,
+    ):
         reader.return_value.list_graph.side_effect = AccessError("permission_denied", "Denied")
         export = export_conditional_access(TENANT, object(), approved=True, now=NOW)
     assert export.tenant_verified is False
     assert export.datasets[0].complete is False
     assert export.datasets[0].reason == "permission_denied"
     assert export.datasets[0].records == []
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_conditional_access_checks_scopes_before_queries_and_uses_actual_policies(missing: bool) -> None:
+    scopes = frozenset({"AgentIdentity.Read.All"} if missing else {"AgentIdentity.Read.All", "Policy.Read.All"})
+    delegated = Mock(verified=True, granted_scopes=scopes)
+    agent = str(uuid.uuid4())
+    policy = {"id": str(uuid.uuid4()), "state": "enabled", "conditions": {"clientApplications": {
+        "includeAgentIdServicePrincipals": [agent], "excludeAgentIdServicePrincipals": [],
+    }}}
+    with patch("scripts.export_report_evidence.DelegatedReaderCredential", return_value=delegated), patch(
+        "scripts.export_report_evidence.ReaderHTTP",
+    ) as reader:
+        reader.return_value.list_graph.side_effect = [[{"id": agent}], [policy]]
+        result = export_conditional_access(TENANT, object(), approved=True, now=NOW)
+    if missing:
+        reader.return_value.list_graph.assert_not_called()
+        assert result.datasets[0].reason == "permission_denied"
+        assert not result.datasets[0].records
+    else:
+        assert reader.return_value.list_graph.call_count == 2
+        assert result.datasets[0].complete and result.datasets[0].records[0].value is True
+    reader.return_value.close.assert_called_once()
+
+
+def test_report_reader_setup_reuses_exact_read_only_app_without_new_consent() -> None:
+    from scripts.setup_account import GRAPH_APP_ID
+    from scripts.setup_report_reader import SCOPES, prepare_reader
+
+    client = str(uuid.uuid4())
+    scope_ids = [str(uuid.uuid4()) for _ in SCOPES]
+    graph = {"id": "graph-principal", "oauth2PermissionScopes": [
+        {"value": name, "id": identifier, "isEnabled": True}
+        for name, identifier in zip(SCOPES, scope_ids, strict=True)
+    ]}
+    app = {"appId": client, "signInAudience": "AzureADMyOrg", "isFallbackPublicClient": True,
+           "requiredResourceAccess": [{"resourceAppId": GRAPH_APP_ID, "resourceAccess": [
+               {"id": identifier, "type": "Scope"} for identifier in reversed(scope_ids)
+           ]}]}
+    grants = [{"resourceId": graph["id"], "consentType": "AllPrincipals", "scope": " ".join(SCOPES)}]
+    cli = Mock()
+    cli.run.side_effect = [{"tenantId": TENANT}, graph, [app], [{"id": "reader"}], grants, grants]
+    assert prepare_reader(cli, TENANT, apply=True) == client
+    assert not any("admin-consent" in call.args or "POST" in call.args for call in cli.run.call_args_list)
+    app["keyCredentials"] = [{"keyId": "unexpected"}]
+    cli.run.side_effect = [{"tenantId": TENANT}, graph, [app]]
+    with pytest.raises(ValueError, match="덮어쓰지"):
+        prepare_reader(cli, TENANT, apply=True)
 
 
 @pytest.mark.parametrize("denied", [False, True])
