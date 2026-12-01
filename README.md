@@ -97,6 +97,7 @@ printf '%s\n' "$cert_dir/diagnostic.pem" > .easm-agent/certificate-path
 | Graph 애플리케이션 권한 | `AgentIdentity.Read.All` | 테넌트, 관리자 동의 필요 |
 | Graph 애플리케이션 권한 | `AgentIdentityBlueprint.Read.All` | 테넌트, 관리자 동의 필요 |
 | Graph 애플리케이션 권한 | `Application.Read.All` | 테넌트, 관리자 동의 필요 |
+| Graph 애플리케이션 권한 | `CopilotPackages.Read.All` | Agent 365 등록부, 관리자 동의·Agent 365 라이선스 필요 |
 
 Python 3.11 이상·Azure CLI·Bash와 구독 역할 설정·Entra 동의 권한이 필요합니다. **진단 앱에는 Owner·Contributor를 부여하지 않습니다.**
 
@@ -129,8 +130,8 @@ EOF
 
 ```bash
 bash setup.sh login
-bash setup.sh plan     # 부여할 권한 확인, Azure 변경 없음
-bash setup.sh apply    # 기본 읽기 권한 전체 부여 및 결과를 setup.json에 저장
+bash setup.sh plan --agent365-reader     # 기본 권한·Agent 365 읽기 권한 확인, 변경 없음
+bash setup.sh apply --agent365-reader    # 읽기 권한 부여·관리자 동의 후 setup.json 저장
 ```
 
 - **완료 확인:** 권한 `확인됨`과 `setup.json` 저장 메시지를 확인합니다. 아래는 승인 구독 3개 예시입니다.
@@ -141,7 +142,7 @@ bash setup.sh apply    # 기본 읽기 권한 전체 부여 및 결과를 setup.
 
 ```bash
 bash setup.sh login --login-resource graph
-bash setup.sh apply
+bash setup.sh apply --agent365-reader
 ```
 
 완료된 **`setup.json`만 MS에 반환**합니다. 관리자 인증 정보는 전달하지 않으며 개인키는 MS가 보관합니다. Azure·Entra 관리자는 같은 파일로 이어서 작업합니다.
@@ -159,7 +160,7 @@ bash setup.sh apply
 
 ![Foundry 사용자 지정 읽기 역할 선택](docs/imgs/17-foundry-reader.png)
 
-**Graph:** **Entra → 앱 등록 → 진단 앱 → API 사용 권한**에서 `AgentIdentity.Read.All`, `AgentIdentityBlueprint.Read.All`, `Application.Read.All` 3개 권한과 관리자 동의를 확인합니다.
+**Graph:** **Entra → 앱 등록 → 진단 앱 → API 사용 권한**에서 위 표의 4개 애플리케이션 권한과 관리자 동의를 확인합니다. 아래 캡처는 기본 3개 권한 예시이며 `CopilotPackages.Read.All`도 별도로 확인합니다.
 
 ![Graph 읽기 권한 3개와 관리자 동의 위치](docs/imgs/12-entra-consent.png)
 
@@ -205,11 +206,17 @@ bash setup.sh apply
 # 고객 테넌트에 이미 로그인했다면 생략
 az login --tenant "<고객 테넌트 ID>" --use-device-code --allow-no-subscriptions
 
+# 최초 1회 - 조건부 접근용 별도 위임 읽기 앱 확인·준비
+# 앱 생성·관리자 동의 권한이 있는 관리자가 승인 후 실행
+python3 -m scripts.setup_report_reader --tenant-id "<고객 테넌트 ID>" --apply
+
 # 수집은 이 명령 하나로 실행
 python3 -m scripts.collect_assessment
 ```
 
 Step 2 인증서 경로는 자동으로 찾으며 암호만 입력합니다. Windows에서는 `python -m scripts.collect_assessment`를 사용합니다. `--clean-output`은 **새 결과 검증 후 기존 보고서만 삭제**합니다.
+
+보고서 읽기 앱은 비밀 없는 단일 테넌트 앱이며 위임 권한 `AgentIdentity.Read.All`·`Policy.Read.All`만 사용합니다. 같은 이름의 승인된 앱은 재사용하고 Client ID를 `.easm-agent/report-reader.json`에 저장합니다. 수집 중 표시되는 기기 코드로 관리자 인증을 완료합니다. **진단 SP에는 관리자 역할을 주지 않습니다.**
 
 | 자동 수행 | 실행 신원·조건 |
 | --- | --- |
@@ -217,9 +224,13 @@ Step 2 인증서 경로는 자동으로 찾으며 암호만 입력합니다. Win
 | Foundry·Entra·Agent 365·비용·로그·보안 읽기 | Step 4에서 준비한 진단 SP와 기존 인증서. 구독은 setup.json 범위 사용 |
 | 26개 항목 평가·Excel·PPT·JSON 생성 | 미조회·권한 부족·빈 분모는 null·사유 유지. 새 평가 실행·리소스 배포·역할 부여 없음 |
 
+Codespaces는 `.devcontainer` 준비가 완료되어야 합니다. 관리자 사용자의 Copilot·Power Platform 읽기 권한과 라이선스도 별도 확인합니다. 설정·역할만으로 모든 API의 성공을 보장하지 않습니다.
+
 `--temporary-certificate`는 **승인된 진단 앱 소유 관리자 전용**입니다. 임시 공개 인증서를 추가·회수하고 개인키는 저장소 밖에서 보관·정리합니다. 상세 옵션은 [API 참고](docs/api-notes.md#관리자-읽기-내보내기)를 따릅니다.
 
 평가 API 권한 거부 시 `evaluation_cli`·`evaluation_project`의 기존 승인 CLI로 한 번 재시도합니다. 429·일시 장애도 재시도하지만, 실제 권한·라이선스 부재는 사유·판정 보류로 남깁니다. 권한은 자동 추가하지 않습니다.
+
+기존 평가 읽기는 `MakerOperations.Read`가 동의된 앱의 `--evaluation-client-id`를 지정할 수 있습니다. 새 Codespaces에서는 Windows의 CLI 경로·로그인이 이어지지 않습니다. 호환성과 인증이 확인되지 않은 CLI를 대신 실행하지 않으며 평가 읽기 실패는 부분 수집으로 기록합니다.
 
 ![Codespaces 점검·수집 완료 예시](docs/imgs/21-codespaces-collection-success.png)
 

@@ -7,6 +7,36 @@
 | Azure·M365 | 이 문서. Foundry·Copilot Studio·Agent Builder |
 | AWS·Snowflake | [이기종 데모 배포](./connected-platforms.md). 고객 워크로드 연결은 [이기종 에이전트 설정](../docs/connected-platforms.md) |
 
+## 기존 데모를 유지한 수동 수집 테스트
+
+새 Codespaces에서 [매뉴얼 Step 2~5](../README.md#step-1)를 직접 실행합니다. **데모 배포 명령은 실행하지 않습니다.** 기존 Agent·모델·정책·Connected platforms와 로컬 PC의 설정·output은 유지합니다.
+
+| 순서 | 직접 수행할 작업 |
+| --- | --- |
+| Step 2 | 새 Codespaces의 준비 완료 후 저장소 루트에서 새 인증서 생성. 개인키는 이 Codespaces에만 보관 |
+| Step 3 | 기존 데모와 같은 테넌트에 새 단일 테넌트 앱 `easmagent-diagnostic-manual-test` 등록 후 새 공개 인증서 업로드 |
+| Step 4 | 기존 데모의 테넌트·동일 승인 구독 목록과 **새 Client ID**로 setup.json 작성. 앱 이름도 위 테스트 이름 사용. `--agent365-reader`로 기본 읽기·Agent 365 권한 부여 |
+| Step 5 | 보고서 읽기 앱 준비·관리자 인증 후 통합 수집. 기존 연결은 재사용하며 Preview 활동 수집은 켜지 않음 |
+| 결과 확인 | 명령 종료 코드, JSON의 `collection.issues`, XLSX의 `8b_수집이슈 Raw 데이터` 확인. 데이터 수는 원천 변경에 따라 달라질 수 있음 |
+
+한 사람이 Codespaces에서 관리자 역할까지 테스트한다면 Step 4의 ZIP 대신 같은 저장소 스크립트를 사용할 수 있습니다. 먼저 매뉴얼의 setup.json 예시를 **새로** `.easm-agent/setup.json`에 작성합니다. 기존 진단 앱의 Client ID·principal_id·설정 파일은 복사하지 않습니다.
+
+```bash
+# 저장소 루트 - .easm-agent/setup.json의 새 테스트 앱·테넌트·구독 확인 후 실행
+bash scripts/setup.sh login
+bash scripts/setup.sh plan --agent365-reader
+bash scripts/setup.sh apply --agent365-reader
+
+python3 -m scripts.setup_report_reader --tenant-id "<테스트 테넌트 ID>" --apply
+python3 -m scripts.collect_assessment --output-dir output/manual-test
+```
+
+- 기존 Foundry 읽기 역할은 범위·권한이 일치하면 재사용합니다. 기존 진단 앱의 권한은 변경하지 않습니다.
+- 보고서 읽기 앱은 기존의 정확히 같은 승인 구성이면 재사용합니다. 이번에 새로 만든 앱인지 확인하기 전 삭제하지 않습니다.
+- **현재 데모의 정상 수집 결과를 새 인증 환경의 성공으로 간주하지 않습니다.** Copilot 평가 읽기 앱·CLI는 별도 준비가 필요할 수 있습니다. 새 평가 실행 없이 조회 실패를 그대로 확인합니다.
+- 테스트 종료 시 새 Client ID를 확인한 뒤 `bash scripts/setup.sh cleanup-plan`으로 대상만 조회합니다. 실제 정리는 새 테스트 앱·할당만 대상으로 하며, 공유 역할·기존 읽기 앱·데모·기존 Codespaces는 삭제하지 않습니다.
+- 이 절차는 아직 새 Codespaces에서 실행한 결과가 아니라 **사용자 수동 검증 절차**입니다.
+
 ## 배포와 실행
 
 | 준비·범위 | 내용 |
