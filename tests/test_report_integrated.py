@@ -11,7 +11,7 @@ from zipfile import ZipFile
 
 import pytest
 from openpyxl import load_workbook
-from openpyxl.utils import get_column_letter
+from openpyxl.utils import get_column_letter, range_boundaries
 
 from easm_agent.azure import AccessError
 from easm_agent.cli import main
@@ -184,9 +184,13 @@ def test_resource_views_link_agent_settings_to_exact_raw_records(tmp_path: Path)
         assert "수집 원천:" not in details.cell(row, 6).value
         location = details.cell(row, 11).hyperlink.location
         assert details.cell(row, 2).hyperlink.location == location
-        raw_row = int(location.split("!A")[1])
+        first_column, raw_row, last_column, raw_last = range_boundaries(location.split("!")[1])
+        assert first_column == 1 and last_column == 11 and raw_last > raw_row
         assert raw.cell(raw_row, 11).value == identifier
         assert raw.cell(raw_row, 2).value == "같은 이름"
+        assert raw.cell(raw_row, 5).value == "package_id"
+        assert all(raw.cell(index, 11).value == identifier for index in range(raw_row, raw_last + 1))
+        assert raw.cell(raw_last + 1, 11).value != identifier
         original_location = raw.cell(raw_row, 10).hyperlink.location
         source_row = int(original_location.split("!A")[1])
         assert raw.cell(source_row, 1).value == identifier

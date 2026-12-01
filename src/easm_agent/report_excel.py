@@ -494,11 +494,11 @@ def _raw_sheet(
     book: Workbook, sections: Iterable[tuple[str, type[BaseModel], Sequence[BaseModel]]],
     *, integrated: bool = False, data: Collection | None = None,
     package_ids: set[str] | None = None,
-) -> dict[EvidenceIdentity, int]:
+) -> dict[EvidenceIdentity, tuple[int, int]]:
     name = FIXED_SHEET_NAMES[RAW_TITLE] if integrated else f"{len(book.worksheets) + 1}. {RAW_TITLE}"
     sheet = book.create_sheet(name)
     sections = list(sections)
-    identities: dict[EvidenceIdentity, list[int]] = {}
+    identities: dict[EvidenceIdentity, tuple[int, int]] = {}
     source_links: list[tuple[int, str]] = []
     row = 1
     if integrated and data is not None:
@@ -510,7 +510,7 @@ def _raw_sheet(
                     continue
                 values = redact(record.model_dump(mode="json"))
                 identity = record_identity(record, data)
-                identities.setdefault(identity, []).append(len(rows) + 4)
+                first_field_row = len(rows) + 4
                 for field, value, status in field_values(values):
                     refs = values.get("metadata_evidence_refs", {}).get(field) or (
                         values.get("detail_evidence_refs") if field.startswith("connected_metadata.")
@@ -528,6 +528,8 @@ def _raw_sheet(
                         "증적 ID": refs, "원본 레코드": "원본 보기", "대상 식별자": identity.identifier,
                     })
                     source_links.append((len(rows) + 3, f"A{original_start + index + 2}"))
+                if len(rows) + 3 >= first_field_row:
+                    identities.setdefault(identity, (first_field_row, len(rows) + 3))
             original_start += max(1, len(records)) + 4
         _table(book, RAW_TITLE, [
             "플랫폼", "Agent·리소스 이름", "범위", "원본 구분", "설정 필드", "확인한 값",
@@ -551,7 +553,7 @@ def _raw_sheet(
         _table(book, RAW_TITLE, [*model.model_fields, ORIGINAL], _raw_rows(records),
                sheet=sheet, start_row=row + 1)
         row += max(1, len(records)) + 4
-    return {identity: rows[0] for identity, rows in identities.items()}
+    return identities
 
 
 def _internal_link(cell: Cell, title: str, coordinate: str) -> None:
@@ -1088,12 +1090,15 @@ def write_workbook(
          if package.connected_metadata.source_agent_id_sha256}
     raw_positions = _raw_sheet(book, sections, integrated=integrated, data=data, package_ids=package_ids)
     for number, row in enumerate(resource_view_rows, 4):
-        raw_row = raw_positions.get(row.get("_identity"))
-        if raw_row is not None:
+        raw_range = raw_positions.get(row.get("_identity"))
+        if raw_range is not None:
+            first, last = raw_range
+            # A full block brings its first row into view instead of a lone cell at the viewport bottom.
+            destination = f"A{first}:K{last}"
             cell = proposals_sheet.cell(number, 11)
             _cell(proposals_sheet, number, 11, "설정 필드 보기")
-            _internal_link(cell, FIXED_SHEET_NAMES[RAW_TITLE], f"A{raw_row}")
-            _internal_link(proposals_sheet.cell(number, 2), FIXED_SHEET_NAMES[RAW_TITLE], f"A{raw_row}")
+            _internal_link(cell, FIXED_SHEET_NAMES[RAW_TITLE], destination)
+            _internal_link(proposals_sheet.cell(number, 2), FIXED_SHEET_NAMES[RAW_TITLE], destination)
     issue_title = "수집이슈 Raw 데이터"
     _table(
         book, issue_title, [*Issue.model_fields, ORIGINAL], _raw_rows(data.issues), integrated=integrated,

@@ -1,6 +1,7 @@
 # EASM 거버넌스 진단·수집
 
-EASM(Enterprise Agent Service Management)은 **Agent 구성·기록을 읽기 전용으로 수집**하여 Excel·PPT·JSON을 만듭니다. 진단 앱은 쓰기·삭제·비밀 조회를 하지 않으며, 권한 설정·배포·정리는 승인된 관리자만 수행합니다.
+EASM(Enterprise Agent Service Management)은 **Agent 구성·기록을 읽기 전용으로 수집**하여 Excel·PPT·JSON을 만듭니다.
+진단 앱은 쓰기·삭제·비밀 조회를 하지 않으며, 권한 설정·배포·정리는 승인된 관리자만 수행합니다.
 
 ## 지원 Agent 플랫폼
 
@@ -40,7 +41,8 @@ EASM(Enterprise Agent Service Management)은 **Agent 구성·기록을 읽기 �
 
 **AWS·Snowflake 사용 시에만 수행합니다.** [설정 안내](docs/connected-platforms.md)에 따라 연결 전용 읽기 자격 증명을 준비합니다.
 
-[관리 센터](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform)의 **Agents → All Agents → Connected platforms**에서 **Validate → Save → Sync agents**를 실행합니다. 기존 연결은 재사용하고 Preview 활동 수집은 별도 승인 없이 켜지 않습니다.
+[관리 센터](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform)의 **Agents → All Agents → Connected platforms**에서 **Validate → Save → Sync agents**를 실행합니다.
+기존 연결은 재사용하고 Preview 활동 수집은 별도 승인 없이 켜지 않습니다.
 
 `Success`·`Healthy`와 대상 목록을 확인합니다. Step 5 통합 명령은 Agent 365도 읽습니다. 동기화 성공과 API 조회 성공은 별개입니다.
 
@@ -271,7 +273,7 @@ easm-agent deck --output-dir output --customer "<고객사명>"
 | 3_SE 판정 · 3a_단계 신뢰도 | 26개 API 등급·충족률·판정 근거, 단계별 측정 범위·신뢰도·보정 적용 |
 | 4_프로세스 점수 · 5_문서 실사 · 6_인터뷰 기록 | 인터뷰 54개 점수·문서 확인·인용 입력 |
 | 7_보고서 산출 · 7a_보고서 산출(범위·신뢰도) | 단계 점수·보정, 보고서별 근거, 항목별 측정 범위·신뢰도 |
-| 8_수집결과 근거 | 플랫폼·Agent/리소스·SY·판정으로 필터. 이름·`원본 필드` 링크로 설정 이동 |
+| 8_수집결과 근거 | 플랫폼·Agent/리소스·SY·판정으로 필터. 이름·`원본 필드` 링크는 해당 대상의 전체 설정 범위를 선택하여 이동 |
 | 8a_수집 Raw 데이터 | 대상별 필드·값·조회 사유·증적. `원본 레코드` 링크로 하단 원형 보존 표 이동 |
 | 8b_수집이슈 Raw 데이터 · 8c_필드누락사유 | 조회 실패·자료 부족 원인 |
 
