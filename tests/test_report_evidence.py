@@ -394,6 +394,33 @@ def test_report_reader_setup_reuses_exact_read_only_app_without_new_consent() ->
         prepare_reader(cli, TENANT, apply=True)
 
 
+def test_evaluation_reader_preserves_user_consent_and_rejects_unexpected_permissions() -> None:
+    from scripts.setup_report_reader import (
+        EVALUATION_SCOPES,
+        POWER_PLATFORM_APP_ID,
+        prepare_evaluation_reader,
+    )
+
+    client, scope = str(uuid.uuid4()), str(uuid.uuid4())
+    resource = {"id": "power-platform", "oauth2PermissionScopes": [
+        {"value": EVALUATION_SCOPES[0], "id": scope, "isEnabled": True},
+    ]}
+    app = {"appId": client, "signInAudience": "AzureADMyOrg", "isFallbackPublicClient": True,
+           "requiredResourceAccess": [{"resourceAppId": POWER_PLATFORM_APP_ID,
+                                       "resourceAccess": [{"id": scope, "type": "Scope"}]}]}
+    cli = Mock()
+    cli.run.side_effect = [
+        {"tenantId": TENANT}, resource, [app], [{"id": "reader"}],
+        [{"resourceId": resource["id"], "consentType": "Principal", "scope": EVALUATION_SCOPES[0]}],
+    ]
+    assert prepare_evaluation_reader(cli, TENANT, apply=True) == client
+    assert not any("admin-consent" in call.args or "POST" in call.args for call in cli.run.call_args_list)
+    app["requiredResourceAccess"][0]["resourceAccess"].append({"id": "write-scope", "type": "Scope"})
+    cli.run.side_effect = [{"tenantId": TENANT}, resource, [app]]
+    with pytest.raises(ValueError, match="덮어쓰지"):
+        prepare_evaluation_reader(cli, TENANT, apply=True)
+
+
 @pytest.mark.parametrize("denied", [False, True])
 def test_historical_cost_reuses_read_query_but_never_back_projects_current_allocation(tmp_path: Path, denied: bool) -> None:
     sid = str(uuid.uuid4())

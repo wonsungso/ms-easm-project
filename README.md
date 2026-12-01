@@ -53,6 +53,8 @@ EASM(Enterprise Agent Service Management)은 **Agent 구성·기록을 읽기 �
 
 ```bash
 umask 077
+repo_dir="/workspaces/ms-easm-project"
+test -f "$repo_dir/pyproject.toml" || { echo "저장소 경로를 확인하세요." >&2; exit 1; }
 cert_dir="$HOME/.config/easm-agent/auth-$(date -u +%Y%m%dT%H%M%SZ)-$$"
 mkdir -p "$HOME/.config/easm-agent"
 mkdir -m 700 "$cert_dir" || exit 1
@@ -61,11 +63,13 @@ openssl req -x509 -newkey rsa:3072 -sha256 -days 90 \
   -keyout "$cert_dir/private-key.pem" -out "$cert_dir/public-cert.pem"
 cat "$cert_dir/private-key.pem" "$cert_dir/public-cert.pem" > "$cert_dir/diagnostic.pem"
 chmod 600 "$cert_dir/private-key.pem" "$cert_dir/diagnostic.pem"
-mkdir -p .easm-agent
-printf '%s\n' "$cert_dir/diagnostic.pem" > .easm-agent/certificate-path
+mkdir -p "$repo_dir/.easm-agent"
+printf '%s\n' "$cert_dir/diagnostic.pem" > "$repo_dir/.easm-agent/certificate-path"
+cd "$cert_dir"
 ```
 
 - **고객 전달:** 프로젝트에 포함된 [**customer-setup.zip**](docs/downloads/customer-setup.zip) 파일과 위에서 만든 **public-cert.pem**을 전달합니다.
+- **ZIP 직접 다운로드:** [https://raw.githubusercontent.com/wonsungso/ms-easm-project/main/docs/downloads/customer-setup.zip](https://raw.githubusercontent.com/wonsungso/ms-easm-project/main/docs/downloads/customer-setup.zip)
 
 ## Step 3. <span style="background-color: #dcffe4; color: #24292f;">[고객사 담당자]</span> <span style="background-color: #ffe8d6; color: #24292f;">[고객 VM]</span> - 진단 앱 등록
 
@@ -101,14 +105,27 @@ printf '%s\n' "$cert_dir/diagnostic.pem" > .easm-agent/certificate-path
 
 Python 3.11 이상·Azure CLI·Bash와 구독 역할 설정·Entra 동의 권한이 필요합니다. **진단 앱에는 Owner·Contributor를 부여하지 않습니다.**
 
-받은 [**customer-setup.zip**](docs/downloads/customer-setup.zip)을 압축 해제합니다.
+**Azure CLI가 없는 Ubuntu/Debian VM:** 아래 [공식 설치](https://learn.microsoft.com/cli/azure/install-azure-cli-linux?pivots=apt)를 먼저 실행합니다. `root` 계정은 `sudo`를 생략합니다. 다른 배포판은 공식 문서의 해당 설치 방법을 사용합니다.
 
 ```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl
+set -o pipefail
+curl -fsSL https://aka.ms/InstallAzureCLIDeb | sudo bash
+az version
+```
+
+`az version`이 정상 출력되면 `bash setup.sh login`을 다시 실행합니다. DNS 오류가 나면 VM의 네트워크·DNS부터 확인합니다.
+
+받은 [**customer-setup.zip**](docs/downloads/customer-setup.zip)을 사용하거나 아래 HTTPS 주소로 다운로드한 뒤 압축을 해제합니다.
+
+```bash
+curl -fL https://raw.githubusercontent.com/wonsungso/ms-easm-project/main/docs/downloads/customer-setup.zip -o customer-setup.zip
 python3 -m zipfile -e customer-setup.zip customer-setup
 cd customer-setup
 ```
 
-- **설정값 입력:** 아래 ID를 고객 환경의 값으로 바꾸어 `setup.json`을 생성합니다.
+- **설정값 입력:** 아래 ID를 고객 환경의 값으로 바꾸어 `setup.json`을 생성합니다. `client_id`는 앱 개요의 **애플리케이션(클라이언트) ID**이며 개체 ID가 아닙니다. `account_name`은 실제 앱 이름과 일치해야 합니다.
 
 ```bash
 cat > setup.json <<'EOF'
@@ -126,19 +143,30 @@ cat > setup.json <<'EOF'
 EOF
 ```
 
-- **권한 설정 실행:** 로그인 후 부여할 권한을 확인하고 적용합니다.
+- **권한 설정 실행:** 로그인 후 적용합니다. 이미 같은 테넌트에 로그인했다면 `login`은 생략합니다.
 
 ```bash
 bash setup.sh login
-bash setup.sh plan --agent365-reader     # 기본 권한·Agent 365 읽기 권한 확인, 변경 없음
 bash setup.sh apply --agent365-reader    # 읽기 권한 부여·관리자 동의 후 setup.json 저장
 ```
+
+`plan`은 선택 사항입니다. 변경 전 계획만 보려면 `bash setup.sh plan --agent365-reader`를 실행합니다. 앱·SP 존재나 권한을 검증하지는 않습니다.
+
+- **Client ID에 해당하는 SP 조회 실패 시:** 설정의 Client ID와 로그인 테넌트를 확인합니다. 기존 앱을 다시 만들거나 다른 SP로 대체하지 않습니다.
+
+```bash
+client_id="$(python3 -c 'import json; print(json.load(open("setup.json"))["client_id"])')"
+az account show --query tenantId -o tsv
+az ad sp show --id "$client_id" --query '{name:displayName,clientId:appId}' -o table
+```
+
+테넌트가 다르면 `setup.json`의 `tenant_id`를 확인하고 `bash setup.sh login`부터 재실행합니다. 올바른 ID로도 조회되지 않으면 관리자에게 앱·SP 존재, 디렉터리 읽기 권한과 생성 직후 전파 상태를 확인받습니다.
 
 - **완료 확인:** 권한 `확인됨`과 `setup.json` 저장 메시지를 확인합니다. 아래는 승인 구독 3개 예시입니다.
 
 ![고객 VM 권한 설정 성공 결과 예시](docs/imgs/20-customer-setup-success.png)
 
-- **Graph 동의 실패 시:** PIM의 **Privileged Role Administrator 또는 Global Administrator** 활성화 후 재실행합니다. Global Reader는 동의할 수 없고, 기존 Azure 역할은 중복 생성하지 않습니다.
+- **Graph 동의 실패 시:** PIM의 **Privileged Role Administrator 또는 Global Administrator** 활성화 후 재실행합니다.
 
 ```bash
 bash setup.sh login --login-resource graph
@@ -199,24 +227,49 @@ bash setup.sh apply --agent365-reader
 
 ### 관리자 실행 명령
 
-1. 고객이 반환한 `setup.json`을 `.easm-agent/setup.json`에 저장합니다.
-2. **Step 2에서 사용한 동일 Codespaces 터미널의 저장소 루트**에서 실행합니다.
+**① 고객 VM에서** Step 4 결과를 복사합니다. 개인키·관리자 인증 정보는 옮기지 않습니다.
 
 ```bash
-# 고객 테넌트에 이미 로그인했다면 생략
-az login --tenant "<고객 테넌트 ID>" --use-device-code --allow-no-subscriptions
+# 현재 위치: /root/customer-setup
+cat setup.json
+```
 
-# 최초 1회 - 조건부 접근용 별도 위임 읽기 앱 확인·준비
-# 앱 생성·관리자 동의 권한이 있는 관리자가 승인 후 실행
-python3 -m scripts.setup_report_reader --tenant-id "<고객 테넌트 ID>" --apply
+**② Step 2에서 사용한 동일 Codespaces 터미널에서 아래 블록을 실행합니다.** 저장소 루트로 이동한 뒤 편집기에 JSON을 붙여 넣고 **Ctrl+S로 저장 → 터미널에서 Enter**를 누릅니다. 파일 탭은 닫지 않아도 됩니다. 기존 파일은 대상 테넌트·앱부터 확인합니다.
+
+경로가 다르면 `ls /workspaces`로 폴더명을 확인하고 아래 경로만 바꿉니다. `.easm-agent/setup.json`은 **저장소 아래 파일**이며 고객 VM·인증서 폴더의 파일과는 다릅니다.
+
+```bash
+(
+set -e
+cd /workspaces/ms-easm-project
+test -f pyproject.toml
+test -f scripts/collect_assessment.py
+mkdir -p .easm-agent
+code .easm-agent/setup.json
+read -r -p "setup.json을 Ctrl+S로 저장한 뒤 여기서 Enter를 누르세요: "
+
+# 저장 후 설정에서 테넌트 ID 읽기
+tenant_id="$(python3 -c 'import json, uuid; print(uuid.UUID(json.load(open(".easm-agent/setup.json", encoding="utf-8-sig"))["tenant_id"]))')"
+python3 -m scripts.certificate_path
+
+# 고객 테넌트에 이미 로그인했다면 생략
+az login --tenant "$tenant_id" --use-device-code --allow-no-subscriptions
+
+# 승인된 관리자가 조건부 접근·평가 읽기 앱 준비 - 기존 동일 구성 재사용
+python3 -m scripts.setup_report_reader --tenant-id "$tenant_id" --apply --include-copilot-evaluations
 
 # 수집은 이 명령 하나로 실행
 python3 -m scripts.collect_assessment
+)
 ```
 
-Step 2 인증서 경로는 자동으로 찾으며 암호만 입력합니다. Windows에서는 `python -m scripts.collect_assessment`를 사용합니다. `--clean-output`은 **새 결과 검증 후 기존 보고서만 삭제**합니다.
+Step 2 인증서 경로는 자동으로 찾으며 암호만 입력합니다. Windows에서는 `python -m scripts.collect_assessment`를 사용합니다.
 
-보고서 읽기 앱은 비밀 없는 단일 테넌트 앱이며 위임 권한 `AgentIdentity.Read.All`·`Policy.Read.All`만 사용합니다. 같은 이름의 승인된 앱은 재사용하고 Client ID를 `.easm-agent/report-reader.json`에 저장합니다. 수집 중 표시되는 기기 코드로 관리자 인증을 완료합니다. **진단 SP에는 관리자 역할을 주지 않습니다.**
+`[입력 대기]`에서는 인증서 암호를 입력합니다(화면에 표시 안 됨). 실제 수집은 `[3/4]`에서 시작하며 15초마다 경과시간을 출력합니다. 경과시간은 완료율·API 성공을 뜻하지 않습니다.
+
+인증서 경로 오류는 `.easm-agent/certificate-path`를 확인합니다. 파일이 여러 개면 앱에 업로드한 공개 인증서와 일치하는 `diagnostic.pem`의 절대경로를 기록합니다. 인증서를 임의 재생성하거나 최신 파일로 추정하지 않습니다.
+
+경로·JSON 오류 시 중단합니다. 조건부 접근 읽기 앱은 `AgentIdentity.Read.All`·`Policy.Read.All`, 별도 평가 읽기 앱은 `CopilotStudio.MakerOperations.Read`만 사용합니다. 표시되는 기기 코드로 각각 인증합니다. 평가 앱은 사용자 동의를 사용하며 테넌트 전체 동의를 추가하지 않습니다. **진단 SP에는 관리자 역할을 주지 않습니다.**
 
 | 자동 수행 | 실행 신원·조건 |
 | --- | --- |
@@ -230,7 +283,7 @@ Codespaces는 `.devcontainer` 준비가 완료되어야 합니다. 관리자 사
 
 평가 API 권한 거부 시 `evaluation_cli`·`evaluation_project`의 기존 승인 CLI로 한 번 재시도합니다. 429·일시 장애도 재시도하지만, 실제 권한·라이선스 부재는 사유·판정 보류로 남깁니다. 권한은 자동 추가하지 않습니다.
 
-기존 평가 읽기는 `MakerOperations.Read`가 동의된 앱의 `--evaluation-client-id`를 지정할 수 있습니다. 새 Codespaces에서는 Windows의 CLI 경로·로그인이 이어지지 않습니다. 호환성과 인증이 확인되지 않은 CLI를 대신 실행하지 않으며 평가 읽기 실패는 부분 수집으로 기록합니다.
+읽기 앱 설정은 `.easm-agent/report-reader.json`·`.easm-agent/copilot-evaluation-reader.json`에 저장하며 같은 테넌트의 다음 수집에서 재사용합니다. 평가 읽기는 Windows CLI 없이 Codespaces의 기기 코드 인증으로 실행합니다. 앱을 직접 지정하려면 `--evaluation-client-id`를 사용합니다. 권한·사용자 동의·Agent 접근이 없으면 실패를 그대로 기록합니다.
 
 ![Codespaces 점검·수집 완료 예시](docs/imgs/21-codespaces-collection-success.png)
 

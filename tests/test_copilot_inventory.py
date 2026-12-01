@@ -217,7 +217,7 @@ def test_permission_denied_retries_verified_cli_once_and_preserves_failure(compl
 @pytest.mark.parametrize("evaluation_tenant", [TENANT, OTHER])
 def test_dedicated_evaluation_reader_is_separate_and_tenant_checked(evaluation_tenant: str) -> None:
     agent = row(STUDIO, "Copilot Studio")
-    agent["harness"] = "GitHub Copilot"
+    agent["harness"] = "Standard"
     inventory_session, evaluation_session = Mock(), Mock()
     inventory_session.request.return_value = response(page([agent]))
     evaluation_session.request.return_value = response({"value": []})
@@ -245,6 +245,20 @@ def test_dedicated_evaluation_reader_is_separate_and_tenant_checked(evaluation_t
     assert inventory_session.request.call_count == 1
     inventory_session.close.assert_called_once()
     evaluation_session.close.assert_called_once()
+
+
+def test_dedicated_reader_does_not_expand_evaluation_scope_to_other_harnesses() -> None:
+    agent = row(STUDIO, "Copilot Studio")
+    agent["harness"] = "GitHub Copilot"
+    inventory_session, evaluation_session = Mock(), Mock()
+    inventory_session.request.return_value = response(page([agent]))
+    with patch("easm_agent.azure.requests.Session", side_effect=[inventory_session, evaluation_session]):
+        result = export_inventory(
+            TENANT, credential(), approved=True, include_evaluations=True,
+            evaluation_credential=credential(),
+        )
+    assert result.completed and result.agents[0].evaluation_read is None
+    evaluation_session.request.assert_not_called()
 
 
 def test_unknown_origin_preserves_raw_value_without_classification(tmp_path: Path) -> None:

@@ -237,11 +237,15 @@ Graph v1.0 상세의 `elementDetails[].elements[].definition`은 JSON 문자열�
 | `python -m scripts.collect_assessment` | 관리자 API 내보내기 - 기존 Step 2 인증서의 진단 SP 수집 - 평가·보고서 생성 |
 | `--clean-output` | 새 결과·보고서 해시 검증 후 기존 출력만 정리. 실패 시 기존 출력 유지 |
 | `--temporary-certificate` | 승인된 진단 앱 소유 관리자 전용. 일회성 공개 인증서 추가·정리, 저장소 밖 개인키 정리 |
-| `--evaluation-client-id` | 별도로 승인된 기존 평가 읽기 앱 지정 |
+| `--evaluation-client-id` | 별도로 승인된 기존 평가 읽기 앱 지정. 미지정 시 같은 테넌트의 `.easm-agent/copilot-evaluation-reader.json` 재사용 |
 | `--conditional-access-client-id` | `AgentIdentity.Read.All`·`Policy.Read.All`이 동의된 별도 관리자 공개 클라이언트. 같은 테넌트의 로컬 읽기 앱 설정도 재사용 |
 | `--evaluation-cli`·`--evaluation-project` | 검증된 공식 CLI와 정확한 Agent 연결의 평가 읽기 지정 |
 
 통합 스크립트는 리소스 배포·역할 부여·새 평가 실행을 하지 않습니다. 새 환경·DLP 증적과 겹치는 과거 조회는 대체하고, 다른 원천은 기존 조회 시각을 유지하여 보존합니다. 원래 증적 파일은 덮어쓰지 않습니다.
+
+관리자 전용 `scripts.setup_report_reader --apply --include-copilot-evaluations --tenant-id "<tenant-id>"`는 조건부 접근 앱과 별도 Power Platform 평가 읽기 앱을 준비합니다. 평가 앱은 공식 리소스 SP(`8578e004-a5c6-46e7-913e-12f58912df43`)의 활성 `CopilotStudio.MakerOperations.Read` Scope ID를 조회합니다. 비밀 없는 단일 테넌트 공개 클라이언트·정확한 위임 권한 구성이 일치할 때만 기존 앱을 재사용합니다. 평가용 테넌트 전체 동의는 추가하지 않으며 기기 코드로 현재 사용자가 인증·동의합니다. Codespaces에서 이 권한을 가진 토큰의 기존 평가 GET과 정상 빈 목록 반환을 확인했습니다. 조회 대상은 기존과 같은 `Standard` harness이며 다른 harness로 범위를 확장하지 않습니다. 사용자 정책·Agent 접근·서비스 가용성에 따른 실패는 그대로 기록합니다.
+
+통합 수집은 관리자 읽기·진단 SP 인증·수집·결과 검증을 구분합니다. 인증서 암호의 `[입력 대기]`와 실제 수집을 분리하며, 수집 프로세스 실행 중에만 15초 간격 경과시간을 출력합니다. API 성공·완료율은 추정하지 않습니다.
 
 조건부 접근은 `/v1.0/servicePrincipals/microsoft.graph.agentIdentity`와 `/beta/identity/conditionalAccess/policies`를 분리하여 읽으며 호출 전 위임 범위를 확인합니다. Azure CLI의 Microsoft 소유 앱에 임의 범위를 요청하여 `AADSTS65002`가 발생하면 재시도 대신 별도 읽기 앱을 준비합니다. 관리자 동의 뒤에는 전파 확인 GET만 제한적으로 반복하고 동의를 반복 전송하지 않습니다. [정책 읽기 권한](https://learn.microsoft.com/en-us/graph/api/conditionalaccessroot-list-policies?view=graph-rest-beta)·[Agent ID 읽기 권한](https://learn.microsoft.com/en-us/graph/api/agentidentity-list?view=graph-rest-1.0)을 따릅니다.
 

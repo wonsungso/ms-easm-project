@@ -24,16 +24,17 @@
 ```bash
 # 저장소 루트 - .easm-agent/setup.json의 새 테스트 앱·테넌트·구독 확인 후 실행
 bash scripts/setup.sh login
-bash scripts/setup.sh plan --agent365-reader
 bash scripts/setup.sh apply --agent365-reader
 
-python3 -m scripts.setup_report_reader --tenant-id "<테스트 테넌트 ID>" --apply
+tenant_id="$(python3 -c 'import json, uuid; print(uuid.UUID(json.load(open(".easm-agent/setup.json", encoding="utf-8-sig"))["tenant_id"]))')"
+python3 -m scripts.setup_report_reader --tenant-id "$tenant_id" --apply --include-copilot-evaluations
 python3 -m scripts.collect_assessment --output-dir output/manual-test
 ```
 
+- `plan --agent365-reader`는 변경 전 계획을 볼 때만 선택 실행합니다. 실제 앱·SP 조회는 `apply`에서 수행합니다.
 - 기존 Foundry 읽기 역할은 범위·권한이 일치하면 재사용합니다. 기존 진단 앱의 권한은 변경하지 않습니다.
 - 보고서 읽기 앱은 기존의 정확히 같은 승인 구성이면 재사용합니다. 이번에 새로 만든 앱인지 확인하기 전 삭제하지 않습니다.
-- **현재 데모의 정상 수집 결과를 새 인증 환경의 성공으로 간주하지 않습니다.** Copilot 평가 읽기 앱·CLI는 별도 준비가 필요할 수 있습니다. 새 평가 실행 없이 조회 실패를 그대로 확인합니다.
+- **현재 데모의 정상 수집 결과를 새 인증 환경의 성공으로 간주하지 않습니다.** 별도 평가 읽기 앱은 기기 코드로 인증하며 Windows CLI가 필요하지 않습니다. 새 평가 실행 없이 조회 실패를 그대로 확인합니다.
 - 테스트 종료 시 새 Client ID를 확인한 뒤 `bash scripts/setup.sh cleanup-plan`으로 대상만 조회합니다. 실제 정리는 새 테스트 앱·할당만 대상으로 하며, 공유 역할·기존 읽기 앱·데모·기존 Codespaces는 삭제하지 않습니다.
 - 이 절차는 아직 새 Codespaces에서 실행한 결과가 아니라 **사용자 수동 검증 절차**입니다.
 

@@ -10,10 +10,12 @@ import os
 import subprocess
 import sys
 import uuid
-from collections.abc import Callable
-from contextlib import ExitStack
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import Event, Thread
+from time import monotonic
 
 from azure.core.exceptions import AzureError
 from azure.identity import CertificateCredential
@@ -33,6 +35,25 @@ FRESH_ADMIN_SOURCES = {"powerplatform.environments", "powerplatform.dlp_policies
 
 def run_child(command: list[str], environment: dict[str, str] | None = None) -> int:
     return subprocess.run([sys.executable, *command], cwd=ROOT, env=environment, check=False).returncode
+
+
+@contextmanager
+def collection_progress() -> Iterator[None]:
+    finished = Event()
+    started = monotonic()
+
+    def heartbeat() -> None:
+        while not finished.wait(15):
+            elapsed = int(monotonic() - started)
+            print(f"  수집 프로세스 실행 중... 경과 {elapsed}초 - API 조회·평가·보고서 생성", flush=True)
+
+    worker = Thread(target=heartbeat, name="collection-progress")
+    worker.start()
+    try:
+        yield
+    finally:
+        finished.set()
+        worker.join()
 
 
 def retain_admin_sources(paths: list[Path], directory: Path) -> list[Path]:
@@ -78,6 +99,13 @@ def export_admin_evidence(
         ("export_dlp_policies.py", "admin_evidence_files", ["--approved"]),
     ):
         target = directory / (script.removesuffix(".py") + ".json")
+        labels = {
+            "export_copilot_inventory.py": "Copilot 인벤토리·기존 평가",
+            "export_report_evidence.py": "조건부 접근",
+            "export_admin_environments.py": "Power Platform 환경",
+            "export_dlp_policies.py": "DLP 정책",
+        }
+        print(f"  관리자 읽기: {labels[script]} - 인증 안내가 나오면 로그인을 완료하세요.", flush=True)
         status = runner([
             str(root / "scripts" / script), "--tenant-id", tenant,
             "--output", str(target), *options,
@@ -125,6 +153,12 @@ def run_collection(args: argparse.Namespace, root: Path = ROOT, runner: Runner =
         raise ValueError("기존 인증서와 일회성 인증서 옵션은 함께 사용할 수 없습니다.")
     settings = load_settings(args.config)
     evaluation_client = args.evaluation_client_id or settings.evaluation_client_id
+    evaluation_reader_path = root / ".easm-agent" / "copilot-evaluation-reader.json"
+    if evaluation_client is None and evaluation_reader_path.is_file():
+        evaluation_reader = json.loads(evaluation_reader_path.read_text(encoding="utf-8"))
+        if str(uuid.UUID(evaluation_reader["tenant_id"])) != setup["tenant_id"]:
+            raise ValueError("로컬 평가 읽기 앱의 테넌트가 진단 설정과 다릅니다.")
+        evaluation_client = str(uuid.UUID(evaluation_reader["evaluation_client_id"]))
     conditional_access_client = args.conditional_access_client_id or settings.conditional_access_client_id
     reader_path = root / ".easm-agent" / "report-reader.json"
     if conditional_access_client is None and reader_path.is_file():
@@ -144,7 +178,7 @@ def run_collection(args: argparse.Namespace, root: Path = ROOT, runner: Runner =
     previous_source = latest_raw(args.output_dir)
     directory = root / ".easm-agent" / "collection" / datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     directory.mkdir(parents=True, exist_ok=False)
-    print("관리자 API 읽기 증적을 자동 준비합니다. Azure 수집은 진단 SP로 분리합니다.", flush=True)
+    print("[1/4] 관리자 API 읽기 증적 준비. Azure 수집은 진단 SP로 분리합니다.", flush=True)
     files = export_admin_evidence(
         root, setup["tenant_id"], directory, runner, previous_admin_files=settings.admin_evidence_files,
         evaluation_client_id=evaluation_client,
@@ -165,12 +199,15 @@ def run_collection(args: argparse.Namespace, root: Path = ROOT, runner: Runner =
     config = directory / "collection.json"
     config.write_text(json.dumps(values, ensure_ascii=False, indent=2), encoding="utf-8")
     with ExitStack() as stack:
+        print("[2/4] 진단 SP 인증서 준비·인증 확인 중...", flush=True)
         if args.temporary_certificate:
             environment = stack.enter_context(TemporaryCertificate(setup))
         else:
             certificate = args.certificate_path or resolve_certificate_path(root)
             password = os.environ.get("AZURE_CLIENT_CERTIFICATE_PASSWORD")
             if password is None:
+                print("[입력 대기] Step 2 인증서 암호를 입력하세요. 입력 문자는 화면에 표시되지 않습니다.",
+                      flush=True)
                 password = getpass.getpass("Step 2 인증서 암호 (암호가 없으면 Enter): ")
             credential = stack.enter_context(CertificateCredential(
                 tenant_id=setup["tenant_id"], client_id=setup["client_id"],
@@ -189,9 +226,13 @@ def run_collection(args: argparse.Namespace, root: Path = ROOT, runner: Runner =
                    "--output-dir", str(args.output_dir)]
         if args.criteria:
             command += ["--criteria", str(args.criteria)]
-        status = runner(command, environment)
+        print("[3/4] 진단 SP 수집 시작 - API 조회·평가·보고서 생성 중 15초마다 경과시간을 표시합니다.",
+              flush=True)
+        with collection_progress():
+            status = runner(command, environment)
         if status not in (0, 2):
             raise RuntimeError("진단 SP 수집 실패. 기존 출력은 삭제하지 않았습니다.")
+    print("[4/4] 새 결과 파일·해시 검증 중...", flush=True)
     source = latest_raw(args.output_dir)
     if source is None or source == previous_source:
         raise RuntimeError("새 수집 결과 JSON을 찾을 수 없습니다.")

@@ -10,12 +10,63 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 
 from easm_agent.models import AdminEvidenceExport, AdminReadResult, Settings
-from scripts.collect_assessment import output_files, retain_admin_sources, run_collection
+from scripts.collect_assessment import (
+    collection_progress,
+    output_files,
+    retain_admin_sources,
+    run_collection,
+)
 
 TENANT = "00000000-0000-4000-8000-000000000001"
 CLIENT = "00000000-0000-4000-8000-000000000002"
 PRINCIPAL = "00000000-0000-4000-8000-000000000003"
 NOW = datetime(2026, 11, 29, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_progress_reports_elapsed_time_and_stops_on_exit(
+    capsys: pytest.CaptureFixture[str], fails: bool,
+) -> None:
+    signal = Mock()
+    signal.wait.side_effect = [False, True]
+    with patch("scripts.collect_assessment.Event", return_value=signal), patch(
+        "scripts.collect_assessment.monotonic", side_effect=[100, 115],
+    ):
+        if fails:
+            with pytest.raises(RuntimeError, match="read failed"), collection_progress():
+                raise RuntimeError("read failed")
+        else:
+            with collection_progress():
+                pass
+    signal.set.assert_called_once_with()
+    assert signal.wait.call_args_list[0].args == (15,)
+    text = capsys.readouterr().out
+    assert "실행 중" in text
+    assert "경과 15초" in text
+    assert "완료" not in text
+
+
+def test_local_evaluation_reader_rejects_another_tenant_before_exports(tmp_path: Path) -> None:
+    setup = tmp_path / "setup.json"
+    setup.write_text(json.dumps({
+        "tenant_id": TENANT, "client_id": CLIENT, "principal_id": PRINCIPAL,
+    }), encoding="utf-8")
+    local = tmp_path / ".easm-agent" / "copilot-evaluation-reader.json"
+    local.parent.mkdir()
+    local.write_text(json.dumps({
+        "tenant_id": "00000000-0000-4000-8000-000000000099", "evaluation_client_id": CLIENT,
+    }), encoding="utf-8")
+    args = argparse.Namespace(
+        setup_file=setup, temporary_certificate=False, certificate_path=None,
+        config=tmp_path / "config.yaml", evaluation_client_id=None,
+    )
+    with patch("scripts.collect_assessment.AzureCLI") as cli, patch(
+        "scripts.collect_assessment.load_settings", return_value=Settings(),
+    ), patch("scripts.collect_assessment.export_admin_evidence") as export:
+        cli.return_value.run.return_value = {"tenantId": TENANT}
+        with pytest.raises(ValueError, match="평가 읽기 앱의 테넌트"):
+            run_collection(args, root=tmp_path)
+    export.assert_not_called()
 
 
 def test_output_cleanup_refuses_open_office_documents(tmp_path: Path) -> None:
@@ -89,11 +140,15 @@ def test_unified_collection_uses_existing_certificate_and_cleans_only_after_succ
         evaluation_project=tmp_path / "connected-project" if configured_retry else None,
     )
     reader_client = "00000000-0000-4000-8000-000000000004"
+    evaluation_reader_client = "00000000-0000-4000-8000-000000000005"
     if configured_retry:
         reader_path = tmp_path / ".easm-agent" / "report-reader.json"
         reader_path.parent.mkdir(parents=True)
         reader_path.write_text(json.dumps({
             "tenant_id": TENANT, "conditional_access_client_id": reader_client,
+        }), encoding="utf-8")
+        reader_path.with_name("copilot-evaluation-reader.json").write_text(json.dumps({
+            "tenant_id": TENANT, "evaluation_client_id": evaluation_reader_client,
         }), encoding="utf-8")
     with patch("scripts.collect_assessment.AzureCLI", return_value=cli), patch(
         "scripts.collect_assessment.load_settings", return_value=settings,
@@ -123,6 +178,8 @@ def test_unified_collection_uses_existing_certificate_and_cleans_only_after_succ
     assert export.call_args.kwargs["evaluation_cli"] == settings.evaluation_cli
     assert export.call_args.kwargs["evaluation_project"] == settings.evaluation_project
     assert export.call_args.kwargs["conditional_access_client_id"] == (reader_client if configured_retry else None)
+    assert export.call_args.kwargs["evaluation_client_id"] == (evaluation_reader_client if configured_retry else None)
     reloaded = Settings.model_validate(config)
     assert reloaded.evaluation_cli == settings.evaluation_cli
     assert reloaded.evaluation_project == settings.evaluation_project
+    assert reloaded.evaluation_client_id == (evaluation_reader_client if configured_retry else None)

@@ -242,7 +242,7 @@ def export_inventory(
         agents = inventory_pages(http)
         if include_evaluations:
             for agent in agents:
-                if agent.harness == "Standard" or evaluation_credential is not None:
+                if agent.harness == "Standard":
                     agent.evaluation_read = read_evaluations(evaluation_http, agent)
                     if evaluation_cli is not None and evaluation_project is not None and (
                         not agent.evaluation_read.completed and agent.evaluation_read.reason == "permission_denied"
@@ -309,6 +309,9 @@ def main(argv: list[str] | None = None) -> int:
             credential = stack.enter_context(AzureCliCredential(tenant_id=args.tenant_id))
             evaluation_credential = stack.enter_context(DeviceCodeCredential(
                 tenant_id=args.tenant_id, client_id=args.evaluation_client_id,
+                prompt_callback=lambda uri, code, expires: print(
+                    f"Copilot 평가 읽기 사용자 인증: {uri} - 코드 {code} - 만료 {expires}", flush=True,
+                ),
             )) if args.evaluation_client_id else None
             result = export_inventory(
                 args.tenant_id, credential, approved=args.approved, include_evaluations=args.include_evaluations,
