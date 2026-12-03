@@ -1,7 +1,13 @@
 # EASM 거버넌스 진단·수집
 
-EASM(Enterprise Agent Service Management)은 **Agent 구성·기록을 읽기 전용으로 수집**하여 Excel·PPT·JSON을 만듭니다.
-진단 앱은 쓰기·삭제·비밀 조회를 하지 않으며, 권한 설정·배포·정리는 승인된 관리자만 수행합니다.
+EASM(Enterprise Agent Service Management)은 **Agent 구성·기록을 읽기 전용으로 수집**해 Excel·PPT·JSON을 만듭니다. 진단 앱은 쓰기·삭제·비밀 조회를 하지 않습니다.
+
+- [**미대상·수집 불가 수동 확인 가이드**](docs/manual-evidence-guide.md): 41개 항목별 확인 방법과 Bedrock·Snowflake 원본 포털 스크린샷
+- [점검 항목 상세](docs/checklist.md): 항목별 계산 방법·한계
+- [API 참고](docs/api-notes.md): API·권한·평가 기준
+- [PPTX 작성 지침](docs/pptx-skill.md): Excel 근거와 보고서 템플릿 규칙
+- [이기종 에이전트 설정](docs/connected-platforms.md): AWS·Snowflake 연결
+- [개발용 데모](demo/README.md): 고객 진단과 분리된 테스트 환경
 
 ## 지원 Agent 플랫폼
 
@@ -15,36 +21,22 @@ EASM(Enterprise Agent Service Management)은 **Agent 구성·기록을 읽기 �
 
 미제공·조회 실패는 `null`과 사유로 남깁니다. **플랫폼 지원은 41개 항목의 충족을 뜻하지 않습니다.**
 
-| 문서 | 내용 |
-| --- | --- |
-| 아래 Step 1~6 | 준비·연결·수집·결과 확인·정리 |
-| [점검 항목 상세](docs/checklist.md) | 항목별 계산 방식·한계·확인 화면 |
-| [API 참고](docs/api-notes.md) | API·권한·평가·PPT 작성 계약 |
-| [PPTX 작성 지침](docs/pptx-skill.md) | Excel 근거·템플릿 제목 보존·제언 문장 작성 기준 |
-| [이기종 에이전트 설정](docs/connected-platforms.md) | 기존 AWS·Snowflake 워크로드 연결·화면별 설정 |
-| [개발용 데모](demo/README.md) | 개발·검증 전용 테스트 환경. 고객 진단에는 불필요 |
-
 ## 진행 순서
 
-| 순서 | 담당 | 실행 위치 | 할 일 |
-| --- | --- | --- | --- |
-| 1(이기종 선택) | <span style="background-color: #dcffe4; color: #24292f;">[고객사 담당자]</span> | <span style="background-color: #d6f5f2; color: #24292f;">[M365 Admin Center]</span> | 연결 전용 읽기 자격 증명 준비, Agent 365 연결·동기화 |
-| 2 | <span style="background-color: #fff5b1; color: #24292f;">[MS EASM 관리자]</span> | <span style="background-color: #ddf4ff; color: #24292f;">[Codespaces]</span> 터미널 | 인증서 생성, 고객용 ZIP·공개 인증서 전달 |
-| 3 | <span style="background-color: #dcffe4; color: #24292f;">[고객사 담당자]</span> | <span style="background-color: #ffe8d6; color: #24292f;">[고객 VM]</span> 브라우저 - Azure Portal | 진단 앱 등록, 공개 인증서 업로드 |
-| 4 | <span style="background-color: #dcffe4; color: #24292f;">[고객사 담당자]</span> | <span style="background-color: #ffe8d6; color: #24292f;">[고객 VM]</span> Bash 터미널 | 읽기 권한 설정, `setup.json` 반환 |
-| 5 | <span style="background-color: #fff5b1; color: #24292f;">[MS EASM 관리자]</span> | <span style="background-color: #ddf4ff; color: #24292f;">[Codespaces]</span> 터미널·로컬 Excel | 검증·수집, 인터뷰 점수 입력 후 PPT 확정 |
-| 6 | <span style="background-color: #e5dcf7; color: #24292f;">[고객/MS 공동]</span> | <span style="background-color: #ddf4ff; color: #24292f;">[Codespaces]</span> / <span style="background-color: #ffe8d6; color: #24292f;">[고객 VM]</span> | 결과 검토, 권한 회수·키·데이터 정리 |
+1. **고객 · M365 관리 센터:** Bedrock·Snowflake 사용 시 연결·동기화
+2. **MS · Codespaces:** 인증서 생성, ZIP·공개 인증서 전달
+3. **고객 · Azure Portal:** 진단 앱 등록, 공개 인증서 업로드
+4. **고객 · VM Bash:** 읽기 권한 설정, `setup.json` 반환
+5. **MS · Codespaces 및 Excel:** 수집, 인터뷰 점수 입력, PPT 확정
+6. **고객/MS:** 결과 검토, 권한·키·데이터 정리
 
 <a id="step-1"></a>
 
 ## Step 1. <span style="background-color: #dcffe4; color: #24292f;">[고객사 담당자]</span> <span style="background-color: #d6f5f2; color: #24292f;">[M365 Admin Center]</span> - Agent 365 Connected platforms
 
-**AWS·Snowflake 사용 시에만 수행합니다.** [설정 안내](docs/connected-platforms.md)에 따라 연결 전용 읽기 자격 증명을 준비합니다.
-
-[관리 센터](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform)의 **Agents → All Agents → Connected platforms**에서 **Validate → Save → Sync agents**를 실행합니다.
-기존 연결은 재사용하고 Preview 활동 수집은 별도 승인 없이 켜지 않습니다.
-
-`Success`·`Healthy`와 대상 목록을 확인합니다. Step 5 통합 명령은 Agent 365도 읽습니다. 동기화 성공과 API 조회 성공은 별개입니다.
+- **Bedrock·Snowflake에만 해당:** [설정 안내](docs/connected-platforms.md)에 따라 연결 전용 읽기 자격 증명을 준비합니다.
+- [관리 센터](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → **Agents → All Agents → Connected platforms → Validate → Save → Sync agents**. 기존 연결은 재사용하고 Preview 활동 수집은 별도 승인 없이 켜지 않습니다.
+- `Success`·`Healthy`와 대상 목록을 확인합니다. Step 5의 Agent 365 API 조회는 별도 검증입니다.
 
 ## Step 2. <span style="background-color: #fff5b1; color: #24292f;">[MS EASM 관리자]</span> <span style="background-color: #ddf4ff; color: #24292f;">[Codespaces]</span> - 환경·인증서 준비
 
@@ -103,11 +95,9 @@ cd "$cert_dir"
 | Graph 애플리케이션 권한 | `Application.Read.All` | 테넌트, 관리자 동의 필요 |
 | Graph 애플리케이션 권한 | `CopilotPackages.Read.All` | Agent 365 등록부, 관리자 동의·Agent 365 라이선스 필요 |
 
-Python 3.11 이상·Azure CLI·Bash와 구독 역할 설정·Entra 동의 권한이 필요합니다. **진단 앱에는 Owner·Contributor를 부여하지 않습니다.**
-
-고객 측 담당자가 Graph 애플리케이션 권한에 관리자 동의를 부여할 때는 기본 제공 Entra 역할 기준 **Privileged Role Administrator** 또는 **Global Administrator**가 필요합니다. PIM으로 작업 기간에만 활성화할 수 있으며, 구독 Owner만으로는 Graph 관리자 동의를 할 수 없습니다.
-
-**Azure CLI가 없는 Ubuntu/Debian VM:** 아래 [공식 설치](https://learn.microsoft.com/cli/azure/install-azure-cli-linux?pivots=apt)를 먼저 실행합니다. `root` 계정은 `sudo`를 생략합니다. 다른 배포판은 공식 문서의 해당 설치 방법을 사용합니다.
+- **준비:** Python 3.11 이상·Azure CLI·Bash. 진단 앱에는 Owner·Contributor를 부여하지 않습니다.
+- **Graph 관리자 동의:** 고객 담당자가 **Privileged Role Administrator** 또는 **Global Administrator**를 작업 중에만 PIM으로 활성화합니다. 구독 Owner로는 동의할 수 없습니다.
+- **Azure CLI 설치:** 없는 경우 아래 Ubuntu/Debian 명령을 사용합니다. `root`는 `sudo` 생략. 다른 배포판은 [공식 설치 안내](https://learn.microsoft.com/cli/azure/install-azure-cli-linux?pivots=apt)를 따릅니다.
 
 ```bash
 sudo apt-get update
@@ -265,17 +255,10 @@ python3 -m scripts.collect_assessment --require-complete
 )
 ```
 
-Step 2 인증서 경로는 자동으로 찾으며 암호만 입력합니다. Windows에서는 `python -m scripts.collect_assessment --require-complete`를 사용합니다.
-
-**실제 진단에는 `--require-complete`를 사용합니다.** 두 읽기 앱 설정을 먼저 확인하고, Copilot 평가 등 위임 API가 미완료면 진단 SP 수집 전에 중단합니다. Copilot 평가는 대상 에이전트의 기존 평가를 읽을 수 있는 사용자로 인증합니다. 월별 Azure 비용 이력은 이 모드에서 자동 조회하며, 일반 수집에서는 `--report-cost-history`로 요청할 수 있습니다.
-
-새 결과는 수집 이슈가 없고 대상 구독과 월별 비용 이력 검증이 끝나야 출력 폴더에 반영됩니다. 미완료 결과는 `.easm-agent/collection`의 해당 실행에 남고, `--clean-output`을 지정해도 이전 보고서는 보존됩니다. 정상 조회된 빈 Copilot 평가 목록은 권한 오류와 구분합니다.
-
-`[입력 대기]`에서는 인증서 암호를 입력합니다(화면에 표시 안 됨). 실제 수집은 `[3/4]`에서 시작하며 15초마다 경과시간을 출력합니다. 경과시간은 완료율·API 성공을 뜻하지 않습니다.
-
-인증서 경로 오류는 `.easm-agent/certificate-path`를 확인합니다. 파일이 여러 개면 앱에 업로드한 공개 인증서와 일치하는 `diagnostic.pem`의 절대경로를 기록합니다. 인증서를 임의 재생성하거나 최신 파일로 추정하지 않습니다.
-
-경로·JSON 오류 시 중단합니다. 조건부 접근 읽기 앱은 `AgentIdentity.Read.All`·`Policy.Read.All`, 별도 평가 읽기 앱은 `CopilotStudio.MakerOperations.Read`만 사용합니다. 조건부 접근 읽기 앱의 최초 준비에는 별도 위임 권한 관리자 동의가 필요하며, 이미 승인된 동일 구성은 재사용합니다. 표시되는 기기 코드로 각각 인증합니다. 평가 앱은 사용자 동의를 사용하며 테넌트 전체 동의를 추가하지 않습니다. **진단 SP에는 관리자 역할을 주지 않습니다.**
+- **인증서:** Step 2 인증서 경로는 자동으로 찾으며 `[입력 대기]`에서 암호를 입력합니다. 경로 오류 시 `.easm-agent/certificate-path`에 등록된 공개 인증서와 짝인 `diagnostic.pem`의 절대 경로를 확인합니다. 임의로 다시 만들지 않습니다.
+- **완전 수집:** 실제 진단은 `--require-complete`를 사용합니다. 두 읽기 앱·위임 API를 먼저 확인하며, 미완료면 진단 SP 실행 전에 중단합니다. 이 모드는 월별 Azure 비용도 조회합니다. 일반 수집에서는 `--report-cost-history`로 요청합니다. Windows는 위 명령에서 `python3` 대신 `python`을 사용합니다.
+- **실행 상태:** `[3/4]`부터 실제 수집을 시작합니다. 경과시간은 성공률이 아닙니다. 검증이 끝난 결과만 출력 폴더에 반영하며, 미완료 기록은 `.easm-agent/collection`에 남고 이전 보고서는 보존됩니다.
+- **위임 인증:** 조건부 접근은 `AgentIdentity.Read.All`·`Policy.Read.All`과 최초 관리자 동의, Copilot 평가는 별도 앱의 `CopilotStudio.MakerOperations.Read`와 사용자 동의를 사용합니다. 표시되는 기기 코드로 각 앱에 인증합니다. **진단 SP에는 관리자 역할을 주지 않습니다.**
 
 | 자동 수행 | 실행 신원·조건 |
 | --- | --- |
@@ -283,13 +266,8 @@ Step 2 인증서 경로는 자동으로 찾으며 암호만 입력합니다. Win
 | Foundry·Entra·Agent 365·비용·로그·보안 읽기 | Step 4에서 준비한 진단 SP와 기존 인증서. 구독은 setup.json 범위 사용 |
 | 41개 항목 점검·Excel·PPT·JSON 생성 | 미조회·권한 부족·빈 분모는 null·사유 유지. 새 평가 실행·리소스 배포·역할 부여 없음 |
 
-Codespaces는 `.devcontainer` 준비가 완료되어야 합니다. 관리자 사용자의 Copilot·Power Platform 읽기 권한과 라이선스도 별도 확인합니다. 설정·역할만으로 모든 API의 성공을 보장하지 않습니다.
-
-`--temporary-certificate`는 **승인된 진단 앱 소유 관리자 전용**입니다. 임시 공개 인증서를 추가·회수하고 개인키는 저장소 밖에서 보관·정리합니다. 상세 옵션은 [API 참고](docs/api-notes.md#관리자-읽기-내보내기)를 따릅니다.
-
-평가 API 권한 거부 시 `evaluation_cli`·`evaluation_project`의 기존 승인 CLI로 한 번 재시도합니다. 429·일시 장애도 재시도하지만, 실제 권한·라이선스 부재는 사유·판정 보류로 남깁니다. 권한은 자동 추가하지 않습니다.
-
-읽기 앱 설정은 `.easm-agent/report-reader.json`·`.easm-agent/copilot-evaluation-reader.json`에 저장하며 같은 테넌트의 다음 수집에서 재사용합니다. 평가 읽기는 Windows CLI 없이 Codespaces의 기기 코드 인증으로 실행합니다. 앱을 직접 지정하려면 `--evaluation-client-id`를 사용합니다. 권한·사용자 동의·Agent 접근이 없으면 실패를 그대로 기록합니다.
+- **실패 확인:** `.devcontainer` 준비 상태, Copilot·Power Platform 읽기 권한과 라이선스를 확인합니다. 정상 조회된 빈 평가 목록은 권한 오류와 다릅니다. 429·일시 장애는 재시도하며, 권한·라이선스 부재는 사유와 함께 판정을 보류합니다.
+- **인증 옵션:** 읽기 앱 설정은 `.easm-agent/report-reader.json`·`.easm-agent/copilot-evaluation-reader.json`에 저장해 재사용합니다. `--temporary-certificate`는 승인된 진단 앱 소유 관리자만 사용합니다. 평가 앱 지정·승인 CLI 재시도 등은 [API 참고](docs/api-notes.md#관리자-읽기-내보내기)를 따릅니다.
 
 ![Codespaces 점검·수집 완료 예시](docs/imgs/21-codespaces-collection-success.png)
 
@@ -299,9 +277,8 @@ Codespaces는 `.devcontainer` 준비가 완료되어야 합니다. 관리자 사
 | `AI Agent Governance Readiness 진단 결과 보고서 (프로세스·System 통합)_<수집일>.xlsx` | System Evidence 41개 항목·수동 입력·증적, 총 18개 시트 |
 | 같은 보고서명의 `.pptx` | Excel 기반 27장 결과 보고서. 인터뷰 입력 전에는 잠정본 |
 
-기본 PPTX는 **Excel 기반 경영진 보고서**이며 별도 사본을 만들지 않습니다. [템플릿](docs/assessment-report-template.pptx)의 제목·디자인과 [PPTX 작성 지침](docs/pptx-skill.md)을 따릅니다. 근거 시트·셀·인터뷰 원문은 발표자 노트에 기록하며, 수동 입력을 API 검증 결과로 표시하지 않습니다. 자동 생성은 LLM을 호출하지 않으며 지침 변경 시 코드·검증도 함께 수정합니다.
-
-종료 코드: `0` 정상, `2` 부분 수집·판정 보류. 설정·템플릿·쓰기 오류는 실패입니다. `NOT_CHECKED`는 대상 없음·프로젝트 미지정이며 수집을 계속합니다.
+- **PPTX:** 별도 사본 없이 [템플릿](docs/assessment-report-template.pptx)과 [PPTX 작성 지침](docs/pptx-skill.md)에 따라 생성합니다. 발표자 노트에 Excel 근거를 남기며 수동 입력과 API 결과를 구분합니다. LLM을 호출하지 않습니다.
+- **종료 상태:** `0` 정상, `2` 부분 수집·판정 보류. 설정·템플릿·쓰기 오류는 실패입니다. `NOT_CHECKED`는 대상 없음·프로젝트 미지정이며 수집을 계속합니다.
 
 ### 중요 - 인터뷰 입력 후 PPT 재생성
 
@@ -314,14 +291,13 @@ Codespaces는 `.devcontainer` 준비가 완료되어야 합니다. 관리자 사
 | 문서·인용 | `5_문서 실사`, `6_인터뷰 기록` |
 | 수집 증적 | 뒤에 추가되는 `8_수집결과 근거`, `8a_수집 Raw 데이터`, `8b_수집이슈 Raw 데이터`, `8c_필드누락사유` |
 
-API 분자·분모는 수정하지 않습니다. △ 수동 판정과 API 원천은 구분합니다.
+- **API 원천:** `2_SE 원천데이터`의 분자·분모 정의(E열)와 값(F열)은 수정하지 않습니다. K열은 항목 설명, 셀 메모는 수집 상태입니다.
+- **조회 실패:** `2c_수집 매트릭스` Q:R은 `X` 플랫폼과 원인만 표시합니다. `미대상`과 `△`는 플랫폼 열에서 확인합니다. [수동 확인 가이드](docs/manual-evidence-guide.md)에서 클릭 경로와 화면 예시를 확인하세요.
 
-| 순서 | 작업 |
-| --- | --- |
-| 1 | 해당 실행의 Excel을 **다운로드**하여 로컬 Excel로 열기 |
-| 2 | `4_프로세스 점수` F열에 `1`~`5`, G/H/I에 확인한 증적만 `Y`, M에 근거 입력 |
-| 3 | 저장 후 실행 폴더에 **같은 이름으로 덮어쓰기** |
-| 4 | 아래 `deck` 명령 실행 후 인터뷰 완료 수·잠정 표시 확인 |
+1. 해당 실행의 Excel을 내려받아 로컬 Excel에서 엽니다.
+2. `4_프로세스 점수`의 F열에 `1~5`, G/H/I열에 확인한 증적만 `Y`, M열에 근거를 입력합니다.
+3. 실행 폴더에 **같은 이름**으로 저장합니다.
+4. 아래 `deck` 명령을 실행하고 인터뷰 완료 수·잠정 표시를 확인합니다.
 
 ```bash
 easm-agent deck --output-dir output --customer "<고객사명>"
@@ -335,28 +311,17 @@ easm-agent deck --output-dir output --customer "<고객사명>"
 
 ## Step 6. <span style="background-color: #e5dcf7; color: #24292f;">[고객/MS 공동]</span> <span style="background-color: #ddf4ff; color: #24292f;">[Codespaces]</span> / <span style="background-color: #ffe8d6; color: #24292f;">[고객 VM]</span> - 결과 검토·정리
 
-| Excel 시트 | 확인할 내용 |
-| --- | --- |
-| 0_안내 · 1_진단 개요 · 1a_플랫폼 기준 | 진단·라이선스·플랫폼별 ID·구성 상태. 생성·게시·원본 연결 확인은 실행 성공과 별개 |
-| 2_SE 원천데이터 · 2a_월별 추이 · 2b_세부 내역 | 분자·분모, 생성월·구성·Agent 상세, Azure 비용의 현재 인벤토리 매칭 |
-| 2c_수집 매트릭스 | 항목 × 플랫폼 수집 방식과 측정 범위·미측정 사유 |
-| 3_SE 판정 · 3a_단계 신뢰도 | 41개 항목의 등급·충족률·판정 근거, 단계별 판정 수·신뢰도·보정 적용 |
-| 4_프로세스 점수 · 5_문서 실사 · 6_인터뷰 기록 | 인터뷰 54개 점수·문서 확인·인용 입력 |
-| 7_보고서 산출 · 7a_보고서 산출(범위·신뢰도) | 단계 점수·보정, 보고서별 근거, 항목별 측정 범위·신뢰도 |
-| 8_수집결과 근거 | 플랫폼·Agent/리소스·SY·판정으로 필터. 이름·`원본 필드` 링크는 해당 대상의 전체 설정 범위를 선택하여 이동 |
-| 8a_수집 Raw 데이터 | 대상별 필드·값·조회 사유·증적. `원본 레코드` 링크로 하단 원형 보존 표 이동 |
-| 8b_수집이슈 Raw 데이터 · 8c_필드누락사유 | 조회 실패·자료 부족 원인 |
+- **진단 범위:** `0_안내`, `1_진단 개요`, `1a_플랫폼 기준`에서 라이선스·플랫폼별 ID·구성을 확인합니다.
+- **측정과 판정:** `2_SE 원천데이터`·`2a_월별 추이`·`2b_세부 내역`은 수치와 원본 상세, `2c_수집 매트릭스`는 수집 방식과 `X` 원인, `3_SE 판정`·`3a_단계 신뢰도`는 등급과 보정 근거입니다.
+- **보고서와 증적:** `7_보고서 산출`·`7a_보고서 산출(범위·신뢰도)`에서 보고서 수치를, `8_수집결과 근거`부터 `8c_필드누락사유`까지에서 원본 레코드와 조회 실패 사유를 확인합니다.
 
 **수집 방식 표기(2c_수집 매트릭스)**
 
-| 표기 | 의미 |
-| --- | --- |
-| ○ | 자동수집. 승인된 위임 사용자의 API 조회 파일 포함 |
-| △ | 운영자 직접 확인. 해당 항목의 수동 점수를 최종 판정에 반영 |
-| X | 수집 대상이지만 조회 실패·권한 부족·필수 값 미확인으로 값을 확보하지 못함 |
-| 미대상 | 해당 항목·플랫폼을 수집 범위에 포함하지 않음. 적용 대상 없음·범위 밖·현재 수집 경로 없음 |
-
-`측정 플랫폼 수`는 ○+△의 개수이며 Agent 수·충족률과 다릅니다. 미확인은 N/A로 남기고 L2를 부여하지 않습니다.
+- `○`: 자동 수집. 승인된 위임 API 조회를 포함합니다.
+- `△`: 운영자 직접 확인. 승인된 수동 점수를 사용할 수 있습니다.
+- `X`: 수집 대상이지만 권한·오류·필수 값 미확인으로 값을 확보하지 못했습니다.
+- `미대상`: 적용 대상이 없거나 현재 수집 범위·경로 밖입니다.
+- `측정 플랫폼 수`는 `○`와 `△`의 합계이며 Agent 수나 충족률이 아닙니다.
 
 **수동 점수 반영**
 
@@ -364,9 +329,9 @@ easm-agent deck --output-dir output --customer "<고객사명>"
 2. `3_SE 판정`의 같은 항목 **J열(수동 점수)** 에 **1~5 정수** 를 입력합니다.
 3. K열 최종 판정·단계 평균·보고서 점수에 반영됩니다. 하나의 플랫폼만 △여도 **항목 전체 점수** 를 대체합니다.
 
-△ 점수 미입력 또는 X·미대상만 있으면 N/A입니다. △가 없으면 J열 점수는 적용하지 않습니다. `--interview-workbook "<수정한 Excel>"`로 재생성하면 수동 점수·△를 보존하며 API 값은 바꾸지 않습니다.
-
-**자동 판정 L5는 API 구성·기록 충족률 100%, 수동 L5는 운영자의 직접 판정입니다.** 둘 다 조직 성숙도·실제 실행 성공을 입증하지 않습니다. 패키지·Agent ID 단위는 [API 참고](docs/api-notes.md#이기종-agent)를 따릅니다.
+- **점수 미확인:** `△` 점수 미입력 또는 `X`·`미대상`만 있으면 N/A입니다. `△`가 없으면 J열 값을 적용하지 않습니다.
+- **수동 입력 보존:** `--interview-workbook "<수정한 Excel>"`로 재생성하면 수동 점수·`△`를 보존하고 API 값은 바꾸지 않습니다.
+- **L5 해석:** 자동은 API 충족률 100%, 수동은 운영자 판정입니다. 둘 다 조직 성숙도나 실행 성공을 입증하지 않습니다.
 
 ### 종료 후 정리
 
@@ -379,14 +344,10 @@ bash setup.sh cleanup-apply  # 진단 앱·SP·해당 역할 할당 삭제, 미�
 
 - 역할 삭제 확인이 지연되면 `cleanup-plan` 확인 후 `cleanup-apply`를 재실행합니다. 이미 삭제한 앱·SP는 다시 생성하지 않습니다.
 
-| 담당 | 정리할 항목 | 수행 방법 |
-| --- | --- | --- |
-| 고객 | 진단 SP의 Azure 역할 할당 | 승인 구독 IAM의 해당 SP 할당을 먼저 회수하고 잔여 여부 확인 |
-| 고객 | 진단 앱·SP·등록 인증서·Graph 동의 | Entra → 앱 등록 → `easmagent-diagnostic` → **Delete** 후 엔터프라이즈 애플리케이션에서 잔여 여부 확인 |
-| 고객 | Foundry 사용자 지정 역할 정의 | 재사용 계획이 없고 다른 활성·적격 할당도 없을 때만 `EASMAgent Foundry Evidence Reader v2` 삭제 |
-| 고객 | 전달 파일·관리자 세션 | ZIP·공개 인증서 정리, CLI 로그아웃, 임시 PIM 종료 |
-| MS | 개인키·인증서·암호·경로 기록 | Step 2 인증서 폴더와 .easm-agent/certificate-path 정리, 인증 관련 환경변수 해제 |
-| 고객/MS | 보고서·증적·다운로드·공유 사본 | 승인된 보관 기간에 따라 output·evidence·setup.json·공유 사본 폐기. 전용 Codespaces도 불필요하면 삭제 |
+- **고객:** 승인 구독 IAM의 진단 SP 역할을 먼저 회수합니다. Entra에서 진단 앱·SP·인증서·Graph 동의의 잔여 여부를 확인합니다.
+- **Foundry 역할:** 재사용 계획과 다른 활성·적격 할당이 없을 때만 삭제합니다.
+- **인증 자료:** 고객은 전달 ZIP·공개 인증서와 관리자 세션을 정리하고 임시 PIM을 종료합니다. MS는 개인키·암호·인증서 폴더·`.easm-agent/certificate-path`·인증 환경 변수를 정리합니다.
+- **결과 파일:** 승인된 보관 기간에 따라 보고서·증적·다운로드·공유 사본을 폐기합니다.
 
 ## 점검 항목 (System Evidence 41개)
 
@@ -470,14 +431,10 @@ Graph에서 조회 가능한 **등록 패키지**가 대상입니다. 미제공 
 
 ## 개발 참고
 
-| 파일 | 용도 |
-| --- | --- |
-| [criteria.yaml](config/criteria.yaml) | API 지표·분모·증거·한계·Level 규칙. 설치본에도 기본 기준 포함 |
-| [custom-config.yaml](config/custom-config.yaml) | 선택 수집 설정: `workers`·`projects`. 없어도 기본 수집 가능 |
-| [고객 권한 설정 ZIP](docs/downloads/customer-setup.zip) | 권한 설정·정리용 4개 파일. 변경 후 `python -m scripts.package_customer_setup`으로 갱신 |
-| [Excel 템플릿](docs/assessment-result-template.xlsx) / [PPT 템플릿](docs/assessment-report-template.pptx) | 평가 기준·보고서 서식 |
-
-별도 설정은 `easm-agent collect --criteria <기준.yaml> --config <고객설정.yaml>`로 지정하며, 파일이 없거나 YAML이 잘못되면 오류로 종료합니다. 기준 문장·규칙을 바꿀 때는 `python -m scripts.merge_assessment --source docs/assessment-result-template.xlsx --output <갱신할-템플릿.xlsx>`로 **별도 파일**을 만들어 검토한 뒤 교체합니다. 검사는 `python -m pytest -q`, `python -m ruff check src scripts demo tests`입니다.
+- [평가 기준](config/criteria.yaml)·[선택 수집 설정](config/custom-config.yaml)은 `collect --criteria <기준.yaml> --config <고객설정.yaml>`로 지정합니다. 잘못된 파일은 오류로 종료합니다.
+- [고객용 ZIP](docs/downloads/customer-setup.zip)은 `python -m scripts.package_customer_setup`으로 갱신합니다.
+- [Excel 템플릿](docs/assessment-result-template.xlsx)·[PPT 템플릿](docs/assessment-report-template.pptx): 기준 변경 시 `python -m scripts.merge_assessment --source docs/assessment-result-template.xlsx --output <갱신할-템플릿.xlsx>`로 별도 파일을 만들어 검토 후 교체합니다.
+- **검사:** `python -m pytest -q`, `python -m ruff check src scripts demo tests`.
 
 <details>
 <summary>Excel·PPT 보고서만 다시 만들기</summary>

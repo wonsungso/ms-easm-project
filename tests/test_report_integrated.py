@@ -149,6 +149,19 @@ def test_current_workbook_preserves_reference_metrics_and_graded_totals(tmp_path
     assert list(grades) == list(criteria["items"])
     assert list(grades.values()) == list(range(5, 46))
     assert [cached[MATRIX].cell(row + 3, 1).value for row in grades.values()] == list(grades)
+    scope = cached["7a_보고서 산출(범위·신뢰도)"]
+    assert cached[MATRIX]["B7"].value == cached[GRADES]["D4"].value == cached[RAW]["D4"].value == "수집 항목"
+    assert cached[MATRIX]["D7"].value == "측정 대상"
+    assert cached["8_수집결과 근거"]["D3"].value == "수집 항목"
+    for index, (code, row) in enumerate(grades.items()):
+        raw_row = raw_row_for_grade(row)
+        name = cached[RAW].cell(raw_row, 4).value
+        assert name == cached[MATRIX].cell(row + 3, 2).value == cached[GRADES].cell(row, 4).value
+        assert (scope.cell(57 + index, 2).value, scope.cell(57 + index, 3).value) == (code, name)
+        if cached[GRADES].cell(row, 26).value != "metric_only":
+            assert f"분모: {cached[MATRIX].cell(row + 3, 4).value}" == cached[RAW].cell(raw_row + 1, 5).value
+            assert cached[RAW].cell(raw_row, 5).value.startswith("분자: ")
+            assert cached[RAW].cell(raw_row, 11).value not in (None, name, "수집 전")
     for name, first, last in ((RAW, 5, 86), (MATRIX, 8, 48), (GRADES, 5, 45), ("2a_월별 추이", 5, 10)):
         assert len({book[name].row_dimensions[row].height for row in range(first, last + 1)}) == 1
     for row, style in ((5, "thin"), (8, "medium"), (9, "thin"), (15, "medium")):
@@ -797,6 +810,26 @@ def test_builder_unsupported_identity_fields_are_not_marked_automatically_collec
     assert platform_scope("DS-SY-06", True, data=data)["P2"] == "미대상"
 
 
+def test_matrix_exception_note_uses_platform_reasons_without_reporting_success() -> None:
+    from easm_agent.report_integrated import matrix_exception_note
+
+    finding = Finding(
+        se_code="DM-SY-01", scope="partial", level="N/A", rationale="test", reason="permission_denied",
+        measurement=AssessmentMeasurement(complete=False, targets=[
+            TargetAssessment(subject="test", status="unknown", observed={
+                "platform": "SnowflakeAI", "field_reason": "feature_unavailable",
+            }),
+        ]),
+    )
+    assert matrix_exception_note({"P3": "○", "P5": "미대상", "P6": "△"}, finding, {}) == ("-", "-")
+    assert matrix_exception_note({"P3": "○", "P5": "미대상", "P6": "X"}, finding, {}) == (
+        "Snowflake", "기능 미제공",
+    )
+    assert matrix_exception_note({"P3": "X", "P5": "△", "P6": "X"}, finding, {}) == (
+        "Foundry · Snowflake", "Foundry: 필수 정보 미확인 / Snowflake: 기능 미제공",
+    )
+
+
 def test_matrix_sheet_shows_real_platform_breakdown_and_reconciles_unmapped_identities(tmp_path: Path) -> None:
     from easm_agent.models import (
         AgentEvidence,
@@ -836,8 +869,10 @@ def test_matrix_sheet_shows_real_platform_breakdown_and_reconciles_unmapped_iden
     matrix = book[MATRIX]
     assert matrix["E10"].value == "○" and matrix["F10"].value == "○" and matrix["G10"].value == "○"
     assert matrix["H10"].value == "미대상"
-    assert "P1 1/1 · P2 0/0 · P3 1/1" in matrix["Q10"].value
-    assert "미귀속 1건 중 충족 0건" in matrix["Q10"].value
+    assert (matrix["Q10"].value, matrix["R10"].value) == ("-", "-")
+    assert matrix.column_dimensions["Q"].width == matrix.column_dimensions["R"].width == 15
+    assert book[RAW].column_dimensions["K"].width == 65
+    assert not any(cell.comment for column in "QR" for cell in matrix[column])
     platform = book["1a_플랫폼 기준"]
     assert platform["M5"].value == (
         "=COUNTIF(INDEX('2c_수집 매트릭스'!$E$8:$K$33,0,"
@@ -1010,7 +1045,8 @@ def test_registry_summary_labels_and_source_notes_follow_saved_criteria(tmp_path
         measurement=AssessmentMeasurement(numerator=1, denominator=1, complete=True),
     )], path)
     book = load_workbook(path)
-    assert book[RAW]["K5"].value == "Agent 365 등록부 API 기준"
+    assert "관리 목록" in book[RAW]["K5"].value
+    assert book[RAW]["K5"].comment.text == "Agent 365 등록부 API 기준"
     assert "공통 등록부" in book["1_진단 개요"]["D29"].value
     assert "DM-SY-01" not in book["1_진단 개요"]["D24"].value
     assert "BI-SY-14" not in book["1_진단 개요"]["D27"].value
@@ -1226,8 +1262,8 @@ def test_expanded_rows_inherit_headers_and_status_styles_without_live_values() -
     assert copy(grades[f"J{descriptive}"].fill) == copy(grades[f"K{descriptive}"].fill)
     assert grades[f"M{descriptive}"].value == criteria["items"]["OE-SY-32"]["limit"]
     assert grades[f"M{first}"].value == "수집 전"
-    assert matrix[f"R{first+3}"].value == "미확인"
-    assert matrix[f"R{descriptive+3}"].value == METRIC_ONLY
+    assert matrix[f"R{first+3}"].value == "-"
+    assert matrix[f"R{descriptive+3}"].value == "-"
     assert all(matrix[f"{column}{first+3}"].value is None for column in "MNOP")
     for name, address, anchor in (
         (MATRIX, f"E{first+3}:K{last+3}", f"E{first+3}"),

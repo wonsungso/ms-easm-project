@@ -581,7 +581,7 @@ def _resource_assessment_rows(data: Collection, findings: list[Finding]) -> list
             identity = target_identity(data, target)
             rows.append({
                 "플랫폼": identity.platform, "Agent·리소스 이름": identity.name,
-                "SY 코드": finding.se_code, "점검 항목": title,
+                "SY 코드": finding.se_code, "수집 항목": title,
                 "대상 판정": STATUSES[target.status],
                 "확인한 설정·값": settings_text(redact(target.observed)),
                 "사유·한계": "\n".join(filter(None, [
@@ -596,7 +596,7 @@ def _resource_assessment_rows(data: Collection, findings: list[Finding]) -> list
         if finding.measurement is None or not finding.measurement.targets:
             rows.append({
                 "플랫폼": "미확인", "Agent·리소스 이름": "대상별 증적 없음",
-                "SY 코드": finding.se_code, "점검 항목": title,
+                "SY 코드": finding.se_code, "수집 항목": title,
                 "대상 판정": "미확인", "항목 등급": grade,
                 "사유·한계": finding.rationale, "증적 ID": finding.evidence_refs,
             })
@@ -915,10 +915,11 @@ def write_workbook(
     result_rows = populate_integrated(book, data, findings) if integrated else _result_sheet(
         book, data, findings, resources,
     )
+    item_header = "수집 항목" if integrated else "점검 항목"
     details = [
         {
             "SY 코드": item.code, "진단 영역": item.area or DOMAINS.get(item.code, ("",))[0],
-            "점검 항목": item.title + (
+            item_header: item.title + (
                 " (Azure 세부 점검)" if item.code in copilot_codes else ""
             ), "조회 상태": item.status,
             "조회 제한 사유": readable(item.reason) if item.reason else "해당 없음",
@@ -935,7 +936,7 @@ def write_workbook(
         status, summary = collection_summary(data, finding)
         details.append({
             "SY 코드": finding.se_code, "진단 영역": SE_AREAS.get(finding.se_code[:2], ""),
-            "점검 항목": SE_NAMES.get(finding.se_code, finding.se_code), "조회 상태": status,
+            item_header: SE_NAMES.get(finding.se_code, finding.se_code), "조회 상태": status,
             "조회 제한 사유": readable(finding.reason) if finding.reason else "해당 없음",
             "수집 구성 요약": readable(summary),
             "구성 값·건수": {
@@ -948,7 +949,7 @@ def write_workbook(
     details.sort(key=lambda item: result_rows.get(item["SY 코드"], float("inf")))
     if integrated:
         for detail in details:
-            detail["점검 항목"] = definitions[detail["SY 코드"]]["title"]
+            detail[item_header] = definitions[detail["SY 코드"]]["title"]
     evidence_metrics: dict[str, list[EvidenceMetric]] = {}
     if integrated:
         for item in supplemental_metrics(data, criteria):
@@ -1017,7 +1018,7 @@ def write_workbook(
     summary_start = 3
     if integrated:
         resource_view = _table(book, DETAILS_TITLE, [
-            "플랫폼", "Agent·리소스 이름", "SY 코드", "점검 항목", "대상 판정", "확인한 설정·값",
+            "플랫폼", "Agent·리소스 이름", "SY 코드", item_header, "대상 판정", "확인한 설정·값",
             "사유·한계", "항목 등급", "범위", "증적 ID", "원본 필드", "대상 식별자",
         ], ({key: value for key, value in row.items() if not key.startswith("_")}
             for row in resource_view_rows), start_row=3, integrated=True)
@@ -1029,7 +1030,7 @@ def write_workbook(
             start_row=summary_start - 1, end_row=summary_start - 1, start_column=1, end_column=12,
         )
     proposals_sheet = _table(book, DETAILS_TITLE, [
-        "SY 코드", "진단 영역", "점검 항목", "조회 상태", "조회 제한 사유",
+        "SY 코드", "진단 영역", item_header, "조회 상태", "조회 제한 사유",
         "수집 구성 요약", "구성 값·건수", "검증 한계", "증적 ID",
         "Agent 365 교차검증", "교차검증 범위·결과", "교차검증 증적",
     ], details, sheet=resource_view, start_row=summary_start, integrated=integrated)
@@ -1058,7 +1059,7 @@ def write_workbook(
     proposals_sheet.print_title_rows = "1:3"
     explanations = (
         "판정 시트와 연결되는 System Evidence 항목 코드",
-        "항목이 속한 진단 영역", "조회한 Azure 구성 점검 항목의 이름",
+        "항목이 속한 진단 영역", "원천데이터에 표시된 수집 항목의 이름",
         "실제 조회 상태. 등급이나 개선 필요 여부를 뜻하지 않음",
         "권한·기능·대상 없음 등 조회를 제한한 사유",
         "실제 조회된 설정과 건수를 읽기 쉽게 요약한 값",

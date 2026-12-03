@@ -97,7 +97,7 @@ GUIDE_TEXT = {
           "DP-SY-20의 연결 조건·모집단은 별도이며 인벤토리 합계로 대체하지 않습니다.",
     "C10": "2_SE 원천데이터에서 API 분자·분모·추출 시각·미확인 사유를 확인합니다. "
            "2a는 생성월·구성 상태·Azure 비용, 2b는 관측 대상별 설정 내역입니다.",
-    "C11": "26개 항목 × 7개 플랫폼 수집 방식(○ · △ · X · 미대상), 측정 모집단·미확인 사유를 확인합니다. "
+    "C11": "26개 항목 × 7개 플랫폼 수집 방식(○ · △ · X · 미대상), 측정 대상(분모)·미확인 사유를 확인합니다. "
            "△ 항목의 수동 점수는 3_SE 판정 J열에 입력합니다.",
     "C12": "26개 API 항목의 구성·기록 충족률과 L1~L5 판정 근거를 확인합니다. "
            "△ 항목은 J열의 1~5 수동 점수를 반영하며, 미입력·X·미대상은 N/A입니다.",
@@ -419,6 +419,13 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
                 cell.value = "X"
     matrix.column_dimensions["B"].width = 35
     matrix.column_dimensions["D"].width = 35
+    for column in "QR":
+        dimension = matrix.column_dimensions[column]
+        dimension.width = 15
+        dimension.min = dimension.max = column_index_from_string(column)
+        for cell in matrix[column]:
+            if cell.comment:
+                cell.comment = None
     matrix.column_dimensions["AA"].hidden = True
     for matrix_row in matrix_rows:
         cell = matrix[f"D{matrix_row}"]
@@ -433,7 +440,7 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
     raw.column_dimensions.group("L", "N", hidden=True)
     for column, width in {
         "A": 11, "B": 6, "C": 9, "D": 32, "E": 46, "F": 13,
-        "G": 15, "H": 48, "I": 21, "J": 15, "K": 24,
+        "G": 15, "H": 48, "I": 21, "J": 15, "K": 65,
     }.items():
         dimension = raw.column_dimensions[column]
         dimension.width = width
@@ -457,7 +464,8 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
         if config:
             label = config.get("numerator") if offset == 0 else config.get("denominator")
             if label:
-                raw[f"E{row}"] = label
+                prefix = f"{('분자', '분모')[offset]}: " if len(definitions) > 26 else ""
+                raw[f"E{row}"] = prefix + label
         for column in ("M", "N"):
             raw[f"{column}{row}"].font = copy(value.font)
         if offset == 0 and (code in COLLECTION_METHODS or config):
@@ -547,12 +555,12 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
         row = 57 + index if index < 26 else 94 + index - 26
         if index >= 26:
             _copy_row_style(scope_sheet, 82, row, values=True)
-            scope_sheet[f"B{row}"] = code
-            for column, source in zip("CDE", "BOT", strict=True):
+            for column, source in zip("DE", "OT", strict=True):
                 source_ref = f"'{MATRIX}'!{source}{grade_row + 3}"
                 scope_sheet[f"{column}{row}"] = (
                     f'=IF(ISNUMBER({source_ref}),{source_ref},"미확인")' if column == "D" else f"={source_ref}"
                 )
+        scope_sheet[f"B{row}"], scope_sheet[f"C{row}"] = code, book[RAW][f"D{raw_row_for_grade(grade_row)}"].value
         boundary = code in lifecycle_boundaries if lifecycle_boundaries else (
             index == len(codes) - 1 or index == 25 or code[:2] != codes[index + 1][:2]
         )
@@ -605,7 +613,7 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
         report[f"C{row}"] = "월별 원천의 생성·등록·배포 확인"
     report.column_dimensions["F"].width = 45
     report.column_dimensions["G"].width = 90
-    scope_sheet["C56"] = "항목"
+    scope_sheet["C56"] = "수집 항목"
     scope_sheet["E56"] = "확인 상태"
     scope_ranges = [(57, 82)] + ([(94, 93 + len(codes) - 26)] if len(codes) > 26 else [])
     ranges_d = ",".join(f"D{first}:D{last}" for first, last in scope_ranges)
@@ -690,7 +698,7 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
     details["F24"] = "0이면 전체 인벤토리와 일치"
     details["A26"] = "표4. Copilot 구성 점검 - 실제 노출·조치 기록 아님"
     for column, label in zip("ABCDEF", (
-        "점검 항목", "점검 대상 (건)", "조건 충족 (건)", "조건 미충족 (건)", "충족 비율", "측정 근거·한계",
+        "수집 항목", "측정 대상 (건)", "조건 충족 (건)", "조건 미충족 (건)", "충족 비율", "측정 근거·한계",
     ), strict=True):
         details[f"{column}27"] = label
     for row in range(28, 33):
@@ -723,10 +731,62 @@ def is_integrated(book: Workbook) -> bool:
 
 
 PLATFORM_CODES = ("P1", "P2", "P3", "P4", "P5", "P6", "P7")
+PLATFORM_NAMES = dict(zip(PLATFORM_CODES, (
+    "Copilot Studio", "Agent Builder", "Foundry", "ChatGPT Enterprise", "Bedrock", "Snowflake", "Claude Enterprise",
+), strict=True))
 # Power Platform environment-level items: measured per environment, shared by Copilot Studio (P1) and Agent Builder (P2).
 POWER_PLATFORM_CODES = ("DM-SY-01", "DS-SY-05", "BI-SY-12")
 # Entra Agent ID-level items: decomposable by real identity-to-agent correlation (Copilot entra_agent_id, Foundry blueprint tags).
 IDENTITY_CODES = ("DS-SY-06", "OE-SY-24", "OE-SY-25")
+
+
+def matrix_exception_note(
+    markers: dict[str, str], finding: Finding | None, identity_map: dict[str, str],
+) -> tuple[str, str]:
+    labels = {
+        "permission_denied": "조회 권한 부족", "license_missing": "라이선스 필요",
+        "feature_unavailable": "기능 미제공", "not_found": "필수 정보 미확인", "error": "조회 오류",
+    }
+    origins = {"copilot_studio": "P1", "agent_builder": "P2", "foundry": "P3",
+               "AmazonBedrock": "P5", "SnowflakeAI": "P6"}
+    reasons: dict[str, set[str]] = {}
+    if finding and finding.measurement:
+        for target in finding.measurement.targets:
+            if target.status != "unknown":
+                continue
+            origin = target.observed.get("platform")
+            platform = (origins.get(origin) if isinstance(origin, str) else None) or identity_map.get(
+                target.subject.casefold()
+            )
+            reason_code = target.observed.get("field_reason")
+            reason = labels.get(reason_code) if isinstance(reason_code, str) else None
+            if platform and reason:
+                reasons.setdefault(platform, set()).add(reason)
+    failed: list[str] = []
+    causes: dict[str, list[str]] = {}
+    for platform, marker in markers.items():
+        if marker != "X":
+            continue
+        name = PLATFORM_NAMES[platform]
+        failed.append(name)
+        known = reasons.get(platform, set())
+        reason = "·".join(sorted(known)) or (
+            labels.get(finding.reason, "필수 정보 미확인")
+            if finding and not {"○", "△"}.intersection(markers.values()) else "필수 정보 미확인"
+        )
+        causes.setdefault(reason, []).append(name)
+    if not failed:
+        return "-", "-"
+    return " · ".join(failed), " / ".join(
+        reason if len(causes) == 1 else f"{'·'.join(names)}: {reason}" for reason, names in causes.items()
+    )
+
+
+def set_matrix_exception(
+    sheet: Worksheet, row: int, markers: dict[str, str], finding: Finding | None, identity_map: dict[str, str],
+) -> None:
+    for column, value in zip("QR", matrix_exception_note(markers, finding, identity_map), strict=True):
+        sheet[f"{column}{row}"] = value
 
 
 def identity_platform_map(data: Collection) -> dict[str, str]:
@@ -1050,12 +1110,64 @@ def prepare_assessment_template(book: Workbook, criteria: dict[str, Any]) -> Non
     normalize_system_row_heights(book)
 
 
+SYSTEM_ITEM_PURPOSES = {
+    "DM-SY-01": "관리 목록에서 각 Agent를 구별하고 어디서 언제 등록됐는지 확인합니다.",
+    "DM-SY-02": "외부 연결 시각이 아니라 Bedrock·Snowflake 원본의 생성 시각을 확인합니다.",
+    "DM-SY-03": "등록된 Agent를 업무 용도별로 찾을 수 있도록 분류가 입력됐는지 봅니다.",
+    "DM-SY-04": "관리자가 목록에서 Agent를 알아볼 수 있도록 이름이 입력됐는지 봅니다.",
+    "DS-SY-05": "환경별로 어떤 커넥터를 함께 사용할 수 있는지 정한 데이터 정책이 적용됐는지 봅니다.",
+    "DS-SY-06": "Agent가 어디에서 만들어져 어떤 경로로 중앙 등록부에 들어왔는지 확인합니다.",
+    "DS-SY-07": "Agent의 응답에 쓰는 모델이나 요청 처리 방식이 기록돼 있는지 확인합니다.",
+    "DS-SY-08": "서비스에 접근할 수 있는 네트워크나 Agent를 사용할 수 있는 사람의 범위가 제한됐는지 봅니다.",
+    "DS-SY-09": "Agent가 도구를 실행하거나 커넥터를 사용할 때 승인·동의가 필요한지 확인합니다.",
+    "DS-SY-10": "외부 연결 주소가 HTTPS인지, 주소 자체에 인증정보가 들어 있지 않은지 확인합니다.",
+    "DS-SY-11": "외부 Agent를 실행하는 방식(Bedrock) 또는 엔진 식별자(Snowflake)를 확인합니다.",
+    "BI-SY-12": "등록만 된 Agent와 게시·배포 상태가 기록된 Agent를 구별합니다.",
+    "BI-SY-13": "테스트 평가를 완료한 기록이 있는지 봅니다. 결과 합격 여부는 판단하지 않습니다.",
+    "BI-SY-14": "관리자가 Agent 사용을 차단했는지 여부를 등록부에서 구별할 수 있는지 봅니다.",
+    "BI-SY-15": "모델 배포에 활성 콘텐츠 필터가 연결됐는지 봅니다. 실제 차단 테스트는 아닙니다.",
+    "BI-SY-16": "Agent의 버전이나 게시 시각을 확인해 어떤 버전이 사용되는지 추적할 수 있는지 봅니다.",
+    "BI-SY-17": "Agent가 무슨 일을 하는지 설명하거나 어떻게 동작할지 지시한 기록이 있는지 봅니다.",
+    "BI-SY-18": "조직 전체 또는 일부에 배포되는지, 일부라면 대상도 함께 지정됐는지 봅니다.",
+    "BI-SY-19": "등록 목록뿐 아니라 개별 Agent의 유형·허용 대상·버전도 조회되는지 확인합니다.",
+    "DP-SY-20": "중앙에서 보는 Agent를 배포 신원, 청사진 또는 외부 원본과 연결할 수 있는지 봅니다.",
+    "DP-SY-21": "같은 연결에서 동일한 외부 Agent가 중복 등록됐는지 확인합니다.",
+    "DP-SY-22": "외부 원본 상태가 Published인지 봅니다. 게시 요청 승인 여부는 아닙니다.",
+    "DP-SY-23": "중앙 등록부 갱신 시각과 구별되는 외부 원본의 최종 수정 시각을 확인합니다.",
+    "OE-SY-24": "운영 책임자를 찾을 수 있도록 Agent에 소유자가 기록됐는지 확인합니다.",
+    "OE-SY-25": "사용 허용, 배포, 공유 대상을 구분하고 사용자와 그룹을 나눠 볼 수 있는지 봅니다.",
+    "OE-SY-26": "같은 테넌트의 서로 다른 두 시점에서 등록 데이터를 비교할 수 있는지 봅니다.",
+    "OE-SY-27": "서비스가 누구를 어떤 방식으로 인증하고 권한을 부여하는지 설정값을 봅니다.",
+    "OE-SY-28": "AI 계정마다 문제를 감지할 활성 경보가 연결돼 있는지 확인합니다.",
+    "OE-SY-29": "경보가 발생하면 작업 그룹을 통해 알림을 받을 대상이 지정됐는지 봅니다.",
+    "OE-SY-30": "데이터가 처리되는 지역과, 해당하는 경우 로그를 보존하는 기간을 확인합니다.",
+    "OE-SY-31": "사용 설정된 조건부 액세스 정책이 Agent ID를 명시적으로 대상으로 삼는지 봅니다.",
+    "OE-SY-32": "최근 30일 활성 사용자 수가 반환됐는지 봅니다. 사용자 수가 0이어도 반환된 값입니다.",
+    "OE-SY-33": "Agent 사용 허용 범위가 일부 사용자·그룹 또는 없음으로 제한됐는지 봅니다.",
+    "OE-SY-34": "외부 Agent의 Bedrock 런타임 또는 Snowflake DB·스키마로 추적할 수 있는지 봅니다.",
+    "OT-SY-35": "등록부의 생성·수정 시각이 올바른 순서인지 봅니다. 외부 원본 시각은 별도입니다.",
+    "OT-SY-36": "AI 비용 중 공유 추정이 아니라 하나의 Agent에 연결할 수 있는 금액을 확인합니다.",
+    "OT-SY-37": "구독에 AI 위협 방지와 보안 태세 관리 및 민감 데이터 검색이 설정됐는지 봅니다.",
+    "OT-SY-38": "구독에 예산과 실제 지출·예측 지출 알림이 모두 설정됐는지 확인합니다.",
+    "OT-SY-39": "최근 30일 세션 수를 반환한 Agent의 비율을 봅니다. 세션 합계는 아닙니다.",
+    "OT-SY-40": "최근 30일 예외 건수를 반환한 Agent의 비율을 봅니다. 장애율은 아닙니다.",
+    "OT-SY-41": "최근 30일 실행 시간을 반환한 Agent의 비율을 봅니다. 가동률은 아닙니다.",
+}
+
+
 def configure_system_rows(book: Workbook, criteria: dict[str, Any]) -> None:
     """Keep summary anchors stable; append a second grade/matrix item block as needed."""
     from easm_agent.report_template import collection_method
 
     definitions = criteria["items"]
     grades, matrix, raw = (book[name] for name in (GRADES, MATRIX, RAW))
+    raw["D4"], raw["E4"] = "수집 항목", "측정값 설명 (분자·분모)"
+    extended = len(definitions) > 26
+    if extended:
+        raw["K4"] = "비고 (항목 설명)"
+    matrix["B7"], matrix["D7"] = "수집 항목", "측정 대상"
+    matrix["Q7"], matrix["R7"] = "수집 불가(X) 플랫폼", "수집 불가(X) 원인"
+    grades["D4"] = "수집 항목"
     legacy = {code: row for code, row in system_rows(book).items() if row <= LAST_LEGACY_GRADE}
     if len(legacy) != 26 or not legacy.keys() <= definitions.keys():
         raise ValueError("통합 템플릿의 기존 SY 26개 코드가 평가 기준과 다릅니다.")
@@ -1090,21 +1202,23 @@ def configure_system_rows(book: Workbook, criteria: dict[str, Any]) -> None:
             for sheet, source, target in ((grades, 30, row), (matrix, 33, matrix_row),
                                           (raw, 55, raw_row), (raw, 56, raw_row + 1)):
                 _copy_row_style(sheet, source, target)
+        title = definition["title"]
         grades[f"A{row}"], grades[f"B{row}"], grades[f"D{row}"], grades[f"Z{row}"] = (
-            code, stage, definition["title"], classification,
+            code, stage, title, classification,
         )
         if code in types:
             grades[f"C{row}"] = raw[f"B{raw_row}"] = raw[f"B{raw_row+1}"] = types[code]
         grades[f"E{row}"] = definition.get("product") or grades[f"E{row}"].value or collection_method(code, definition)
         matrix[f"A{matrix_row}"], matrix[f"B{matrix_row}"], matrix[f"C{matrix_row}"] = (
-            f"='{GRADES}'!A{row}", definition["title"], stage,
+            f"='{GRADES}'!A{row}", title, stage,
         )
-        matrix[f"D{matrix_row}"], matrix[f"Q{matrix_row}"] = definition.get("denominator", METRIC_ONLY), definition["limit"]
+        matrix[f"D{matrix_row}"] = definition.get("denominator", METRIC_ONLY)
+        matrix[f"Q{matrix_row}"], matrix[f"R{matrix_row}"] = "-", "-"
         for inner in (raw_row, raw_row + 1):
             raw[f"A{inner}"], raw[f"C{inner}"] = code, stage
             if raw[f"K{inner}"].value is None:
                 raw[f"K{inner}"] = "수집 전"
-        raw[f"D{raw_row}"] = definition["title"]
+        raw[f"D{raw_row}"], raw[f"D{raw_row+1}"] = title, None
         if classification == "metric_only":
             metric = criteria.get("report_items", {}).get(code, definition)
             unit = metric.get("unit", "ratio")
@@ -1117,20 +1231,23 @@ def configure_system_rows(book: Workbook, criteria: dict[str, Any]) -> None:
             grades[f"G{row}"].number_format = _unit_format(unit)
             grades[f"H{row}"] = grades[f"H{row}"].value or "수집 전"
             grades[f"M{row}"] = definition["limit"]
-            matrix[f"R{matrix_row}"] = METRIC_ONLY
         else:
             unit = _measurement_unit(code, definition)
             for offset, label in enumerate(("numerator", "denominator")):
                 if label in definition:
                     raw[f"E{raw_row+offset}"] = definition[label]
                 _raw_unit(raw, raw_row + offset, unit)
+            matrix[f"D{matrix_row}"] = definition.get("denominator", matrix[f"D{matrix_row}"].value)
             grades[f"F{row}"] = definition["levels"]["L3"]
             for idx, level in enumerate(("L1", "L2", "L3", "L4", "L5"), 16):
                 grades.cell(row, idx).value = definition["levels"][level]
             conditions = {rule["level"]: rule["when"]["coverage"] for rule in definition["rules"]}
             grades[f"N{row}"], grades[f"O{row}"] = conditions["L3"]["gte"], conditions["L4"]["gte"]
             grades[f"M{row}"] = grades[f"M{row}"].value or "수집 전"
-            matrix[f"R{matrix_row}"] = matrix[f"R{matrix_row}"].value or "미확인"
+            if extended:
+                raw[f"K{raw_row}"] = SYSTEM_ITEM_PURPOSES.get(code, title)
+                raw[f"K{raw_row+1}"] = None
+                raw[f"K{raw_row}"].comment = raw[f"K{raw_row+1}"].comment = None
         matrix[f"S{matrix_row}"] = matrix[f"S{matrix_row}"].value or "미확인"
         matrix[f"T{matrix_row}"] = matrix[f"T{matrix_row}"].value or "수집 전"
     grades.column_dimensions["Z"].hidden = True
@@ -1422,10 +1539,10 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
             scope.update({key: value[0] for key, value in provider_status.items()})
             for col, platform in zip("EFGHIJK", PLATFORM_CODES, strict=True):
                 put(MATRIX, f"{col}{matrix_row}", scope[platform])
-            for col, result in (("Q", " - ".join(filter(None, (provider_note, limit)))),
-                                ("R", METRIC_ONLY), ("S", "높음" if value is not None else "미확인"),
+            for col, result in (("S", "높음" if value is not None else "미확인"),
                                 ("T", note), ("Z", f'=A{matrix_row}&" "&B{matrix_row}')):
                 put(MATRIX, f"{col}{matrix_row}", result)
+            set_matrix_exception(book[MATRIX], matrix_row, scope, finding, identity_map)
             if value is None:
                 low_confidence_rows.append(matrix_row)
             continue
@@ -1477,10 +1594,12 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
             put(RAW, f"F{number}", status_label if value is None and len(rows) > 26 else value)
             put(RAW, f"I{number}", row_extracted)
             put(RAW, f"J{number}", "EASM 자동화 모듈")
-            put(RAW, f"K{number}", note)
+            if len(rows) > 26:
+                book[RAW][f"K{number}"].comment = Comment(redact(note)[:30000], "EASM") if note else None
+            else:
+                put(RAW, f"K{number}", note)
             _raw_unit(book[RAW], number, unit, currency)
             if config:
-                put(RAW, f"D{number}", config["title"] if offset == 0 else None)
                 method = collection_method(code, config)
                 if row <= LAST_LEGACY_GRADE and not config.get("registry_check") and any(
                     package.platform in ("AmazonBedrock", "SnowflakeAI") for package in data.agent365_packages
@@ -1522,73 +1641,6 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
         put(MATRIX, f"P{matrix_row}", (
             sum(target.status == "unknown" for target in measured.targets) if measured else None
         ))
-        if row >= FIRST_EXTRA_GRADE and not config.get("registry_check"):
-            put(MATRIX, f"Q{matrix_row}", " - ".join((
-                provider_note or "별도 원천 집계 - 플랫폼별 증적 미확인", config["limit"],
-            )))
-        elif config:
-            put(MATRIX, f"B{matrix_row}", config["title"])
-            put(MATRIX, f"D{matrix_row}", config["denominator"])
-            breakdown = platform_breakdown(code, finding, identity_map, config)
-            unattributed = unattributed_total = 0
-            if code in IDENTITY_CODES and measured:
-                tracked = [target for target in measured.targets if target.status != "excluded"]
-                unattributed_total = sum(identity_map.get(target.subject.lower()) is None for target in tracked)
-                unattributed = sum(
-                    target.status == "compliant" and identity_map.get(target.subject.lower()) is None
-                    for target in tracked
-                )
-            if config.get("copilot_inventory_check") and measured:
-                tracked = [target for target in measured.targets if target.status != "excluded"
-                           and target.observed.get("platform") == "unclassified_copilot"]
-                unattributed_total = len(tracked)
-                unattributed = sum(target.status == "compliant" for target in tracked)
-            copilot_breakdown = " · ".join(
-                f"{platform} {breakdown[platform][0]}/{breakdown[platform][1]}"
-                for platform in PLATFORM_CODES if breakdown[platform]
-            )
-            copilot_breakdown += (
-                f" · 도구 미분류 {unattributed}/{unattributed_total}" if unattributed_total else ""
-            )
-            copilot_notes = {
-                "owner": "Copilot 소유자 존재 / Azure 4개 메타데이터",
-                "authentication": "Copilot 인증 방식 / Azure 관리 ID·역할·키",
-                "model": "Copilot 모델·오케스트레이션 / Azure 배포 모델 구성",
-                "access": "Copilot 인증·공유 제한 / Azure 인바운드 경계",
-                "connector_consent": "Copilot 사용자 동의 / MCP 실행 승인 (다른 통제)",
-                "security": "Copilot 위험 구성 3종 / Azure 보안 권고",
-                "publishing": "Copilot 게시 시각 / Foundry 버전 (승인 아님)",
-                "evaluation": "Copilot 기존 평가 GET(응답 검증 범위) 또는 실제 검토 화면의 평가 없음 / Foundry 프로젝트",
-                "blueprint": "Copilot Studio 실제 Agent ID 연결 / Azure 청사진 대조",
-                "region": "Copilot 관리 환경 지역만 / Azure 지역·workspace 보존",
-            }
-            excluded_reasons = sorted({
-                target.reason for target in measured.targets
-                if target.status == "excluded" and target.reason
-            }) if measured else []
-            copilot_note = copilot_notes.get(config.get("copilot_inventory_check"), "")
-            if excluded_reasons:
-                copilot_note += " - " + " · ".join(excluded_reasons)
-            connected_check = config.get("connected_inventory_check")
-            put(MATRIX, f"Q{matrix_row}", (
-                "Agent 365 공통 등록부 - " + copilot_breakdown + " - " + config["limit"]
-                if config.get("registry_check") else
-                "P1·P2 Power Platform 환경 공통 측정 (Agent 단위 분해 아님, P3~P7 해당 없음)"
-                if code in POWER_PLATFORM_CODES else
-                copilot_note + " - " + copilot_breakdown
-                if config.get("copilot_inventory_check") else
-                "플랫폼별 원본 필드 충족률 - " + copilot_breakdown
-                if connected_check else
-                "Azure AI·Foundry 전용 측정 범위 (P3만 해당, 나머지 플랫폼 해당 없음)"
-                if code not in IDENTITY_CODES else
-                "Entra Agent ID 귀속 기준 플랫폼별 분해 (Agent Builder 신원 필드 미적용, P4~P7은 현재 진단 범위 밖)"
-                + (f" - {breakdown_text}" if (breakdown_text := " · ".join(
-                    f"{platform} {breakdown[platform][0]}/{breakdown[platform][1]}"
-                    for platform in ("P1", "P2", "P3") if breakdown[platform]
-                )) else "")
-                + (f" - 플랫폼 미귀속 {unattributed_total}건 중 충족 {unattributed}건은 합계에서 제외"
-                   if unattributed_total else "")
-            ))
         scope_map = (
             dict.fromkeys(PLATFORM_CODES, "미대상") if row >= FIRST_EXTRA_GRADE and not config.get("registry_check") else
             platform_scope(code, ready, config, finding, data)
@@ -1604,34 +1656,19 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
         if row >= FIRST_EXTRA_GRADE:
             scope_map.update({key: value[0] for key, value in provider_status.items()})
         automatic_reviews = []
+        displayed_markers = {}
         for column, platform in zip("EFGHIJK", PLATFORM_CODES, strict=True):
             existing = book[MATRIX][f"{column}{matrix_row}"].value
             value = "△" if existing in ("E", "△") else scope_map[platform]
             put(MATRIX, f"{column}{matrix_row}", value)
+            displayed_markers[platform] = value
             if existing not in ("E", "△") and value == "△":
                 automatic_reviews.append(column)
         put(MATRIX, f"AA{matrix_row}", ",".join(automatic_reviews) or None)
         put(MATRIX, f"Z{matrix_row}", f'=A{matrix_row}&" "&B{matrix_row}')
-        external = [
-            target for target in measured.targets
-            if target.observed.get("source") == "agent365_catalog"
-        ] if measured else []
-        if external and row < FIRST_EXTRA_GRADE:
-            external_note = (
-                "Agent 365 등록 패키지 분기: " + config.get("connected_inventory_check", "필수 필드 미제공")
-                + " - 원본 플랫폼 통제 실효성·실행 이력으로 추론하지 않음"
-            )
-            reasons = sorted({target.reason for target in external if target.reason})
-            if reasons:
-                external_note += " - " + " · ".join(reasons)
-            put(MATRIX, f"Q{matrix_row}", str(book[MATRIX][f"Q{matrix_row}"].value or "")
-                + " · P5·P6 " + external_note)
         put(MATRIX, f"L{matrix_row}",
             f'=COUNTIF(E{matrix_row}:K{matrix_row},"○")+COUNTIF(E{matrix_row}:K{matrix_row},"△")')
-        scope = finding.scope if finding else None
-        put(MATRIX, f"R{matrix_row}", {
-            "partial": "일부 범위", "in_scope": "진단 범위", "out_of_scope": "범위 밖",
-        }.get(scope or "", "미확인"))
+        set_matrix_exception(book[MATRIX], matrix_row, displayed_markers, finding, identity_map)
         if not ready:
             low_confidence_rows.append(matrix_row)
     # p.9 III "항목별 측정 범위 · 신뢰도" table surfaces up to the first 10 non-"높음" rows, in order.
