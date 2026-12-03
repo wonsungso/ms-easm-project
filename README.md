@@ -105,6 +105,8 @@ cd "$cert_dir"
 
 Python 3.11 이상·Azure CLI·Bash와 구독 역할 설정·Entra 동의 권한이 필요합니다. **진단 앱에는 Owner·Contributor를 부여하지 않습니다.**
 
+고객 측 담당자가 Graph 애플리케이션 권한에 관리자 동의를 부여할 때는 기본 제공 Entra 역할 기준 **Privileged Role Administrator** 또는 **Global Administrator**가 필요합니다. PIM으로 작업 기간에만 활성화할 수 있으며, 구독 Owner만으로는 Graph 관리자 동의를 할 수 없습니다.
+
 **Azure CLI가 없는 Ubuntu/Debian VM:** 아래 [공식 설치](https://learn.microsoft.com/cli/azure/install-azure-cli-linux?pivots=apt)를 먼저 실행합니다. `root` 계정은 `sudo`를 생략합니다. 다른 배포판은 공식 문서의 해당 설치 방법을 사용합니다.
 
 ```bash
@@ -269,7 +271,7 @@ Step 2 인증서 경로는 자동으로 찾으며 암호만 입력합니다. Win
 
 인증서 경로 오류는 `.easm-agent/certificate-path`를 확인합니다. 파일이 여러 개면 앱에 업로드한 공개 인증서와 일치하는 `diagnostic.pem`의 절대경로를 기록합니다. 인증서를 임의 재생성하거나 최신 파일로 추정하지 않습니다.
 
-경로·JSON 오류 시 중단합니다. 조건부 접근 읽기 앱은 `AgentIdentity.Read.All`·`Policy.Read.All`, 별도 평가 읽기 앱은 `CopilotStudio.MakerOperations.Read`만 사용합니다. 표시되는 기기 코드로 각각 인증합니다. 평가 앱은 사용자 동의를 사용하며 테넌트 전체 동의를 추가하지 않습니다. **진단 SP에는 관리자 역할을 주지 않습니다.**
+경로·JSON 오류 시 중단합니다. 조건부 접근 읽기 앱은 `AgentIdentity.Read.All`·`Policy.Read.All`, 별도 평가 읽기 앱은 `CopilotStudio.MakerOperations.Read`만 사용합니다. 조건부 접근 읽기 앱의 최초 준비에는 별도 위임 권한 관리자 동의가 필요하며, 이미 승인된 동일 구성은 재사용합니다. 표시되는 기기 코드로 각각 인증합니다. 평가 앱은 사용자 동의를 사용하며 테넌트 전체 동의를 추가하지 않습니다. **진단 SP에는 관리자 역할을 주지 않습니다.**
 
 | 자동 수행 | 실행 신원·조건 |
 | --- | --- |
