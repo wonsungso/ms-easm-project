@@ -2,7 +2,11 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from easm_agent.agent365_grading import REGISTRY_CHECKS, REGISTRY_PROFILES
+from easm_agent.agent365_grading import (
+    AUTOMATIC_REGISTRY_CHECKS,
+    REGISTRY_CHECKS,
+    REGISTRY_PROFILES,
+)
 from easm_agent.api_grading import PROFILE, Measurement, measurements
 from easm_agent.models import AssessmentMeasurement, Collection, Finding
 from easm_agent.provenance import assessment_provenance
@@ -48,7 +52,7 @@ def readiness(data: Collection, config: dict[str, Any]) -> str | None:
         }
         if set(data.subscriptions) - excluded - set(data.facts.get(key, [])):
             return f"일부 구독의 API 목록 수집 미완료: {key}"
-    if config.get("requires") not in ("entra", "tenant"):
+    if config.get("requires") not in ("entra", "tenant", "report_evidence"):
         if not data.facts.get("inventory_complete"):
             return "구독 인벤토리 수집 미완료"
         if config.get("agent_denominator") and not data.facts.get("agent_inventory_complete"):
@@ -71,6 +75,13 @@ def evaluate(
         raise ValueError("공통 등록부 항목의 구성·메타데이터 정의가 일치하지 않습니다.")
     if profile == PROFILE and any(item.get("registry_check") for item in criteria["items"].values()):
         raise ValueError("공통 등록부 항목의 grading_profile이 올바르지 않습니다.")
+    if profile in REGISTRY_PROFILES and any(
+        config.get("registry_check") is not None
+        and (config["registry_check"] != AUTOMATIC_REGISTRY_CHECKS[code]
+             or config.get("classification", "graded") != "graded" or config.get("requires") != "tenant")
+        for code, config in criteria["items"].items() if code in AUTOMATIC_REGISTRY_CHECKS
+    ):
+        raise ValueError("자동 등록부 항목의 구성·메타데이터 정의가 일치하지 않습니다.")
     if policy_facts:
         raise ValueError("policy_facts는 API 구성 등급의 입력으로 사용할 수 없습니다. API 조회값을 사용하세요.")
     observed = measurements(data, criteria, conventions)
@@ -80,9 +91,15 @@ def evaluate(
     data.facts["grading_profile"] = profile
     data.assessment_provenance = assessment_provenance(criteria, conventions, provenance_origin)
     for code, config in criteria["items"].items():
+        classification = config.get("classification", "graded")
         measurement: Measurement = observed[code]
-        issues = [row for row in data.issues
-                  if row.collector == "collection_startup" or row.collector in config.get("collectors", [])]
+        uses_report_evidence = config.get("requires") == "report_evidence"
+        issues = [
+            row for row in data.issues if (
+                row.collector == "report_evidence" and row.target == code if uses_report_evidence else
+                row.collector == "collection_startup" or row.collector in config.get("collectors", [])
+            )
+        ]
         incomplete = readiness(data, config)
         reason = None
         ratio = measurement.ratio
@@ -94,30 +111,40 @@ def evaluate(
         elif incomplete:
             reason = "error"
         elif measurement.unavailable:
-            reason = measurement.reason_code or "not_found"
+            reason = measurement.reason_code or ("not_found" if classification == "graded" else None)
             incomplete = measurement.unavailable
-        if incomplete:
+        if incomplete or classification == "metric_only":
             ratio = None
-        rule = next((rule for rule in config["rules"] if matches({"coverage": ratio}, rule["when"])), None)
+        rule = (
+            next((rule for rule in config["rules"] if matches({"coverage": ratio}, rule["when"])), None)
+            if classification == "graded" else None
+        )
         level = rule["level"] if rule else "N/A"
-        if level == "N/A" and reason is None:
+        if level == "N/A" and reason is None and classification == "graded":
             reason = "not_found"
         rationale = measurement.detail
         if ratio is not None:
-            rationale += f". API 충족 {measurement.compliant:g} / 대상 {measurement.total:g}, 비율 {ratio:.2%}"
+            label = "승인 원천 증적" if uses_report_evidence else "API"
+            rationale += f". {label} 충족 {measurement.compliant:g} / 대상 {measurement.total:g}, 비율 {ratio:.2%}"
         else:
             rationale += ". " + (incomplete or "충족률을 확정할 수 없음")
         rationale += "; " + config["limit"]
-        if level == "L5":
-            next_step = "Level 5: 현재 API 구성 충족률 유지"
+        if classification == "metric_only":
+            next_step = "보조 지표에서 관측값과 조회 사유 확인"
+        elif level == "L5":
+            next_step = (
+                "Level 5: 현재 기록·구성 충족률 유지" if uses_report_evidence else "Level 5: 현재 API 구성 충족률 유지"
+            )
         elif level == "N/A":
-            next_step = "조회 사유 확인 후 API 수집 재실행"
+            next_step = (
+                "조회 사유 확인 후 승인된 원천 증적 보완" if uses_report_evidence else "조회 사유 확인 후 API 수집 재실행"
+            )
         else:
             next_level = f"L{int(level[1:]) + 1}"
             next_step = f"다음 단계 조건: {config['levels'][next_level]}"
         interview = (interviews or {}).get(code)
         findings.append(Finding(
-            se_code=code, scope=config["scope"], metric_value=ratio, level=level,
+            se_code=code, scope=config["scope"], classification=classification, metric_value=ratio, level=level,
             measurement=AssessmentMeasurement(
                 numerator=measurement.compliant if ratio is not None else None,
                 denominator=measurement.total if ratio is not None else None,
@@ -125,7 +152,7 @@ def evaluate(
                 complete=ratio is not None, reason=incomplete or measurement.unavailable,
                 targets=measurement.decisions,
             ),
-            level_criterion=config["levels"].get(level),
+            level_criterion=config.get("levels", {}).get(level),
             rationale=rationale, reason=reason,
             evidence_refs=sorted(set(measurement.refs) | {
                 ref for entry in measurement.decisions for ref in entry.evidence_refs

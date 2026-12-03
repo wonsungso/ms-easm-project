@@ -325,19 +325,19 @@ class DeckData:
         return (len(confirmed), len(waiting), total) if total else None
 
     def pending_note(self, code: str) -> str:
-        if code == "OT-SY-24" and (
+        if code == "OT-SY-36" and (
             self.value("cost.billing_scope") is not None or self.collection and self.collection.costs
         ):
             return self.pending_reason(code)
         metric = self.metrics.get("se." + code)
         reason = metric.reason if metric and metric.reason else ""
-        if code == "BI-SY-10" and self.collection and self.collection.copilot_agents:
+        if code == "BI-SY-14" and self.collection and self.collection.copilot_agents:
             return "플랫폼별 보안 구성 증적 확인 후 판정"
-        if code == "BI-SY-10" and reason in ("", "feature_unavailable", "not_found"):
+        if code == "BI-SY-14" and reason in ("", "feature_unavailable", "not_found"):
             state = self.advisory_state()
             if state and state[1]:
                 return f"보안 권고 {state[0]}개 구독 확인, {state[1]}개 구독 반영 대기"
-        if code == "BI-SY-10" and reason not in ("", "feature_unavailable", "not_found"):
+        if code == "BI-SY-14" and reason not in ("", "feature_unavailable", "not_found"):
             return PENDING_BY_REASON.get(reason, "재조회 후 판정")
         if code in PENDING_BY_CODE:
             return PENDING_BY_CODE[code]
@@ -345,7 +345,7 @@ class DeckData:
 
     def pending_reason(self, code: str) -> str:
         """Short plain reason shown after '확인 중' in footnotes."""
-        if code == "OT-SY-24" and self.value("cost.billing_scope") in ("partial_missing", "partial_unavailable"):
+        if code == "OT-SY-36" and self.value("cost.billing_scope") in ("partial_missing", "partial_unavailable"):
             return "PARTIAL - 일부 구독 청구 " + (
                 "미확보" if self.value("cost.billing_scope") == "partial_missing" else "조회 미완료"
             )
@@ -353,7 +353,7 @@ class DeckData:
             return "Agent 365 필수 구성·기록 증적 미확인"
         metric = self.metrics.get("se." + code)
         reason = metric.reason if metric and metric.reason else ""
-        if code == "OT-SY-24" and self.collection and self.collection.costs:
+        if code == "OT-SY-36" and self.collection and self.collection.costs:
             missing = [issue for issue in self.collection.issues if issue.collector == "cost"]
             if missing:
                 return "PARTIAL - 일부 구독 청구 " + (
@@ -361,11 +361,11 @@ class DeckData:
                 )
             if reason == "not_found":
                 return "PARTIAL - 청구 범위·분모 미확인"
-        if code == "OT-SY-24" and reason == "not_found":
+        if code == "OT-SY-36" and reason == "not_found":
             return "비용·청구 기록 미확보"
-        if code == "BI-SY-10" and self.collection and self.collection.copilot_agents:
+        if code == "BI-SY-14" and self.collection and self.collection.copilot_agents:
             return "플랫폼별 보안 구성 증적 미확인"
-        if code == "BI-SY-10" and reason in ("", "feature_unavailable", "not_found"):
+        if code == "BI-SY-14" and reason in ("", "feature_unavailable", "not_found"):
             return "Defender 보안 권고 반영 대기"
         return PENDING_REASON_PLAIN.get(reason, "조회 범위 확인")
 
@@ -449,7 +449,7 @@ class DeckData:
         """Entra Agent IDs covered by an explicitly enabled conditional access target."""
         if self.collection is not None:
             for dataset in self.collection.report_evidence:
-                if dataset.code == "OE-SY-30" and dataset.kind == "target_controls" and dataset.complete:
+                if dataset.code == "OE-SY-31" and dataset.kind == "target_controls" and dataset.complete:
                     flags = [record.value for record in dataset.records if isinstance(record.value, bool)]
                     if flags:
                         return sum(flags), len(flags)

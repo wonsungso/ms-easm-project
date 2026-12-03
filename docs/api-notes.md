@@ -18,7 +18,7 @@
 | 구독별 읽기 범위 | 완료된 인벤토리에 Azure AI 리소스가 없는 구독의 비용·보안은 증적과 함께 범위 제외. 조회 실패·비용 행 누락을 범위 제외로 바꾸지 않음 |
 | 관리자 입력 | 환경·DLP는 별도 승인된 관리자 API 내보내기를 사용. 평가 이력은 `--include-evaluations`로 읽고, Standard 조회 앱의 403은 동일 대상에 연결된 공식 CLI 읽기로 확인 가능 |
 | API 샘플 배포 | Foundry `azure-ai-projects`의 `create_version`·`update_details`, Copilot Studio Preview `msagent agent create/deploy` 후 Dataverse `PvaPublish`·게시 시각 대사. Agent Builder의 UI 작성 출처를 Toolkit으로 대체하지 않음 |
-| 제외 | Red team·조건부 접근·위험 Agent는 26개 등급 제외. Azure Public만 지원 |
+| 제외 | Red team·위험 Agent의 운영 효과는 등급 제외. 조건부 접근은 명시적 대상 구성만 평가. Azure Public만 지원 |
 | 용어·개인정보 | MS Learn 용어 사용. API 키·리소스 이름은 유지하며 비밀·토큰·사람 정보는 마스킹 |
 
 ### 수집 오류 처리
@@ -43,21 +43,21 @@
 | 항목 | 구성·기록 조건 |
 | --- | --- |
 | DM-SY-01 | 등록 ID·지원 플랫폼·생성 시각 |
-| DS-SY-03 | 플랫폼·패키지 유형. 이기종은 연결 등록 유형·공급자·원본 저장소도 확인 |
-| BI-SY-08 | 이기종 원본 PublishedStatus 또는 MS 등록부 deployedTo의 명시된 상태 |
-| BI-SY-10 | isBlocked의 명시적 true·false. 안전성·차단 효과를 평가하지 않음 |
-| BI-SY-13 | MS 설명 또는 이기종 실행 지침의 비어 있지 않음만 선별 저장. 원문 미저장 |
-| BI-SY-14 | 명시된 배포 범위. 일부 배포는 대상 목록이 확인되고 1개 이상이어야 함 |
-| OE-SY-16 | 등록부 소유자 1개 이상. BI-SY-13과 중복 평가하지 않음 |
-| OE-SY-17 | 허용·배포·공유 대상 건수 및 사용자·그룹별 합계 일치 |
-| OE-SY-18 | 동일 테넌트·완료된 두 API 목록, 시각 순서·현재 관측 시각·대상별 비교 확인 |
-| OT-SY-23 | 생성·수정 시각 확인 및 `생성 <= 수정 <= Agent 365 관측 시각`. 사용량·휴면·정기 동기화 아님 |
+| DS-SY-06 | 플랫폼·패키지 유형. 이기종은 연결 등록 유형·공급자·원본 저장소도 확인 |
+| BI-SY-12 | 이기종 원본 PublishedStatus 또는 MS 등록부 deployedTo의 명시된 상태 |
+| BI-SY-14 | isBlocked의 명시적 true·false. 안전성·차단 효과를 평가하지 않음 |
+| BI-SY-17 | MS 설명 또는 이기종 실행 지침의 비어 있지 않음만 선별 저장. 원문 미저장 |
+| BI-SY-18 | 명시된 배포 범위. 일부 배포는 대상 목록이 확인되고 1개 이상이어야 함 |
+| OE-SY-24 | 등록부 소유자 1개 이상. BI-SY-17과 중복 평가하지 않음 |
+| OE-SY-25 | 허용·배포·공유 대상 건수 및 사용자·그룹별 합계 일치 |
+| OE-SY-26 | 동일 테넌트·완료된 두 API 목록, 시각 순서·현재 관측 시각·대상별 비교 확인 |
+| OT-SY-35 | 생성·수정 시각 확인 및 `생성 <= 수정 <= Agent 365 관측 시각`. 사용량·휴면·정기 동기화 아님 |
 
 MS·이기종 공통 항목은 Agent 365, 나머지는 플랫폼 API로 측정합니다. 등록 패키지 수와 직접 관측 Agent 수는 별도 단위입니다. 앱·도구·미귀속 패키지는 제외하며 필수 필드 미확인은 `null`입니다.
 
 ### 공통 등급
 
-충족률 = 전체 분모 중 API 증거가 조건을 충족한 비율입니다. 비용(OT-SY-24)만 건수가 아닌 금액 기준입니다.
+충족률 = 전체 분모 중 API 증거가 조건을 충족한 비율입니다. 비용(OT-SY-36)만 건수가 아닌 금액 기준입니다.
 
 | 충족률 | Level | 점수 |
 | --- | --- | --- |
@@ -100,7 +100,7 @@ MS·이기종 공통 항목은 Agent 365, 나머지는 플랫폼 API로 측정�
 | 비용 | `Microsoft.CostManagement/query`, `2023-03-01` | Daily·ResourceId·UsageDate·Cost·Currency. 공유 비용 중복 귀속 금지 |
 | 예산 | `Microsoft.Consumption/budgets`, `2023-05-01` | amount·category·timePeriod·filter·notifications. 수신자는 존재·개수만 저장 |
 | 작업 그룹 | `{actionGroupResourceId}`, `2021-09-01` | 활성 수신자 유형 대조. 전달 성공 아님 |
-| Defender 플랜 | `Microsoft.Security/pricings`, `2024-01-01` | OT-SY-25. AI·CloudPosture 플랜 Standard와 SensitiveDataDiscovery 확장 |
+| Defender 플랜 | `Microsoft.Security/pricings`, `2024-01-01` | OT-SY-37. AI·CloudPosture 플랜 Standard와 SensitiveDataDiscovery 확장 |
 | 보안 점수·정책 할당 | `secureScores 2020-01-01`, `policyAssignments 2023-04-01` | 참고용이며 등급에 미사용 |
 
 | 해석 주의 | 내용 |
@@ -165,7 +165,7 @@ Copilot 구성은 정책 승인·실제 모델 버전·처리 지역·보존 준
 | 검증·부분 실패 | Int32 비음수·유한 비음수 Double·시간대 있는 날짜만 허용. 형식 오류는 해당 필드만 `null/error`, 누락은 `null/not_found`. 상세 ID·버전이 목록과 다르면 연결하지 않음 |
 | 완료 플래그 | `detail_read_completed`는 GET의 ID·버전 검증, `detail_complete`는 30일 사용 필드 전체 확인, `metadata_complete`는 분류 필드 전체 확인. 어느 것도 모집단·관측기간 완전성이 아님 |
 | 대규모 보호 | 상세 GET은 순차 실행. 숫자 `Retry-After` 대기·지수 백오프, 재시도 소진 429/5xx·60초 초과 대기 지시·비숫자 `Retry-After`는 남은 상세 중단. 상세 단계 600초 초과 시 새 요청 중단, 연속 5건 실패 시 나머지 중단. 중단 원인과 후보·시도·완료·미조회 수는 `facts.agent365_detail_collection`에 기록 |
-| 변경 이력 기준 | OE-SY-18은 중앙 등록부 변경 비교이며 실행 로그가 아님. 완료 목록의 최소 필드는 `evidence_dir`의 상위 폴더 아래 `registry-snapshots`에 테넌트별로 분리·원자 저장. 출력 삭제와 무관하게 이전 API 관측 시각·증적을 유지 |
+| 변경 이력 기준 | OE-SY-26은 중앙 등록부 변경 비교이며 실행 로그가 아님. 완료 목록의 최소 필드는 `evidence_dir`의 상위 폴더 아래 `registry-snapshots`에 테넌트별로 분리·원자 저장. 출력 삭제와 무관하게 이전 API 관측 시각·증적을 유지 |
 | 첫 수집·캐시 복구 | 이전 기준이 없거나 캐시가 손상되면 실제 목록 전용 GET으로 기준을 읽고 현재 목록을 다시 수집. 최초 기준은 상세·도구를 중복 조회하지 않음. 같은 테넌트·완료된 두 목록·선후 시각·양쪽 증적을 검증하며, 최초 실행 비교는 장기 감사 이력 확보를 뜻하지 않음 |
 | 실패 보존 | 불완전한 목록은 기존 완료 스냅샷을 덮어쓰지 않음. 캐시 읽기 실패는 로그 후 API 기준 조회로 복구하며, 복구 실패·캐시 저장 실패는 사유와 부분 실패를 기록. 실제 권한·라이선스 부재에는 동일 요청을 무한 반복하지 않음 |
 | 기간·개인정보 | `usage_window_days=30`, 원천 기간은 `null`이며 순차 수집을 같은 시점 스냅샷으로 표시하지 않음. 사용자·그룹·연락처·소유자 ID·설명·본문·원본 오류는 저장하지 않음 |
@@ -190,25 +190,25 @@ Foundry 생성·프로젝트 호출과 M365·Teams 게시는 별개입니다. [�
 | 연결 정의 | 게시 상태, 원본 버전·상태·유형, 생성·수정 시각, 모델·리전, endpoint HTTPS 판정, 원본·런타임·DB·스키마 식별자 SHA256 |
 | 대상·콘텐츠 | 허용·설치·공유 대상 수만 저장. 지침·설명·관리자 문자열은 존재 여부만 보존 |
 | 상세 필드 조사 | 공식 상세 속성별 존재·빈 값·누락·원문 제외·최소화 여부. 미확인 사용자 지정 키·정의 본문·ZIP·사람 정보는 미저장 |
-| 결과 위치 | `1a_플랫폼 기준`의 Agent ID·플랫폼 상태, `2_SE 원천데이터` 26개 항목의 통합 측정값·주석, `2b_세부 내역` 전체 Agent 상세. 원천 메타데이터 전체는 근거·JSON에 보존 |
+| 결과 위치 | `1a_플랫폼 기준`의 Agent ID·플랫폼 상태, `2_SE 원천데이터` 41개 항목의 통합 측정값·주석, `2b_세부 내역` 전체 Agent 상세. 원천 메타데이터 전체는 근거·JSON에 보존 |
 
 도구 등록부는 Graph v1.0 목록의 `elementTypes/any(e:e eq 'AgentConnectors' or e eq 'AgentSkills')`로 별도 읽고 Agent 수에 합산하지 않습니다. 혼합 패키지는 Agent·도구 양쪽에 나타날 수 있으며 특정 외부 Agent의 도구로 추정하지 않습니다. `agent365_tools_enabled: false`로 추가 조회를 끌 수 있습니다.
 
 MCP·Skill은 검증된 `catalog_tool_types`만 보존합니다. 연결·원본 ID 중복은 SHA256 기준이며, 목록 제외를 원본 삭제로 해석하지 않습니다. 대상은 사용자·그룹별 개수만 저장하고 알 수 없는 유형은 `null`입니다.
 
-연결 상태 화면 증적은 `--agent365-connections-file <파일.json>`으로 collect/package에 첨부합니다(package는 `--tenant-id` 필요). 봉투는 `schema_version=1`, `source_type=official_admin_portal_read`, `approved/tenant_verified=true`, `tenant_id`, `observed_at`, `source_url=https://admin.cloud.microsoft/#/agents/all/connected-platforms`, `connections`입니다. 각 연결은 `platform`, `connection_label_sha256`, `status`(Healthy/Success/Failed/Unknown), 선택 `last_sync_at`, `synchronized_count`, `observability_enabled`, `error_present`를 담습니다. 최근 24시간·중복·미래 시각을 검증하며 운영자 직접 확인(△)으로 표시합니다. 이 보조 정보만으로 26개 등급을 올리지 않으며 연결 이름을 Graph 연결 ID와 추정 매칭하지 않습니다.
+연결 상태 화면 증적은 `--agent365-connections-file <파일.json>`으로 collect/package에 첨부합니다(package는 `--tenant-id` 필요). 봉투는 `schema_version=1`, `source_type=official_admin_portal_read`, `approved/tenant_verified=true`, `tenant_id`, `observed_at`, `source_url=https://admin.cloud.microsoft/#/agents/all/connected-platforms`, `connections`입니다. 각 연결은 `platform`, `connection_label_sha256`, `status`(Healthy/Success/Failed/Unknown), 선택 `last_sync_at`, `synchronized_count`, `observability_enabled`, `error_present`를 담습니다. 최근 24시간·중복·미래 시각을 검증하며 운영자 직접 확인(△)으로 표시합니다. 이 보조 정보 자체로 등급을 올리지 않으며 연결 이름을 Graph 연결 ID와 추정 매칭하지 않습니다.
 
 `platform=AmazonBedrock`(P5)·`SnowflakeAI`(P6)는 Graph 패키지 목록·상세 `v1.0`으로만 읽습니다. 원본 플랫폼 API는 평가 증거로 사용하지 않습니다.
 
 | 항목 | 평가 조건 |
 | --- | --- |
-| DS-SY-04 (Bedrock) | 연결 정의 `SourceIds.mac.modelInfo`의 검증된 모델 식별자 |
-| DS-SY-05 | `availableTo`·`isBlocked`의 명시적 구성 기록 |
-| DS-SY-07 (Snowflake) | 연결 정의 `AgentEndpoints[].EndpointUrl`의 유효 HTTPS·인증정보 부재. endpoint 수 기준, URL 원문 미저장 |
-| BI-SY-12 | 패키지 `version` 기록. 원본 코드·모델·배포 버전과 대사하지 않음 |
-| OE-SY-16 | 검증된 등록부 소유자 수 > 0. 원본 IAM 역할·Snowflake 소유 역할로 추론하지 않음 |
-| DP-SY-15 | 연결 정의 `SourceAgentId`·`SourceIds.ConnectionId`의 등록 패키지 연결 기록. 원본 ID·연결 ID는 SHA256만 저장. Entra 청사진·실행 인증 연결 아님 |
-| OE-SY-22 (Bedrock) | 연결 정의 `SourceIds.mac.region`의 명시적 리전. 로그 보존·모델 실제 처리 지역 아님 |
+| DS-SY-07 (Bedrock) | 연결 정의 `SourceIds.mac.modelInfo`의 검증된 모델 식별자 |
+| DS-SY-08 | `availableTo`·`isBlocked`의 명시적 구성 기록 |
+| DS-SY-10 (Snowflake) | 연결 정의 `AgentEndpoints[].EndpointUrl`의 유효 HTTPS·인증정보 부재. endpoint 수 기준, URL 원문 미저장 |
+| BI-SY-16 | 패키지 `version` 기록. 원본 코드·모델·배포 버전과 대사하지 않음 |
+| OE-SY-24 | 검증된 등록부 소유자 수 > 0. 원본 IAM 역할·Snowflake 소유 역할로 추론하지 않음 |
+| DP-SY-20 | 연결 정의 `SourceAgentId`·`SourceIds.ConnectionId`의 등록 패키지 연결 기록. 원본 ID·연결 ID는 SHA256만 저장. Entra 청사진·실행 인증 연결 아님 |
+| OE-SY-30 (Bedrock) | 연결 정의 `SourceIds.mac.region`의 명시적 리전. 로그 보존·모델 실제 처리 지역 아님 |
 | API 필드 미지원 | 미지원·범위 밖·조회 실패는 모두 `X`. 계산 제외·상세 사유는 비고·근거·JSON에 유지하며 0·충족으로 바꾸지 않음 |
 
 Graph v1.0 상세의 `elementDetails[].elements[].definition`은 JSON 문자열입니다([요소 정의](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/packageelement)). `AgentMetadatas`·`SourceIds`·`mac.*`는 2026-11-26 실제 응답에서 확인했으나 공개된 안정 내부 스키마는 없습니다. `connected_definition_v1`로 허용 필드만 검증하며 정의 변경·중복·누락은 `null`과 사유로 기록합니다. 지침·설명·사용자·계정 ID·연결 문자열·URL 원문은 저장하지 않습니다. Snowflake의 `mac.region`·`AgentLocation`은 빈 값이므로 지역을 URL에서 추정하지 않습니다.
@@ -235,7 +235,8 @@ Graph v1.0 상세의 `elementDetails[].elements[].definition`은 JSON 문자열�
 | 통합 실행 | 동작 |
 | --- | --- |
 | `python -m scripts.collect_assessment` | 관리자 API 내보내기 - 기존 Step 2 인증서의 진단 SP 수집 - 평가·보고서 생성 |
-| `--clean-output` | 새 결과·보고서 해시 검증 후 기존 출력만 정리. 실패 시 기존 출력 유지 |
+| `--require-complete` | 위임 읽기 앱 두 개·실제 관리자 읽기·월별 비용 이력 필수. 수집 이슈 또는 구독·비용 이력 미완료 시 확인용 결과만 보존 |
+| `--clean-output` | 완료된 새 결과·보고서 해시 검증 후 기존 출력만 정리. 실패·부분 수집 시 기존 출력 유지 |
 | `--temporary-certificate` | 승인된 진단 앱 소유 관리자 전용. 일회성 공개 인증서 추가·정리, 저장소 밖 개인키 정리 |
 | `--evaluation-client-id` | 별도로 승인된 기존 평가 읽기 앱 지정. 미지정 시 같은 테넌트의 `.easm-agent/copilot-evaluation-reader.json` 재사용 |
 | `--conditional-access-client-id` | `AgentIdentity.Read.All`·`Policy.Read.All`이 동의된 별도 관리자 공개 클라이언트. 같은 테넌트의 로컬 읽기 앱 설정도 재사용 |
@@ -284,20 +285,22 @@ easm-agent package --output-dir output\<실행폴더> --tenant-id <테넌트-ID>
 
 ## 추가 보고서 증적
 
-보고서 전용 지표(27~39)는 26개 API 등급에 합산하지 않으며 명칭·지표·기간은 `criteria.yaml`의 `report_items`·`report_options`가 기준입니다. 값이 없으면 `null`과 사유이고 PPT에는 '확인 중'으로 표시합니다.
+41개 System Evidence의 기본 판정은 Agent 365·Azure·Copilot·승인된 Entra 위임 읽기에서 수집합니다. 아래 첨부 증적은 보조 분석과 저장 결과의 재현에 사용하며, 같은 코드로 표시되는 기본 자동 항목의 분자·분모를 대체하지 않습니다. 조건부 접근은 통합 명령이 수행한 Graph 위임 읽기를 사용합니다.
 
 | 코드 | 처리 |
 | --- | --- |
-| DM-SY-27·DP-SY-28 | 승인 워크플로·조직 등록부의 명시적 ID·시간을 승인 파일로 대사. 배포 승인·서비스 카탈로그로 대체하지 않음 |
-| BI-SY-29 | 동일 버전·완료 시각·배포 시각 대사. 평가 생성 시각으로 대체하지 않음 |
-| OE-SY-30 | `GET /beta/identity/conditionalAccess/policies`(`Policy.Read.All`, 별도 관리자 읽기). `enabled`와 명시적 `includeAgentIdServicePrincipals` ID만 대사하고 `All`·속성 필터는 해석하지 않으며 보고 전용은 집행으로 세지 않음 |
-| OE-SY-31 | `Get-UnifiedAuditLogRetentionPolicy`의 사용자 지정 정책 enum(3/6/9/12/120개월). 실제 보존이 아님 |
-| OT-SY-32 | Agent 단위 전체 관측 구간·30/90일 호출 수. 짧은 로그 구간으로 미사용을 단정하지 않음 |
-| OT-SY-33 | 승인된 발견·심각도·조치 상태 내보내기. Defender 플랜·경보 종료와 다름 |
-| OT-SY-34 | `--report-cost-history`로 현재 발견된 Azure AI 리소스의 기간별 비용. 삭제 리소스·M365 청구 제외 |
-| DP-SY-35·DS-SY-36·OE-SY-37 | Copilot 인벤토리의 게시 시각·인증 방식·소유자 존재. 독립 보안 평가가 아님 |
-| DP-SY-38 | 카탈로그 `requestType=publish`의 승인 상태. Agent 생성 업무 승인이 아님 |
-| OE-SY-39 | 승인된 인사 대사 결과의 Agent ID·nullable bool만 사용. 계정 비활성은 퇴사 증거가 아님 |
+| DM-SY-02·DP-SY-21 | 승인 워크플로·조직 등록부의 명시적 ID·시간을 승인 파일로 대사. 배포 승인·서비스 카탈로그로 대체하지 않음 |
+| BI-SY-19 | 동일 버전·완료 시각·배포 시각 대사. 평가 생성 시각으로 대체하지 않음 |
+| OE-SY-31 | `GET /beta/identity/conditionalAccess/policies`(`Policy.Read.All`, 별도 관리자 읽기). `enabled`와 명시적 `includeAgentIdServicePrincipals` ID만 대사하고 `All`·속성 필터는 해석하지 않으며 보고 전용은 집행으로 세지 않음 |
+| OE-SY-32 | `Get-UnifiedAuditLogRetentionPolicy`의 사용자 지정 정책 enum(3/6/9/12/120개월). 실제 보존이 아님 |
+| OT-SY-39 | Agent 단위 전체 관측 구간·30/90일 호출 수. 짧은 로그 구간으로 미사용을 단정하지 않음 |
+| OT-SY-40 | 승인된 발견·심각도·조치 상태 내보내기. Defender 플랜·경보 종료와 다름 |
+| OT-SY-41 | `--report-cost-history`로 현재 발견된 Azure AI 리소스의 기간별 비용. 삭제 리소스·M365 청구 제외 |
+| DP-SY-22·DS-SY-11·OE-SY-33 | Copilot 인벤토리의 게시 시각·인증 방식·소유자 존재. 독립 보안 평가가 아님 |
+| DP-SY-23 | 카탈로그 `requestType=publish`의 승인 상태. Agent 생성 업무 승인이 아님 |
+| OE-SY-34 | 승인된 인사 대사 결과의 Agent ID·nullable bool만 사용. 계정 비활성은 퇴사 증거가 아님 |
+| DM-SY-03 | 승인된 접수 증적에서 업무 목적·측정 가능한 성공 기준을 모두 기록한 요청의 비율 |
+| DM-SY-04 | 승인된 접수 증적에서 데이터 민감도·외부 노출·자율 실행 여부 검토와 위험 등급 기록을 모두 확인한 요청의 비율 |
 
 ### 승인된 추가 증적 파일
 
@@ -305,6 +308,10 @@ easm-agent package --output-dir output\<실행폴더> --tenant-id <테넌트-ID>
 | --- | --- |
 | 봉투 | `schema_version=1`, `source_type=approved_report_evidence`, `approved=true`, `tenant_id`, `tenant_verified`, `data_mode=live`, `exported_at`, `datasets` |
 | 데이터셋 | 코드·`kind`·`scope`·`source_kind`·`source_ref`·`observed_at`·`complete`·`population_complete`·`reason`·`records`. 시계열은 시간대 있는 `period_start/end` 필요 |
+| Demand 접수 증적 | `source_kind=intake_workflow`. DM-SY-03은 `kind=intake_business_case`와 `business_purpose_documented`·`measurable_success_criteria_documented`. DM-SY-04은 `kind=intake_risk_assessment`와 `data_sensitivity_assessed`·`external_exposure_assessed`·`autonomous_execution_assessed`·`risk_level_recorded` |
+| 접수 기록 최소화 | `subject`는 비식별 요청 키. 원문·사람 이름 대신 확인 결과를 `true`·`false`·`null`로 기록. 누락·`null` 또는 전체 접수 범위 미확인은 등급 보류 |
+
+통합 수집에는 `report_evidence_files`로 승인된 자료를 전달합니다. 통합 명령이 직접 내보내는 `OE-SY-31`은 첨부에 중복 포함하지 않습니다.
 | 개인정보 | `subject`는 기술 ID. 이름·인사 원문·대화·민감 정보 본문 금지 |
 | 신뢰 | 승인 표시·테넌트 일치·최근 24시간·스키마·시간 검증 후 마스킹 저장. 중복 코드·ID·미래 시각 거부. 해시는 원천 서명이 아님 |
 | 실패 | 미완료는 `complete=false`와 표준 사유. 미확인·빈 분모·전체 모집단 미확인은 `null` |
@@ -325,16 +332,18 @@ easm-agent collect --setup-file .easm-agent\setup.json --report-cost-history --r
 | --- | --- |
 | 출력 | 실행별 `output/<실행시각-UTC>/`에 Excel·PPT·JSON. 실제 수집 시각은 `collection.collected_at` |
 | Excel 템플릿 | `assessment-result-template.xlsx`의 통합 14개 시트·폰트·크기·수동 입력을 유지하고 뒤에 근거·Raw 4개 시트 추가. 과거 `6. 수집 결과` 입력도 읽음 |
+| 항목 표 | 원천데이터·수집 매트릭스·SE 판정·보고서 산출에서 41개 항목을 표별로 연속 배치. 측정값이 없어도 알려진 단위는 표시하되 금액의 통화·미수집 수치·등급은 추정하지 않음 |
+| 항목 코드 | 수요·설계·개발·배포·운영·최적화 순으로 `01~41`. 이전 코드의 대응은 [코드 매핑](../src/easm_agent/assessment_codes.py) 참조. 저장된 원본 증적의 식별자는 다시 쓰지 않음 |
 | 원천데이터 | `2_SE 원천데이터` F열에 항목별 측정값. E열은 `criteria.yaml`의 `numerator`·`denominator` 문구를 사용. 추출 일시는 `yyyy-mm-dd hh:mm:ss KST`, 추출자는 `EASM 자동화 모듈`. 숨김 L열은 UTC 시각, M/N열은 기계 판독용 단위·통화(KST·한글 단위가 Excel 단독 PPT 변환을 바꾸지 않음) |
 | 판정 | `3_SE 판정`은 수집 당시 등급과 기준 사본을 반영. 숨김 U:Y열은 저장 API 등급·충족률·상태·사유·조치이며 헤드리스 PPT 생성이 읽음 |
 | 수동 입력 | 인터뷰 54문항·문서·인용을 보존하며 `--interview-workbook`으로 원본 지정. API가 확인한 결과가 아님 |
-| 집계 | 인터뷰 54개·SY 26개. 증적 상한(문서 없음 최대 2점·시스템 증적 없음 최대 3점)을 적용하고 빈칸·N/A는 제외. 환경·리소스·Agent ID·금액 분모를 전사 Agent 커버리지로 합산하지 않음 |
+| 집계 | 인터뷰 54개·SY 41개. 단계별 판정 수와 전체 항목 수를 표시하고, 평균에서 빈칸·N/A를 제외. 환경·리소스·Agent ID·금액 분모를 전사 Agent 커버리지로 합산하지 않음 |
 | 괴리 보정 | 인터뷰 영역 평균 - SY 평균 >= 1.5이면 SY 평균 + 1.0으로 보정(소수 첫째 자리 반올림). 미확보를 0으로 보간하지 않음 |
 | 수집 방식 표기 | ○ 자동수집 · △ 운영자 직접 확인 · X 수집 대상의 조회 실패·필수 값 미확인 · 미대상 수집 범위 밖·적용 대상 없음. 조회를 시도한 API의 403/404·라이선스 오류는 X로 유지하며 미대상으로 숨기지 않음 |
 | 수동 점수 | 매트릭스에 △가 있는 항목의 `3_SE 판정` J열에 1~5 정수 입력. 항목 전체의 K열 최종 판정·단계 평균·PPT에 반영. △ 미입력은 N/A, △ 없이 입력한 점수는 미적용 |
 | 원천 보존 | 수동 점수는 자동 판정·API 분자·분모·충족률을 바꾸지 않음. 재생성에는 `--interview-workbook`으로 수정 Excel 지정 |
 | 플랫폼 분해 | Power Platform 항목은 P1·P2 공통 측정, Copilot 확장은 해당 Agent의 판정만, Graph Agent ID는 실제 귀속 기준. Azure 수를 Copilot에 복제하지 않으며 P4~P7 미수집을 제품 전체 미지원으로 단정하지 않음 |
-| 수집 실패 | 수집 시작의 인증·접근 실패는 표준 사유로 N/A 26개 Excel·PPT를 만들고 종료 코드 2. 설정 오류·템플릿 손상·출력 권한 오류는 명시적으로 실패 |
+| 수집 실패 | 수집 시작의 인증·접근 실패는 표준 사유로 미판정 Excel·PPT를 만들고 종료 코드 2. 완료 필수 모드는 이를 공식 출력으로 반영하지 않음 |
 | 템플릿 갱신 | `python -m scripts.merge_assessment --source <검토할-xlsx> --output <다른-경로.xlsx>`. 원본 덮어쓰기 금지 |
 | 색상 | 같은 표의 입력·참조 열은 빈 셀·수식도 노란 바탕·파란 글자, 합계·판정 조건부 서식 유지, 교대 행 채우기 없음 |
 
@@ -348,7 +357,7 @@ easm-agent collect --setup-file .easm-agent\setup.json --report-cost-history --r
 | --- | --- |
 | 템플릿 | 27장 [원본](assessment-report-template.pptx)의 배경·마스터·테마·미디어를 보존하고 텍스트·표·동적 막대만 갱신. 슬라이드·노트 XML 외 ZIP 부품은 템플릿과 바이트 동일 |
 | 숫자 | raw JSON과 Excel 점수에서 계산하며 하드코딩하지 않음. 비용 분자·분모가 반올림으로 같아 보여도 충족률을 함께 표시 |
-| 부분 비용 | 일부 구독의 양수 비용이 있어도 다른 대상 구독의 청구 행이 미확보되면 OT-SY-24는 N/A를 유지. PPT는 부분 청구 미확보로 설명하며 모든 비용이 없다고 단정하거나 0으로 대체하지 않음 |
+| 부분 비용 | 일부 구독의 양수 비용이 있어도 다른 대상 구독의 청구 행이 미확보되면 OT-SY-36는 N/A를 유지. PPT는 부분 청구 미확보로 설명하며 모든 비용이 없다고 단정하거나 0으로 대체하지 않음 |
 | 설명·로드맵 | API 등급으로 실제 시스템 부재·조직 성숙도를 단정하지 않음. 권고의 코드·항목명은 저장된 현행 기준을 사용하고 단계 열의 과거 병합을 남기지 않음 |
 | 고정 문구 | 장·절 제목과 소제목은 원문 유지. 고객명·현재 항목 수와 맞지 않는 수치·코드만 확인 후 조정. 표 머리글·차트 라벨은 원래 구조를 유지하되 실제 지표의 의미와 일치시킴 |
 | 비즈니스 페이지 | 예시 목표·VOC·성과를 실제 사실로 쓰지 않음. 관측 사실·경영 영향·확대 판단 기준을 구분. 개선 범위·기간·목표는 제안 |

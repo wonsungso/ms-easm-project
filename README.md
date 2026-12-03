@@ -13,7 +13,7 @@ EASM(Enterprise Agent Service Management)은 **Agent 구성·기록을 읽기 �
 | Amazon Bedrock Agents Classic·AgentCore | Agent 365 연결·동기화 후 Graph 패키지 API | 모델·접근·버전·소유자·원본 연결·리전 기록 |
 | Snowflake Cortex Agents | Agent 365 연결·동기화 후 Graph 패키지 API | 접근·HTTPS endpoint·버전·소유자·원본 연결 기록. 활동 관측은 문서상 미지원 |
 
-미제공·조회 실패는 `null`과 사유로 남깁니다. **플랫폼 지원은 26개 항목의 충족을 뜻하지 않습니다.**
+미제공·조회 실패는 `null`과 사유로 남깁니다. **플랫폼 지원은 41개 항목의 충족을 뜻하지 않습니다.**
 
 | 문서 | 내용 |
 | --- | --- |
@@ -261,11 +261,15 @@ az login --tenant "$tenant_id" --use-device-code --allow-no-subscriptions
 python3 -m scripts.setup_report_reader --tenant-id "$tenant_id" --apply --include-copilot-evaluations
 
 # 수집은 이 명령 하나로 실행
-python3 -m scripts.collect_assessment
+python3 -m scripts.collect_assessment --require-complete
 )
 ```
 
-Step 2 인증서 경로는 자동으로 찾으며 암호만 입력합니다. Windows에서는 `python -m scripts.collect_assessment`를 사용합니다.
+Step 2 인증서 경로는 자동으로 찾으며 암호만 입력합니다. Windows에서는 `python -m scripts.collect_assessment --require-complete`를 사용합니다.
+
+**실제 진단에는 `--require-complete`를 사용합니다.** 두 읽기 앱 설정을 먼저 확인하고, Copilot 평가 등 위임 API가 미완료면 진단 SP 수집 전에 중단합니다. Copilot 평가는 대상 에이전트의 기존 평가를 읽을 수 있는 사용자로 인증합니다. 월별 Azure 비용 이력은 이 모드에서 자동 조회하며, 일반 수집에서는 `--report-cost-history`로 요청할 수 있습니다.
+
+새 결과는 수집 이슈가 없고 대상 구독과 월별 비용 이력 검증이 끝나야 출력 폴더에 반영됩니다. 미완료 결과는 `.easm-agent/collection`의 해당 실행에 남고, `--clean-output`을 지정해도 이전 보고서는 보존됩니다. 정상 조회된 빈 Copilot 평가 목록은 권한 오류와 구분합니다.
 
 `[입력 대기]`에서는 인증서 암호를 입력합니다(화면에 표시 안 됨). 실제 수집은 `[3/4]`에서 시작하며 15초마다 경과시간을 출력합니다. 경과시간은 완료율·API 성공을 뜻하지 않습니다.
 
@@ -277,7 +281,7 @@ Step 2 인증서 경로는 자동으로 찾으며 암호만 입력합니다. Win
 | --- | --- |
 | Copilot 인벤토리·기존 평가, 환경·DLP, 조건부 접근 읽기 | 승인된 관리자 Azure CLI 로그인. 항목에 필요한 Global Reader·AI Reader·Power Platform 읽기 권한 필요 |
 | Foundry·Entra·Agent 365·비용·로그·보안 읽기 | Step 4에서 준비한 진단 SP와 기존 인증서. 구독은 setup.json 범위 사용 |
-| 26개 항목 평가·Excel·PPT·JSON 생성 | 미조회·권한 부족·빈 분모는 null·사유 유지. 새 평가 실행·리소스 배포·역할 부여 없음 |
+| 41개 항목 점검·Excel·PPT·JSON 생성 | 미조회·권한 부족·빈 분모는 null·사유 유지. 새 평가 실행·리소스 배포·역할 부여 없음 |
 
 Codespaces는 `.devcontainer` 준비가 완료되어야 합니다. 관리자 사용자의 Copilot·Power Platform 읽기 권한과 라이선스도 별도 확인합니다. 설정·역할만으로 모든 API의 성공을 보장하지 않습니다.
 
@@ -292,7 +296,7 @@ Codespaces는 `.devcontainer` 준비가 완료되어야 합니다. 관리자 사
 | 실행 폴더의 파일 | 용도 |
 | --- | --- |
 | `raw-data-<타임스탬프>.json` | 수집 원본·증적·메타데이터 |
-| `AI Agent Governance Readiness 진단 결과 보고서 (프로세스·System 통합)_<수집일>.xlsx` | API 26개 항목·수동 입력·증적, 총 18개 시트 |
+| `AI Agent Governance Readiness 진단 결과 보고서 (프로세스·System 통합)_<수집일>.xlsx` | System Evidence 41개 항목·수동 입력·증적, 총 18개 시트 |
 | 같은 보고서명의 `.pptx` | Excel 기반 27장 결과 보고서. 인터뷰 입력 전에는 잠정본 |
 
 기본 PPTX는 **Excel 기반 경영진 보고서**이며 별도 사본을 만들지 않습니다. [템플릿](docs/assessment-report-template.pptx)의 제목·디자인과 [PPTX 작성 지침](docs/pptx-skill.md)을 따릅니다. 근거 시트·셀·인터뷰 원문은 발표자 노트에 기록하며, 수동 입력을 API 검증 결과로 표시하지 않습니다. 자동 생성은 LLM을 호출하지 않으며 지침 변경 시 코드·검증도 함께 수정합니다.
@@ -301,11 +305,11 @@ Codespaces는 `.devcontainer` 준비가 완료되어야 합니다. 관리자 사
 
 ### 중요 - 인터뷰 입력 후 PPT 재생성
 
-**인터뷰 54개는 수동 평가**이며, [Excel](docs/assessment-result-template.xlsx)의 API 평가는 [기준](config/criteria.yaml)에 따른 26개 항목입니다.
+**인터뷰 54개는 수동 평가**이며, [평가 기준](config/criteria.yaml)의 System Evidence 41개는 별도로 집계합니다.
 
 | 구분 | 입력·결과 위치 |
 | --- | --- |
-| System Evidence 26개 | API 분자·분모는 `2_SE 원천데이터` F열에 자동 기록. △ 항목의 수동 점수는 `3_SE 판정` J열에 입력하여 최종 판정에 반영 |
+| System Evidence 41개 | `2_SE 원천데이터` F열에 확인된 측정값 또는 미확인·미대상 상태를 표시. 상태 문구는 숫자·점수로 계산하지 않음. 채점 대상인 △ 항목의 수동 점수는 `3_SE 판정` J열에 입력 |
 | 인터뷰 54개 | `4_프로세스 점수` F열 응답 점수, G/H/I열 문서·시스템·개선 이력 확인, M열 근거 |
 | 문서·인용 | `5_문서 실사`, `6_인터뷰 기록` |
 | 수집 증적 | 뒤에 추가되는 `8_수집결과 근거`, `8a_수집 Raw 데이터`, `8b_수집이슈 Raw 데이터`, `8c_필드누락사유` |
@@ -336,7 +340,7 @@ easm-agent deck --output-dir output --customer "<고객사명>"
 | 0_안내 · 1_진단 개요 · 1a_플랫폼 기준 | 진단·라이선스·플랫폼별 ID·구성 상태. 생성·게시·원본 연결 확인은 실행 성공과 별개 |
 | 2_SE 원천데이터 · 2a_월별 추이 · 2b_세부 내역 | 분자·분모, 생성월·구성·Agent 상세, Azure 비용의 현재 인벤토리 매칭 |
 | 2c_수집 매트릭스 | 항목 × 플랫폼 수집 방식과 측정 범위·미측정 사유 |
-| 3_SE 판정 · 3a_단계 신뢰도 | 26개 API 등급·충족률·판정 근거, 단계별 측정 범위·신뢰도·보정 적용 |
+| 3_SE 판정 · 3a_단계 신뢰도 | 41개 항목의 등급·충족률·판정 근거, 단계별 판정 수·신뢰도·보정 적용 |
 | 4_프로세스 점수 · 5_문서 실사 · 6_인터뷰 기록 | 인터뷰 54개 점수·문서 확인·인용 입력 |
 | 7_보고서 산출 · 7a_보고서 산출(범위·신뢰도) | 단계 점수·보정, 보고서별 근거, 항목별 측정 범위·신뢰도 |
 | 8_수집결과 근거 | 플랫폼·Agent/리소스·SY·판정으로 필터. 이름·`원본 필드` 링크는 해당 대상의 전체 설정 범위를 선택하여 이동 |
@@ -384,46 +388,60 @@ bash setup.sh cleanup-apply  # 진단 앱·SP·해당 역할 할당 삭제, 미�
 | MS | 개인키·인증서·암호·경로 기록 | Step 2 인증서 폴더와 .easm-agent/certificate-path 정리, 인증 관련 환경변수 해제 |
 | 고객/MS | 보고서·증적·다운로드·공유 사본 | 승인된 보관 기간에 따라 output·evidence·setup.json·공유 사본 폐기. 전용 Codespaces도 불필요하면 삭제 |
 
-## 점검 항목 (System Evidence 26개)
+## 점검 항목 (System Evidence 41개)
 
 기준은 [criteria.yaml](config/criteria.yaml), 계산·한계는 [점검표](docs/checklist.md)를 따릅니다. 앱·도구·미귀속 패키지는 Agent로 채점하지 않습니다.
 
+- 단계별 번호: Demand `01~04`, Design `05~11`, Build `12~19`, Deploy `20~23`, Operate `24~34`, Optimize `35~41`. 단계 평균에는 판정된 항목만 반영하며 판정 수와 전체 문항 수를 나란히 표시합니다.
 - 충족률: 0% L1, 0% 초과~80% 미만 L2, 80~90% 미만 L3, 90~100% 미만 L4, 100% L5. ✅는 구현 여부이며 미조회·빈 분모는 `null`입니다.
-- OE-SY-18은 동일 테넌트의 완료된 두 스냅샷을 비교합니다. 최초에는 목록을 두 번 읽고, 기준은 `evidence_dir` 상위 `registry-snapshots`에 보존합니다. 불완전 목록은 기존 기준을 덮어쓰지 않습니다.
+- OE-SY-26은 동일 테넌트의 완료된 두 스냅샷을 비교합니다. 최초에는 목록을 두 번 읽고, 기준은 `evidence_dir` 상위 `registry-snapshots`에 보존합니다. 불완전 목록은 기존 기준을 덮어쓰지 않습니다.
 - DLP·환경은 별도 관리자 신원으로 읽습니다. 통합 명령은 자동 내보내며, 일반 `collect`에는 증적 파일을 전달합니다.
 
 | 코드 | 영역 | 점검 내용 | 수집 방법 | 수집 |
 | --- | --- | --- | --- | --- |
 | [DM-SY-01](docs/checklist.md#dm-sy-01) | 1. Demand | Agent 관리 인벤토리 등록·기본정보 완전성 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
-| [DS-SY-02](docs/checklist.md#ds-sy-02) | 2. Design | 데이터 정책(DLP) 적용 환경 | Power Platform Admin Center → Policies → Data policies | ✅ |
-| [DS-SY-03](docs/checklist.md#ds-sy-03) | 2. Design | Agent 등록 출처·플랫폼 유형 식별 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
-| [DS-SY-04](docs/checklist.md#ds-sy-04) | 2. Design | 플랫폼별 모델·오케스트레이션 구성 | Azure → Model deployments / Copilot 인벤토리 / Agent 365 → 모델 메타데이터 | ✅ |
-| [DS-SY-05](docs/checklist.md#ds-sy-05) | 2. Design | 플랫폼별 접근 범위 구성 | Azure → Networking / Copilot 인증·공유 | ✅ |
-| [DS-SY-06](docs/checklist.md#ds-sy-06) | 2. Design | 도구 승인·사용자 동의 구성 | Foundry → Tools / Copilot 커넥터 구성 | ✅ |
-| [DS-SY-07](docs/checklist.md#ds-sy-07) | 2. Design | 외부 도구·Agent HTTPS 연결 구성 | Foundry → Tools / Agent 365 → Agent endpoint | ✅ |
-| [BI-SY-08](docs/checklist.md#bi-sy-08) | 3. Build | Agent 등록·게시·배포 상태 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
-| [BI-SY-09](docs/checklist.md#bi-sy-09) | 3. Build | 플랫폼별 완료 평가 실행 기록 | Foundry → Evaluation / Copilot 평가 GET·검토 화면 | ✅ |
-| [BI-SY-10](docs/checklist.md#bi-sy-10) | 3. Build | Agent 관리자 사용 차단 상태 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
-| [BI-SY-11](docs/checklist.md#bi-sy-11) | 3. Build | 콘텐츠 필터 정책 연결 | Azure → Microsoft Foundry → Content filters | ✅ |
-| [BI-SY-12](docs/checklist.md#bi-sy-12) | 3. Build | 플랫폼별 Agent 버전·게시 기록 | Foundry → Agent versions / Copilot 게시 기록 | ✅ |
-| [BI-SY-13](docs/checklist.md#bi-sy-13) | 3. Build | Agent 설명·실행 지침 메타데이터 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
-| [BI-SY-14](docs/checklist.md#bi-sy-14) | 3. Build | Agent 조직 배포 범위 구성 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
-| [DP-SY-15](docs/checklist.md#dp-sy-15) | 4. Deploy | 플랫폼별 Agent ID·청사진·원본 연결 | Entra → Agent identities·Blueprints / Copilot 인벤토리 / Agent 365 → 원본 연결 | ✅ |
-| [OE-SY-16](docs/checklist.md#oe-sy-16) | 5. Operate | Agent 책임 주체 지정 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
-| [OE-SY-17](docs/checklist.md#oe-sy-17) | 5. Operate | Agent 허용·배포·공유 대상 구분 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
-| [OE-SY-18](docs/checklist.md#oe-sy-18) | 5. Operate | Agent 중앙 등록부 변경 이력 추적 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
-| [OE-SY-19](docs/checklist.md#oe-sy-19) | 5. Operate | 플랫폼별 인증·권한 구성 | Azure → Identity / IAM / Copilot 인벤토리 | ✅ |
-| [OE-SY-20](docs/checklist.md#oe-sy-20) | 5. Operate | AI 리소스 활성 경보 범위 | Azure → Monitor → Alerts | ✅ |
-| [OE-SY-21](docs/checklist.md#oe-sy-21) | 5. Operate | AI 경보의 작업 그룹·수신자 연결 | Azure → Monitor → Action groups | ✅ |
-| [OE-SY-22](docs/checklist.md#oe-sy-22) | 5. Operate | 플랫폼별 지역·보존 구성 정보 | Azure → 위치·보존 / Copilot 관리 환경 지역 / Agent 365 → 원본 리전 | ✅ |
-| [OT-SY-23](docs/checklist.md#ot-sy-23) | 6. Optimize | Agent 등록정보 생성·갱신 시각 관리 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
-| [OT-SY-24](docs/checklist.md#ot-sy-24) | 6. Optimize | AI 비용의 단일 Agent 귀속 | Azure → Cost Management → Cost analysis | ✅ |
-| [OT-SY-25](docs/checklist.md#ot-sy-25) | 6. Optimize | AI 민감 데이터 노출 점검 구성 | Azure → Defender for Cloud → Defender plans | ✅ |
-| [OT-SY-26](docs/checklist.md#ot-sy-26) | 6. Optimize | 구독 예산·실제·예측 경보 구성 | Azure → Cost Management → Budgets | ✅ |
+| [DM-SY-02](docs/checklist.md#dm-sy-02) | 1. Demand | 연결 원본 생성 시각 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [DM-SY-03](docs/checklist.md#dm-sy-03) | 1. Demand | 등록 패키지 업무 분류 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [DM-SY-04](docs/checklist.md#dm-sy-04) | 1. Demand | 등록 Agent 표시 이름 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [DS-SY-05](docs/checklist.md#ds-sy-05) | 2. Design | 데이터 정책(DLP) 적용 환경 | Power Platform Admin Center → Policies → Data policies | ✅ |
+| [DS-SY-06](docs/checklist.md#ds-sy-06) | 2. Design | Agent 등록 출처·플랫폼 유형 식별 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [DS-SY-07](docs/checklist.md#ds-sy-07) | 2. Design | 플랫폼별 모델·오케스트레이션 구성 | Azure → Model deployments / Copilot 인벤토리 / Agent 365 → 모델 메타데이터 | ✅ |
+| [DS-SY-08](docs/checklist.md#ds-sy-08) | 2. Design | 플랫폼별 접근 범위 구성 | Azure → Networking / Copilot 인증·공유 | ✅ |
+| [DS-SY-09](docs/checklist.md#ds-sy-09) | 2. Design | 도구 승인·사용자 동의 구성 | Foundry → Tools / Copilot 커넥터 구성 | ✅ |
+| [DS-SY-10](docs/checklist.md#ds-sy-10) | 2. Design | 외부 도구·Agent HTTPS 연결 구성 | Foundry → Tools / Agent 365 → Agent endpoint | ✅ |
+| [DS-SY-11](docs/checklist.md#ds-sy-11) | 2. Design | 이기종 원본 실행 유형·엔진 식별 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [BI-SY-12](docs/checklist.md#bi-sy-12) | 3. Build | Agent 등록·게시·배포 상태 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [BI-SY-13](docs/checklist.md#bi-sy-13) | 3. Build | 플랫폼별 완료 평가 실행 기록 | Foundry → Evaluation / Copilot 평가 GET·검토 화면 | ✅ |
+| [BI-SY-14](docs/checklist.md#bi-sy-14) | 3. Build | Agent 관리자 사용 차단 상태 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [BI-SY-15](docs/checklist.md#bi-sy-15) | 3. Build | 콘텐츠 필터 정책 연결 | Azure → Microsoft Foundry → Content filters | ✅ |
+| [BI-SY-16](docs/checklist.md#bi-sy-16) | 3. Build | 플랫폼별 Agent 버전·게시 기록 | Foundry → Agent versions / Copilot 게시 기록 | ✅ |
+| [BI-SY-17](docs/checklist.md#bi-sy-17) | 3. Build | Agent 설명·실행 지침 메타데이터 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [BI-SY-18](docs/checklist.md#bi-sy-18) | 3. Build | Agent 조직 배포 범위 구성 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [BI-SY-19](docs/checklist.md#bi-sy-19) | 3. Build | 등록 Agent 정의 상세 조회 범위 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [DP-SY-20](docs/checklist.md#dp-sy-20) | 4. Deploy | 플랫폼별 Agent ID·청사진·원본 연결 | Entra → Agent identities·Blueprints / Copilot 인벤토리 / Agent 365 → 원본 연결 | ✅ |
+| [DP-SY-21](docs/checklist.md#dp-sy-21) | 4. Deploy | 연결 내 원본 Agent 중복 방지 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [DP-SY-22](docs/checklist.md#dp-sy-22) | 4. Deploy | 이기종 원본 게시 상태 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [DP-SY-23](docs/checklist.md#dp-sy-23) | 4. Deploy | 연결 원본 수정 시각 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [OE-SY-24](docs/checklist.md#oe-sy-24) | 5. Operate | Agent 책임 주체 지정 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [OE-SY-25](docs/checklist.md#oe-sy-25) | 5. Operate | Agent 허용·배포·공유 대상 구분 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [OE-SY-26](docs/checklist.md#oe-sy-26) | 5. Operate | Agent 중앙 등록부 변경 이력 추적 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [OE-SY-27](docs/checklist.md#oe-sy-27) | 5. Operate | 플랫폼별 인증·권한 구성 | Azure → Identity / IAM / Copilot 인벤토리 | ✅ |
+| [OE-SY-28](docs/checklist.md#oe-sy-28) | 5. Operate | AI 리소스 활성 경보 범위 | Azure → Monitor → Alerts | ✅ |
+| [OE-SY-29](docs/checklist.md#oe-sy-29) | 5. Operate | AI 경보의 작업 그룹·수신자 연결 | Azure → Monitor → Action groups | ✅ |
+| [OE-SY-30](docs/checklist.md#oe-sy-30) | 5. Operate | 플랫폼별 지역·보존 구성 정보 | Azure → 위치·보존 / Copilot 관리 환경 지역 / Agent 365 → 원본 리전 | ✅ |
+| [OE-SY-31](docs/checklist.md#oe-sy-31) | 5. Operate | 조건부 접근의 명시적 Agent ID 대상 구성 | 승인된 조건부 접근 정책 대상 내보내기 | ✅ |
+| [OE-SY-32](docs/checklist.md#oe-sy-32) | 5. Operate | 등록 Agent 30일 활성 사용자 집계 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [OE-SY-33](docs/checklist.md#oe-sy-33) | 5. Operate | 등록 Agent 허용 대상 제한 설정 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [OE-SY-34](docs/checklist.md#oe-sy-34) | 5. Operate | 연결 원본 런타임·DB 범위 식별 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [OT-SY-35](docs/checklist.md#ot-sy-35) | 6. Optimize | Agent 등록정보 생성·갱신 시각 관리 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [OT-SY-36](docs/checklist.md#ot-sy-36) | 6. Optimize | AI 비용의 단일 Agent 귀속 | Azure → Cost Management → Cost analysis | ✅ |
+| [OT-SY-37](docs/checklist.md#ot-sy-37) | 6. Optimize | AI 민감 데이터 노출 점검 구성 | Azure → Defender for Cloud → Defender plans | ✅ |
+| [OT-SY-38](docs/checklist.md#ot-sy-38) | 6. Optimize | 구독 예산·실제·예측 경보 구성 | Azure → Cost Management → Budgets | ✅ |
+| [OT-SY-39](docs/checklist.md#ot-sy-39) | 6. Optimize | 등록 Agent 30일 세션 집계 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [OT-SY-40](docs/checklist.md#ot-sy-40) | 6. Optimize | 등록 Agent 30일 예외 지표 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
+| [OT-SY-41](docs/checklist.md#ot-sy-41) | 6. Optimize | 등록 Agent 30일 실행 시간 집계 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
 
-## 보고서 전용 점검 항목
-
-보조 지표 13개(27~39)는 **26개 등급에 합산하지 않습니다.** [추가 보고서 증적](docs/api-notes.md#추가-보고서-증적)이 없으면 `null`·사유를 남깁니다.
+41개 모두 API 구성·기록의 자동 수집 판정 대상입니다. Bedrock·Snowflake 전용 항목은 해당 플랫폼의 등록 패키지만 분모로 사용합니다. 미제공 필드·조회 실패·빈 분모는 `null`과 사유로 남기고, 판정 평균에서 제외합니다. 별도 첨부 자료는 [참고 분석](docs/api-notes.md#추가-보고서-증적)에만 사용합니다.
 
 ## Agent 365 수집 항목
 

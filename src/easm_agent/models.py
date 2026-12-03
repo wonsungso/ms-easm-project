@@ -578,6 +578,7 @@ class AssessmentMeasurement(EvidenceModel):
 class ReportTarget(EvidenceModel):
     subject: StrictStr = Field(min_length=1, max_length=512, pattern=r"^[A-Za-z0-9_:/.-]+$")
     evidence_ids: list[StrictStr] = Field(default_factory=list)
+    platform: Literal["AmazonBedrock", "SnowflakeAI"] | None = None
 
 
 class CreationApprovalRecord(ReportTarget):
@@ -649,6 +650,18 @@ class BooleanControlRecord(ReportTarget):
     value: StrictBool | None
 
 
+class IntakeBusinessCaseRecord(ReportTarget):
+    business_purpose_documented: StrictBool | None = None
+    measurable_success_criteria_documented: StrictBool | None = None
+
+
+class IntakeRiskAssessmentRecord(ReportTarget):
+    data_sensitivity_assessed: StrictBool | None = None
+    external_exposure_assessed: StrictBool | None = None
+    autonomous_execution_assessed: StrictBool | None = None
+    risk_level_recorded: StrictBool | None = None
+
+
 class HistoricalCostRecord(ReportTarget):
     occurred_at: AwareDatetime
     amount: float = Field(strict=True, ge=0, allow_inf_nan=False)
@@ -666,7 +679,7 @@ class ReportDatasetBase(EvidenceModel):
     scope: StrictStr = Field(min_length=1, max_length=240)
     source_kind: Literal[
         "official_admin_read", "organization_registry", "approval_workflow",
-        "deployment_records", "hr_export",
+        "deployment_records", "hr_export", "intake_workflow",
     ]
     source_ref: StrictStr = Field(min_length=1, max_length=160, pattern=r"^[A-Za-z0-9_.-]+$")
     observed_at: AwareDatetime
@@ -695,13 +708,13 @@ class ReportDatasetBase(EvidenceModel):
 
 class CreationEvidence(ReportDatasetBase):
     kind: Literal["creation_approvals"]
-    code: Literal["DM-SY-27"] = "DM-SY-27"
+    code: Literal["DM-SY-02"] = "DM-SY-02"
     records: list[CreationApprovalRecord]
 
 
 class RegistryEvidence(ReportDatasetBase):
     kind: Literal["registry"]
-    code: Literal["DP-SY-28"] = "DP-SY-28"
+    code: Literal["DP-SY-21"] = "DP-SY-21"
     observed_subjects: list[StrictStr]
     records: list[RegistryRecord]
 
@@ -716,51 +729,66 @@ class RegistryEvidence(ReportDatasetBase):
 
 class PredeploymentEvidence(ReportDatasetBase):
     kind: Literal["predeployment_evaluations"]
-    code: Literal["BI-SY-29"] = "BI-SY-29"
+    code: Literal["BI-SY-19"] = "BI-SY-19"
     records: list[PredeploymentRecord]
 
 
 class BooleanControlEvidence(ReportDatasetBase):
     kind: Literal["target_controls"]
-    code: Literal["OE-SY-30", "OE-SY-39"]
+    code: Literal["OE-SY-31", "OE-SY-34"]
     records: list[BooleanControlRecord]
 
     @model_validator(mode="after")
     def control_source(self) -> BooleanControlEvidence:
-        if self.code == "OE-SY-39" and self.source_kind != "hr_export":
+        if self.code == "OE-SY-34" and self.source_kind != "hr_export":
             raise ValueError("재직 여부는 계정 활성 상태가 아닌 별도 인사 대사 증적이 필요합니다.")
-        if self.code == "OE-SY-30" and self.source_kind != "official_admin_read":
+        if self.code == "OE-SY-31" and self.source_kind != "official_admin_read":
             raise ValueError("조건부 접근은 해당 정책의 실제 관리자 읽기 증적이 필요합니다.")
         return self
 
 
 class AuditRetentionEvidence(ReportDatasetBase):
     kind: Literal["audit_retention"]
-    code: Literal["OE-SY-31"] = "OE-SY-31"
+    code: Literal["OE-SY-32"] = "OE-SY-32"
     records: list[AuditRetentionRecord]
 
 
 class UsageEvidence(ReportDatasetBase):
     kind: Literal["usage"]
-    code: Literal["OT-SY-32"] = "OT-SY-32"
+    code: Literal["OT-SY-39"] = "OT-SY-39"
     records: list[AgentUsageRecord]
 
 
 class ExposureEvidence(ReportDatasetBase):
     kind: Literal["exposures"]
-    code: Literal["OT-SY-33"] = "OT-SY-33"
+    code: Literal["OT-SY-40"] = "OT-SY-40"
     records: list[ExposureRecord]
 
 
 class CostHistoryEvidence(ReportDatasetBase):
     kind: Literal["cost_history"]
-    code: Literal["OT-SY-34"] = "OT-SY-34"
+    code: Literal["OT-SY-41"] = "OT-SY-41"
     records: list[HistoricalCostRecord]
+
+
+class IntakeBusinessCaseEvidence(ReportDatasetBase):
+    kind: Literal["intake_business_case"]
+    code: Literal["DM-SY-03"] = "DM-SY-03"
+    source_kind: Literal["intake_workflow"]
+    records: list[IntakeBusinessCaseRecord]
+
+
+class IntakeRiskAssessmentEvidence(ReportDatasetBase):
+    kind: Literal["intake_risk_assessment"]
+    code: Literal["DM-SY-04"] = "DM-SY-04"
+    source_kind: Literal["intake_workflow"]
+    records: list[IntakeRiskAssessmentRecord]
 
 
 ReportEvidenceDataset = Annotated[
     CreationEvidence | RegistryEvidence | PredeploymentEvidence | BooleanControlEvidence
-    | AuditRetentionEvidence | UsageEvidence | ExposureEvidence | CostHistoryEvidence,
+    | AuditRetentionEvidence | UsageEvidence | ExposureEvidence | CostHistoryEvidence
+    | IntakeBusinessCaseEvidence | IntakeRiskAssessmentEvidence,
     Field(discriminator="kind"),
 ]
 
@@ -865,7 +893,7 @@ class Collection(EvidenceModel):
                 ]
         self.facts["excluded_host_candidates"] = {
             "count": len(hosts),
-            "reason": "태그·이름 기반 자체 호스트 후보는 Agent 집계·26개 평가 대상에서 제외",
+            "reason": "태그·이름 기반 자체 호스트 후보는 Agent 집계·System Evidence 평가 대상에서 제외",
         }
         # Cached summaries cannot be reused after changing the population.
         self.proposals = []
@@ -875,6 +903,7 @@ class Collection(EvidenceModel):
 class Finding(EvidenceModel):
     se_code: str
     scope: str
+    classification: Literal["graded", "metric_only"] = "graded"
     metric_value: float | int | None = None
     measurement: AssessmentMeasurement | None = None
     level: Literal["L1", "L2", "L3", "L4", "L5", "N/A"]
@@ -1041,7 +1070,9 @@ def load_criteria(settings: Settings | None = None) -> dict[str, Any]:
         path = CRITERIA_FILE
     else:
         path = Path(sysconfig.get_path("data")) / "share" / "easm-agent" / "criteria.yaml"
-    criteria = load_yaml(path)
+    from easm_agent.assessment_codes import upgrade_criteria_codes
+
+    criteria = upgrade_criteria_codes(load_yaml(path))
     if settings is None:
         return criteria
     if settings.model_policy_definition_ids:

@@ -76,7 +76,7 @@ class FoundryCollector:
         })
         base = {"subscription_id": project["subscriptionId"], "subject": record.agent_id, "evidence_refs": refs}
         found = [ProposalObservation(
-            code="DS-SY-06", kind="agent_tools",
+            code="DS-SY-09", kind="agent_tools",
             values={
                 "tool_types": sorted({str(tool.get("type")) for tool in tools}), "mcp_approval": approvals,
                 "mcp_approval_modes": [
@@ -93,7 +93,7 @@ class FoundryCollector:
         ]
         if urls:
             found.append(ProposalObservation(
-                code="DS-SY-07", kind="tool_endpoints", values={
+                code="DS-SY-10", kind="tool_endpoints", values={
                     "hosts": hosts,
                     "endpoint_https": [
                         parsed.scheme == "https" and bool(parsed.hostname) and not parsed.username
@@ -154,7 +154,7 @@ class FoundryCollector:
             tools=tool_types, created_at=timestamp(version.get("created_at")),
             detection_confidence="tag",
             evidence_refs=[self.http.last_ref] if self.http.last_ref else [],
-            se_codes=["DS-SY-04", "BI-SY-09", "BI-SY-10", "OE-SY-18", "OT-SY-23", "OT-SY-24"],
+            se_codes=["DS-SY-07", "BI-SY-13", "BI-SY-14", "OE-SY-26", "OT-SY-35", "OT-SY-36"],
         ).mark_unknowns()
         record.unavailable(
             "deployed_at", "not_found", "Agent 버전 생성 시각은 실제 운영 배포 시각의 증거가 아님",

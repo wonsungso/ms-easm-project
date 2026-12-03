@@ -90,16 +90,16 @@ def test_admin_receipt_records_provenance_and_scores_power_platform_environments
     data = ingest(tmp_path, power_platform_packet())
     assert all(Path(read.evidence_refs[0]).is_file() for read in data.admin_evidence)
     rows = graded(data)
-    assert (rows["BI-SY-08"].level, rows["BI-SY-08"].measurement.numerator) == ("L2", 2)
+    assert (rows["BI-SY-12"].level, rows["BI-SY-12"].measurement.numerator) == ("L2", 2)
     assert (rows["DM-SY-01"].level, rows["DM-SY-01"].measurement.numerator) == ("L2", 2)
-    assert (rows["DS-SY-02"].level, rows["DS-SY-02"].measurement.numerator) == ("L2", 2)
-    assert rows["DS-SY-02"].measurement.targets[0].observed["environment_type"] == "Default"
+    assert (rows["DS-SY-05"].level, rows["DS-SY-05"].measurement.numerator) == ("L2", 2)
+    assert rows["DS-SY-05"].measurement.targets[0].observed["environment_type"] == "Default"
     path = tmp_path / "report.xlsx"
     write_workbook(data, list(rows.values()), path)
     book = load_workbook(path)
     sheet = book["3_SE 판정"]
     sheet_rows = {sheet.cell(row, 1).value: row for row in range(5, 31)}
-    for code in ("DM-SY-01", "DS-SY-02", "BI-SY-08"):
+    for code in ("DM-SY-01", "DS-SY-05", "BI-SY-12"):
         assert sheet.cell(sheet_rows[code], 23).value == "Y"
         assert sheet.cell(sheet_rows[code], 21).value == 2
     assert len(book["8a_수집 Raw 데이터"].tables) == 19
@@ -156,10 +156,10 @@ def test_failed_read_keeps_null_not_zero_and_does_not_hide_other_success(tmp_pat
     })
     data = ingest(tmp_path, value)
     rows = graded(data)
-    assert rows["BI-SY-08"].level == "L1" and rows["BI-SY-08"].metric_value == 0
+    assert rows["BI-SY-12"].level == "L1" and rows["BI-SY-12"].metric_value == 0
     assert rows["DM-SY-01"].level == "N/A" and rows["DM-SY-01"].metric_value is None
     assert rows["DM-SY-01"].reason == "feature_unavailable"
-    assert rows["DS-SY-02"].level == "N/A" and rows["DS-SY-02"].reason == "not_found"
+    assert rows["DS-SY-05"].level == "N/A" and rows["DS-SY-05"].reason == "not_found"
 
 
 def portal_packet() -> dict:
@@ -201,7 +201,7 @@ def test_portal_receipt_grades_actual_assignments_and_explicit_empty_policies(tm
     data.admin_evidence.extend(portal.admin_evidence)
     rows = graded(data)
     assert (rows["DM-SY-01"].level, rows["DM-SY-01"].metric_value) == ("L5", 1)
-    assert (rows["DS-SY-02"].level, rows["DS-SY-02"].metric_value) == ("L1", 0)
+    assert (rows["DS-SY-05"].level, rows["DS-SY-05"].metric_value) == ("L1", 0)
     saved = json.loads(Path(portal.admin_evidence[0].evidence_refs[0]).read_text(encoding="utf-8"))
     assert "official_admin_portal_read" in json.dumps(saved)
     assert portal.admin_evidence[0].command != "Get-AdminPowerAppEnvironmentRoleAssignment"
@@ -251,7 +251,7 @@ def test_powershell_unqueried_environment_is_not_scored_as_zero(tmp_path: Path) 
     assert [target.status for target in row.measurement.targets] == [
         "unknown", "compliant", "compliant",
     ]
-    assert rows["DS-SY-02"].level == "L2" and rows["BI-SY-08"].level == "L2"
+    assert rows["DS-SY-05"].level == "L2" and rows["BI-SY-12"].level == "L2"
 
 
 def test_dataverse_role_counts_cover_environments_the_cmdlet_does_not_return(tmp_path: Path) -> None:
@@ -321,7 +321,7 @@ def test_package_requires_existing_evidence_root(tmp_path: Path) -> None:
 
 def test_package_enriches_portable_embedded_evidence_without_regrading(tmp_path: Path) -> None:
     data = Collection(collected_at=NOW, facts={"evidence_directory": str(tmp_path / "old-evidence")})
-    finding = Finding(se_code="DS-SY-04", level="L5", scope="partial", metric_value=1, rationale="original")
+    finding = Finding(se_code="DS-SY-07", level="L5", scope="partial", metric_value=1, rationale="original")
     workbook = write_reports(data, [finding], tmp_path / "output")
     before = load_result(workbook.parent)
     assert before["collection"]["facts"]["evidence_directory"] == "embedded:evidence"
@@ -362,15 +362,15 @@ def test_package_reassess_grades_defender_protection_from_saved_collection(tmp_p
         "package", "--output-dir", str(workbook.parent), "--tenant-id", TENANT, "--reassess",
     ]) == 0
     after = load_result(workbook.parent)
-    row = next(item for item in after["findings"] if item["se_code"] == "OT-SY-25")
+    row = next(item for item in after["findings"] if item["se_code"] == "OT-SY-37")
     assert row["level"] == "L5" and row["metric_value"] == 1
     assert after["collection"]["assessment_provenance"]["origin"] == "saved_snapshot_reassessment"
     assert after["collection"]["assessment_provenance"]["source_result_data_sha256"]
     book = load_workbook(next(workbook.parent.glob("AI Agent Governance Readiness*.xlsx")))
     sheet = book["3_SE 판정"]
     rows = {sheet.cell(row, 1).value: row for row in range(5, 31)}
-    assert sheet.cell(rows["OT-SY-25"], 23).value == "Y"
-    assert sheet.cell(rows["OT-SY-25"], 21).value == 5
+    assert sheet.cell(rows["OT-SY-37"], 23).value == "Y"
+    assert sheet.cell(rows["OT-SY-37"], 21).value == 5
     assert any("민감 데이터 검색 활성 1개 구독" in str(cell.value)
                for row in book["8_수집결과 근거"] for cell in row)
 

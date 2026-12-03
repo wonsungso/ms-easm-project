@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from copy import copy
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
@@ -11,6 +13,17 @@ from typing import Literal
 from openpyxl.workbook.workbook import Workbook
 
 from easm_agent.deck_model import AREAS, AreaScore, _score, round1
+from easm_agent.report_integrated import (
+    FIRST_EXTRA_GRADE,
+    MATRIX,
+    METRIC_ONLY,
+    RAW,
+    grade_is_metric_only,
+    raw_row_for_grade,
+    se_ranges,
+    system_rows,
+)
+from easm_agent.report_system_layout import SystemLayout, delivered_cell
 
 REPORT = "7_보고서 산출"
 PROCESS = "4_프로세스 점수"
@@ -40,6 +53,7 @@ class ReportValues:
     areas: dict[str, AreaScore] = field(default_factory=dict)
     overall: float | None = None
     overall_status: str = "판정 보류"
+    system: dict[str, int] = field(default_factory=dict)
 
     def display(self, binding: DisplayBinding) -> str:
         value = self.cells.get(binding.reference)
@@ -53,30 +67,36 @@ class ReportValues:
             return f"{value:g}개 단계"
         return ("L" if binding.format == "level" else "") + f"{round1(value):.1f}"
 
-    def export(self) -> dict:
+    def export(self, *, layout: SystemLayout | None = None) -> dict:
+        def address(sheet: str, cell: str) -> str:
+            return delivered_cell(sheet, cell, len(self.system), layout)
+
+        split = (len(self.system) + 1) // 2
         return {
             "schema_version": 1,
             "method": "PPT display -> Excel cell -> manual inputs or saved API observations",
             "limits": "API 판정 보류를 0점으로 환산하거나 원하는 PPT 값에 맞춰 측정값을 역조작하지 않음",
             "cells": [
-                {"sheet": sheet, "cell": address, "value": value}
-                for (sheet, address), value in self.cells.items()
+                {"sheet": sheet, "cell": address(sheet, cell), "value": value}
+                for (sheet, cell), value in self.cells.items()
             ],
             "bindings": [
                 {"slide": entry.page + 1, "shape_id": entry.shape,
-                 "sheet": entry.sheet, "cell": entry.cell,
+                 "sheet": entry.sheet, "cell": address(entry.sheet, entry.cell),
                  "format": entry.format, "display": self.display(entry)}
                 for entry in self.bindings
             ],
             "system_table": [
-                {"slide": 17, "shape_id": 3, "row": 1 + index % 13,
-                 "column": 3 * (index // 13),
-                 "code": self.cells.get((GRADES, f"A{index+5}")),
-                 "excel_refs": [f"{GRADES}!A{index+5}", f"{GRADES}!D{index+5}",
-                                f"{GRADES}!H{index+5}", f"{GRADES}!K{index+5}"],
-                 "measurement_refs": [f"2_SE 원천데이터!F{index*2+5}",
-                                      f"2_SE 원천데이터!F{index*2+6}"]}
-                for index in range(26)
+                {"slide": 17, "shape_id": 3, "row": 1 + index % split,
+                 "column": 3 * (index // split),
+                 "code": code,
+                 "classification": "metric_only" if self.cells.get((GRADES, f"K{row}")) == METRIC_ONLY else "graded",
+                 "excel_refs": [f"{GRADES}!{address(GRADES, f'{col}{row}')}" for col in "ADHK"],
+                 "measurement_refs": [f"{RAW}!{address(RAW, f'F{raw_row_for_grade(row) + offset}')}"
+                                      for offset in (0, 1)]}
+                for index, (code, row) in enumerate(
+                    sorted(self.system.items(), key=lambda pair: pair[0][-2:])
+                )
             ],
         }
 
@@ -92,11 +112,14 @@ def _numeric(book: Workbook, address: str, *, integer: bool = False) -> float:
     return float(value)
 
 
-def system_grade(book: Workbook, row: int) -> tuple[int | None, bool]:
-    markers = [book["2c_수집 매트릭스"].cell(row + 3, column).value for column in range(5, 12)]
+def system_grade(book: Workbook, row: int, *, matrix_row: int | None = None) -> tuple[int | None, bool]:
+    if grade_is_metric_only(book, row):
+        return None, False
+    matrix_row = row + 3 if matrix_row is None else matrix_row
+    markers = [book[MATRIX].cell(matrix_row, column).value for column in range(5, 12)]
     for column, marker in enumerate(markers, 5):
         if marker not in ("○", "△", "X", "미대상", "A", "E", "해당 없음", "미확인", None, ""):
-            raise ValueError(f"2c_수집 매트릭스!{chr(64 + column)}{row + 3}: 수집 방식은 ○, △, X, 미대상이어야 합니다.")
+            raise ValueError(f"{MATRIX}!{chr(64 + column)}{matrix_row}: 수집 방식은 ○, △, X, 미대상이어야 합니다.")
     if "△" in markers:
         value = book[GRADES][f"J{row}"].value
         if value is None or value == "":
@@ -104,12 +127,16 @@ def system_grade(book: Workbook, row: int) -> tuple[int | None, bool]:
         if type(value) not in (int, float) or not float(value).is_integer() or not 1 <= value <= 5:
             raise ValueError(f"{GRADES}!J{row}: △ 항목의 수동 점수는 1~5 정수여야 합니다.")
         return int(value), True
-    return (_score(book[GRADES][f"U{row}"].value) if any(value in ("○", "A", "E") for value in markers) else None), False
+    available = row >= FIRST_EXTRA_GRADE or any(value in ("○", "A", "E") for value in markers)
+    return (_score(book[GRADES][f"U{row}"].value) if available else None), False
 
 
 def configure_calculation_formulas(book: Workbook) -> None:
-    for row in book["2c_수집 매트릭스"].iter_rows(min_row=8, max_row=33, min_col=5, max_col=11):
-        for cell in row:
+    rows = system_rows(book)
+    ranges = se_ranges(book)
+    grades, matrix = book[GRADES], book[MATRIX]
+    for row in rows.values():
+        for cell in matrix[row + 3][4:11]:
             if cell.value == "A":
                 cell.value = "○"
     gate = f'=IF(COUNT(\'{GRADES}\'!$U$5:$U$30)=0,"판정 보류",'
@@ -118,14 +145,25 @@ def configure_calculation_formulas(book: Workbook) -> None:
             for cell in row:
                 if isinstance(cell.value, str) and cell.value.startswith(gate):
                     cell.value = "=" + cell.value[len(gate):-1]
-    for row in range(5, 31):
+    for row in rows.values():
         matrix_row = row + 3
+        matrix[f"L{matrix_row}"] = f'=COUNTIF(E{matrix_row}:K{matrix_row},"○")+COUNTIF(E{matrix_row}:K{matrix_row},"△")'
+        matrix[f"Z{matrix_row}"] = f'=A{matrix_row}&" "&B{matrix_row}'
+        if grade_is_metric_only(book, row):
+            for col in "IK":
+                grades[f"{col}{row}"] = METRIC_ONLY
+            grades[f"J{row}"] = None
+            for col in "UVW":
+                matrix[f"{col}{matrix_row}"] = METRIC_ONLY
+            matrix[f"Y{matrix_row}"] = "OK"
+            continue
         manual = f'COUNTIF(\'2c_수집 매트릭스\'!E{matrix_row}:K{matrix_row},"△")>0'
         automatic = f'COUNTIF(\'2c_수집 매트릭스\'!E{matrix_row}:K{matrix_row},"○")>0'
+        automatic_score = f"I{row}" if row >= FIRST_EXTRA_GRADE else f'IF({automatic},I{row},"N/A")'
         valid = f'IFERROR(AND(ISNUMBER(J{row}),J{row}>=1,J{row}<=5,J{row}=INT(J{row})),FALSE)'
         book[GRADES][f"I{row}"] = f'=IF(ISNUMBER(U{row}),U{row},"N/A")'
         book[GRADES][f"K{row}"] = (
-            f'=IF({manual},IF({valid},J{row},"N/A"),IF({automatic},I{row},"N/A"))'
+            f'=IF({manual},IF({valid},J{row},"N/A"),{automatic_score})'
         )
         book[GRADES][f"G{row}"] = f'=IF(ISNUMBER(V{row}),V{row},"{PENDING}")'
         book[GRADES][f"H{row}"] = (
@@ -145,11 +183,50 @@ def configure_calculation_formulas(book: Workbook) -> None:
             f'=IF(AND(COUNTIF(E{matrix_row}:K{matrix_row},"△")=0,\'{GRADES}\'!J{row}<>""),'
             '"수동 점수 미적용","OK")'
         )
+    def summary(function: str, criteria: list[tuple[str, str]], *, sheet: str = "") -> str:
+        args_by_range = []
+        for first, last in ranges:
+            args = [f"{sheet}$K${first}:$K${last}"] if function == "SUMIFS" else []
+            args.extend(
+                value for col, criterion in criteria
+                for value in (f"{sheet}${col}${first}:${col}${last}", criterion)
+            )
+            args_by_range.append(f"{function}({','.join(args)})")
+        return "+".join(args_by_range)
+
+    graded = [("Z", '"<>metric_only"')]
+    grade_range = ",".join(f"K{first}:K{last}" for first, last in ranges)
+    for first, last, col in ((35, 40, "B"), (45, 49, "C")):
+        grades[f"C{first-1}"] = "등급 대상"
+        grades[f"G{first-1}"], grades[f"H{first-1}"], grades[f"I{first-1}"] = "전체 항목", METRIC_ONLY, "판정/전체"
+        for row in range(first - 1, last + 2):
+            for dest in "GHI":
+                grades[f"{dest}{row}"]._style = copy(grades[f"F{row}"]._style)
+        for row in range(first, last + 1):
+            group = [(col, f"A{row}"), *graded]
+            count = summary("COUNTIFS", [*group, ("K", '">=1"')])
+            total = summary("SUMIFS", group)
+            grades[f"C{row}"] = "=" + summary("COUNTIFS", group)
+            grades[f"D{row}"] = f'=IFERROR(({total})/({count}),"{PENDING}")'
+            grades[f"F{row}"] = "=" + summary("COUNTIFS", [*group, ("K", '">=3"')])
+            grades[f"G{row}"] = "=" + summary("COUNTIFS", [(col, f"A{row}")])
+            grades[f"H{row}"] = f"=G{row}-C{row}"
+            grades[f"I{row}"] = f'=({count})&"/"&G{row}'
+        grades[f"G{last+1}"] = f"=SUM(G{first}:G{last})"
+        grades[f"H{last+1}"] = f"=SUM(H{first}:H{last})"
+        confirmed = summary("COUNTIFS", [("K", '">=1"')])
+        grades[f"I{last+1}"] = f'=({confirmed})&"/"&G{last+1}'
+    grades["B41"] = "등급 대상 항목"
+    grades["C41"] = "=" + summary("COUNTIFS", [("A", '"?*-SY-??"'), *graded])
+    grades["C50"] = "=C41"
+    grades["F41"] = "=" + summary("COUNTIFS", [("K", '">=3"')])
+    grades["F50"] = "=F41"
+    grades["B58"] = "판정 보류"
+    for row, criterion in ((54, "1"), (55, "2"), (56, "3"), (57, '">=4"'), (58, '"N/A"')):
+        grades[f"C{row}"] = "=" + summary("COUNTIFS", [("K", criterion)])
+        grades[f"D{row}"] = f'=IFERROR(C{row}/$C$41,0)'
     for row in range(5, 11):
         score_row = row + 30
-        book[GRADES][f"D{score_row}"] = (
-            f'=IFERROR(AVERAGEIF($B$5:$B$30,A{score_row},$K$5:$K$30),"{PENDING}")'
-        )
         for column, source in (("C", f"'{PROCESS}'!J{row+68}"), ("D", f"'{PROCESS}'!J{row+58}"),
                                ("E", f"'{GRADES}'!D{score_row}")):
             book[REPORT][f"{column}{row}"] = f"={source}"
@@ -164,14 +241,14 @@ def configure_calculation_formulas(book: Workbook) -> None:
         )
         for target, source in zip("IJKLM", "CDEFH", strict=True):
             book[REPORT][f"{target}{row}"] = f'=IF(ISNUMBER({source}{row}),ROUND({source}{row},1),"{PENDING}")'
-        count = f'COUNTIFS(\'{GRADES}\'!$B$5:$B$30,B{row},\'{GRADES}\'!$K$5:$K$30,">=1")'
+        count = "(" + summary("COUNTIFS", [("B", f"B{row}"), ("K", '">=1"')], sheet=f"'{GRADES}'!") + ")"
         confidence = book["3a_단계 신뢰도"]
-        confidence["D4"] = "점수 확인율"
-        confidence[f"C{row}"] = f'=COUNTIF(\'{GRADES}\'!$B$5:$B$30,B{row})'
+        confidence["D4"] = "등급 대상 점수 확인율"
+        confidence[f"C{row}"] = f"='{GRADES}'!C{score_row}"
         confidence[f"D{row}"] = f'=IF(C{row}>0,{count}/C{row},"{PENDING}")'
         confidence[f"E{row}"] = (
-            f'=IF(D{row}>=\'1_진단 개요\'!$B$40,"높음",'
-            f'IF(D{row}>=\'1_진단 개요\'!$B$41,"보통","낮음"))'
+            f'=IF(N(D{row})>=\'1_진단 개요\'!$B$40,"높음",'
+            f'IF(N(D{row})>=\'1_진단 개요\'!$B$41,"보통","낮음"))'
         )
         confidence[f"F{row}"] = f'="점수 "&{count}&"/"&C{row}&"개 확인 (자동·수동)"'
         confidence[f"G{row}"] = (
@@ -181,13 +258,49 @@ def configure_calculation_formulas(book: Workbook) -> None:
         for target, source in zip("HIJKL", "JKLGM", strict=True):
             confidence[f"{target}{row}"] = f"='{REPORT}'!{source}{row}"
         confidence[f"M{row}"] = f'=IF(ISNUMBER(L{row}),TEXT(L{row},"0.0"),"{PENDING}")'
-    book[GRADES]["D41"] = f'=IFERROR(AVERAGE(K5:K30),"{PENDING}")'
+    book[GRADES]["D41"] = f'=IFERROR(AVERAGE({grade_range}),"{PENDING}")'
     for column in "CDH":
         book[REPORT][f"{column}11"] = f'=IFERROR(AVERAGE({column}5:{column}10),"{PENDING}")'
     book[REPORT]["E11"] = f"='{GRADES}'!D41"
     for target, source in (("I", "C"), ("J", "D"), ("K", "E"), ("M", "H")):
         book[REPORT][f"{target}11"] = f'=IF(ISNUMBER({source}11),ROUND({source}11,1),"{PENDING}")'
     book[REPORT]["D20"] = '=COUNTIF(G5:G10,"보정")'
+    matrix_ranges = [(first + 3, last + 3) for first, last in ranges]
+    matrix["D39"] = "=" + "+".join(f"COUNTA(A{first}:A{last})" for first, last in matrix_ranges)
+    for row, label in ((44, "높음"), (45, "보통"), (46, "미확인")):
+        matrix[f"D{row}"] = "=" + "+".join(
+            f'COUNTIF(S{first}:S{last},"{label}")' for first, last in matrix_ranges
+        )
+    matrix["D47"] = f"='{GRADES}'!C58"
+    first_pending = "0"
+    for first, last in reversed(matrix_ranges):
+        offset = sum(stop - start + 1 for start, stop in matrix_ranges if start < first)
+        first_pending = f'IFERROR(MATCH("미확인",S{first}:S{last},0)+{offset},{first_pending})'
+    matrix["D48"] = f"={first_pending}"
+    first_hit = '"해당 없음"'
+    for first, last in reversed(matrix_ranges):
+        offset = sum(stop - start + 1 for start, stop in matrix_ranges if start < first)
+        first_hit = f'IF(D48<={offset+last-first+1},INDEX(Z{first}:Z{last},D48-{offset}),{first_hit})'
+    matrix["D49"] = f'=IF(D48=0,"해당 없음",{first_hit})'
+    for col in "OUV":
+        refs = ",".join(f"{col}{first}:{col}{last}" for first, last in matrix_ranges)
+        matrix[f"{col}34"] = f'=IFERROR(AVERAGE({refs}),"{PENDING}")'
+    matrix["Y34"] = "=IF(" + "+".join(
+        f'COUNTIF(Y{first}:Y{last},"OK")' for first, last in matrix_ranges
+    ) + '=D39,"OK","확인 필요")'
+    scope = book["7a_보고서 산출(범위·신뢰도)"]
+    scope["B40"] = f"='{MATRIX}'!D46"
+    scope["B38"], scope["B39"] = (f"='{MATRIX}'!D{row}" for row in (44, 45))
+    for row in range(25, 35):
+        for col in "BCDE":
+            cell = scope[f"{col}{row}"]
+            if cell.data_type == "f":
+                cell.value = re.sub(
+                    r"(\$[A-Z]+\$8:\$[A-Z]+\$)\d+", rf"\g<1>{matrix_ranges[-1][1]}", cell.value,
+                )
+    for row in (79, 173):
+        book[REPORT][f"D{row}"] = f"='{MATRIX}'!D39"
+        book[REPORT][f"F{row}"] = f"'{MATRIX}'!D39"
     docs = book["5_문서 실사"]
     for row in range(5, 67):
         docs[f"I{row}"] = (
@@ -280,46 +393,57 @@ def build_report_values(book: Workbook) -> ReportValues:
         result.cells["5_문서 실사", f"{column}77"] = sum(entries) if all(value is not None for value in entries) else None
     system: dict[str, list[int]] = {}
     system_totals: dict[str, int] = {}
+    all_system_totals: dict[str, int] = {}
     group_scores: dict[str, list[int]] = {}
-    grade_rows: dict[str, int] = {}
-    for row in range(5, 31):
-        code = str(book[GRADES].cell(row, 1).value or "")
+    grade_rows = system_rows(book)
+    result.system = grade_rows
+    group_totals: dict[str, int] = {}
+    all_group_totals: dict[str, int] = {}
+    for code, row in grade_rows.items():
         prefix = code[:2]
-        if prefix not in totals or "-SY-" not in code:
-            raise ValueError(f"{GRADES}!A{row}: SY 26개 코드가 올바르지 않습니다.")
-        grade_rows[code] = row
-        system_totals[prefix] = system_totals.get(prefix, 0) + 1
+        group = str(book[GRADES].cell(row, 3).value)
+        if prefix not in totals:
+            raise ValueError(f"{GRADES}!A{row}: SY 코드가 올바르지 않습니다.")
+        descriptive = grade_is_metric_only(book, row)
+        all_system_totals[prefix] = all_system_totals.get(prefix, 0) + 1
+        all_group_totals[group] = all_group_totals.get(group, 0) + 1
+        if not descriptive:
+            system_totals[prefix] = system_totals.get(prefix, 0) + 1
+            group_totals[group] = group_totals.get(group, 0) + 1
         score, operator = system_grade(book, row)
-        automatic_score = _score(book[GRADES].cell(row, 21).value)
+        automatic_score = _score(book[GRADES].cell(row, 21).value) if not descriptive else None
         ratio = book[GRADES].cell(row, 22).value if automatic_score is not None else None
         result.cells[GRADES, f"A{row}"] = code
         result.cells[GRADES, f"D{row}"] = str(book[GRADES].cell(row, 4).value or "")
-        result.cells[GRADES, f"G{row}"] = ratio
+        result.cells[GRADES, f"G{row}"] = book[GRADES][f"G{row}"].value if descriptive else ratio
         result.cells[GRADES, f"H{row}"] = (
+            book[GRADES][f"H{row}"].value if descriptive else
             f"운영자 직접 확인 · L{score}" if operator and score is not None else
             "수동 점수 미입력" if operator else
             f"{ratio:.2%}" if type(ratio) in (float, int) else None
         )
-        first = (row-5)*2+5
+        first = raw_row_for_grade(row)
         result.cells["2_SE 원천데이터", f"F{first}"] = book["2_SE 원천데이터"].cell(first, 6).value
         result.cells["2_SE 원천데이터", f"F{first+1}"] = book["2_SE 원천데이터"].cell(first+1, 6).value
-        result.cells[GRADES, f"I{row}"] = automatic_score if automatic_score is not None else "N/A"
-        result.cells[GRADES, f"K{row}"] = score if score is not None else "N/A"
+        result.cells[GRADES, f"I{row}"] = METRIC_ONLY if descriptive else automatic_score if automatic_score is not None else "N/A"
+        result.cells[GRADES, f"K{row}"] = METRIC_ONLY if descriptive else score if score is not None else "N/A"
         matrix_row = row + 3
         markers = [book["2c_수집 매트릭스"].cell(matrix_row, column).value for column in range(5, 12)]
+        result.cells[MATRIX, f"A{matrix_row}"] = code
         result.cells["2c_수집 매트릭스", f"L{matrix_row}"] = sum(marker in ("○", "A", "△") for marker in markers)
         result.cells["2c_수집 매트릭스", f"U{matrix_row}"] = result.cells[GRADES, f"I{row}"]
         result.cells["2c_수집 매트릭스", f"V{matrix_row}"] = result.cells[GRADES, f"K{row}"]
         result.cells["2c_수집 매트릭스", f"W{matrix_row}"] = (
-            "수동 판정" if operator and score is not None else "수동 점수 미입력" if operator else
+            METRIC_ONLY if descriptive else "수동 판정" if operator and score is not None else "수동 점수 미입력" if operator else
             "자동 판정" if score is not None else "판정 보류"
         )
         result.cells["2c_수집 매트릭스", f"Y{matrix_row}"] = (
-            "수동 점수 미적용" if not operator and book[GRADES][f"J{row}"].value not in (None, "") else "OK"
+            "수동 점수 미적용"
+            if not descriptive and not operator and book[GRADES][f"J{row}"].value not in (None, "") else "OK"
         )
         if score is not None:
             system.setdefault(prefix, []).append(score)
-            group_scores.setdefault(str(book[GRADES].cell(row, 3).value), []).append(score)
+            group_scores.setdefault(group, []).append(score)
     platform = book["1a_플랫폼 기준"]
     canonical = "생성·등록·배포" in str(platform["G4"].value or "")
     count_columns = dict(zip(("○", "△", "X", "미대상"), ("M", "O", "P", "Q") if canonical else ("J", "L", "M", "N"), strict=True))
@@ -329,14 +453,15 @@ def build_report_values(book: Workbook) -> ReportValues:
     result.cells[matrix.title, "D47"] = sum(
         result.cells[GRADES, f"K{row}"] == "N/A" for row in grade_rows.values()
     )
-    states = [matrix.cell(row, 19).value for row in range(8, 34)]
+    matrix_rows = [row + 3 for row in grade_rows.values()]
+    states = [matrix.cell(row, 19).value for row in matrix_rows]
     if all(state in ("높음", "보통", "미확인") for state in states):
         for state, cell in (("높음", "D44"), ("보통", "D45"), ("미확인", "D46")):
             result.cells[matrix.title, cell] = states.count(state)
         first_unknown = next((index + 1 for index, state in enumerate(states) if state == "미확인"), 0)
         result.cells[matrix.title, "D48"] = first_unknown
         result.cells[matrix.title, "D49"] = (
-            str(matrix.cell(first_unknown + 7, 1).value) + " " + str(matrix.cell(first_unknown + 7, 2).value)
+            list(grade_rows)[first_unknown - 1] + " " + str(matrix.cell(matrix_rows[first_unknown - 1], 2).value)
             if first_unknown else "해당 없음"
         )
         result.cells["7a_보고서 산출(범위·신뢰도)", "B40"] = states.count("미확인")
@@ -349,7 +474,7 @@ def build_report_values(book: Workbook) -> ReportValues:
             raise ValueError(f"2c_수집 매트릭스: {platform[f'A{row}'].value} 플랫폼 코드 연결 형식 불일치")
         column = columns[0]
         markers = ["○" if matrix.cell(index, column).value == "A" else matrix.cell(index, column).value
-                   for index in range(8, 34)]
+                   for index in matrix_rows]
         for marker, letter in count_columns.items():
             counts[letter, row] = markers.count(marker)
             result.cells[platform.title, f"{letter}{row}"] = counts[letter, row]
@@ -420,6 +545,9 @@ def build_report_values(book: Workbook) -> ReportValues:
         result.cells[GRADES, f"E{35 + index}"] = area.system
         result.cells[GRADES, f"C{35 + index}"] = area.system_total
         result.cells[GRADES, f"F{35 + index}"] = sum(score >= 3 for score in system.get(prefix, []))
+        result.cells[GRADES, f"G{35 + index}"] = all_system_totals.get(prefix, 0)
+        result.cells[GRADES, f"H{35 + index}"] = all_system_totals.get(prefix, 0) - area.system_total
+        result.cells[GRADES, f"I{35 + index}"] = f"{area.system_scored}/{all_system_totals.get(prefix, 0)}"
         for column, value in {
             "C": area.system_total, "D": coverage if area.system_total else None,
             "E": "높음" if coverage >= high else "보통" if coverage >= medium else "낮음",
@@ -441,7 +569,16 @@ def build_report_values(book: Workbook) -> ReportValues:
     overall_system = _average(all_system)
     result.cells[GRADES, "D41"] = overall_system
     result.cells[GRADES, "E41"] = round1(overall_system) if overall_system is not None else None
-    result.cells[GRADES, "C41"] = 26
+    graded_count = sum(system_totals.values())
+    result.cells[GRADES, "C41"] = graded_count
+    result.cells[GRADES, "C50"] = graded_count
+    result.cells[GRADES, "D50"] = overall_system
+    result.cells[GRADES, "E50"] = result.cells[GRADES, "E41"]
+    result.cells[GRADES, "F50"] = sum(score >= 3 for score in all_system)
+    for row in (41, 50):
+        result.cells[GRADES, f"G{row}"] = len(grade_rows)
+        result.cells[GRADES, f"H{row}"] = len(grade_rows) - graded_count
+        result.cells[GRADES, f"I{row}"] = f"{len(all_system)}/{len(grade_rows)}"
     result.cells[GRADES, "F41"] = sum(score >= 3 for score in all_system)
     result.cells[REPORT, "D20"] = sum(area.status == "인터뷰-실측 괴리" for area in result.areas.values())
     for column, value in {
@@ -456,10 +593,19 @@ def build_report_values(book: Workbook) -> ReportValues:
         value = _average(group_scores.get(group, []))
         result.cells[GRADES, f"D{index}"] = value
         result.cells[GRADES, f"E{index}"] = round1(value) if value is not None else None
+        result.cells[GRADES, f"C{index}"] = group_totals.get(group, 0)
+        result.cells[GRADES, f"F{index}"] = sum(score >= 3 for score in group_scores.get(group, []))
+        result.cells[GRADES, f"G{index}"] = all_group_totals.get(group, 0)
+        result.cells[GRADES, f"H{index}"] = all_group_totals.get(group, 0) - group_totals.get(group, 0)
+        result.cells[GRADES, f"I{index}"] = f"{len(group_scores.get(group, []))}/{all_group_totals.get(group, 0)}"
     for row, scores in ((54, [1]), (55, [2]), (56, [3]), (57, [4, 5])):
         result.cells[GRADES, f"C{row}"] = sum(score in scores for score in all_system)
-    result.cells[GRADES, "C58"] = 26 - len(all_system)
-    result.cells[GRADES, "C59"] = 26
+    result.cells[GRADES, "C58"] = graded_count - len(all_system)
+    result.cells[GRADES, "C59"] = graded_count
+    for row in range(54, 60):
+        result.cells[GRADES, f"D{row}"] = result.cells[GRADES, f"C{row}"] / graded_count if graded_count else 0
+    for row in (79, 173):
+        result.cells[REPORT, f"D{row}"] = len(grade_rows)
     for shape, cell, kind in (
         (5, "M11", "level"), (8, "J11", "level"), (11, "K11", "level"),
         (14, "D20", "count"), (18, "I11", "level"), (21, "J11", "level"), (25, "M11", "level"),

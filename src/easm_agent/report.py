@@ -10,11 +10,17 @@ from pathlib import Path, PureWindowsPath
 from typing import Any
 from urllib.parse import unquote
 
-from easm_agent.assessment_codes import ASSESSMENT_REVISION
+from easm_agent.assessment_codes import (
+    ASSESSMENT_REVISION,
+    CURRENT_TO_LEGACY,
+    LEGACY_ASSESSMENT_REVISIONS,
+    LEGACY_TO_CURRENT,
+    SUPPORTED_ASSESSMENT_REVISIONS,
+)
 from easm_agent.azure import redact
-from easm_agent.models import Collection, Finding, load_criteria
+from easm_agent.models import Collection, Finding
 from easm_agent.proposals import azure_agents
-from easm_agent.provenance import digest
+from easm_agent.provenance import digest, upgrade_criteria_snapshot
 from easm_agent.report_backdata import metrics_by_key
 from easm_agent.report_excel import write_workbook
 from easm_agent.report_pptx import DEFAULT_CUSTOMER, DeckContext, write_presentation
@@ -117,21 +123,49 @@ def create_run_directory(output: Path) -> Path:
 
 
 def load_result(output: Path) -> dict[str, Any]:
-    """Return collection/findings/mode/evidence/provenance/manifest saved in the newest raw-data file."""
+    """Load the newest result, exposing current structured IDs without changing the saved source."""
     path = latest_raw(output)
     if path is None:
         raise ValueError(f"{RAW_PATTERN} 파일을 찾을 수 없습니다.")
-    result = json.loads(path.read_text(encoding="utf-8"))
+    raw = path.read_bytes()
+    result = json.loads(raw.decode("utf-8"))
     if result.get("schema_version") != 1:
         raise ValueError("지원되지 않는 결과 스키마입니다.")
-    revision = result["collection"].get("facts", {}).get("assessment_revision")
-    if revision not in (None, ASSESSMENT_REVISION):
-        raise ValueError(f"지원되지 않는 심사 기준 버전입니다: {revision}")
-    codes = load_criteria()["items"]
-    if any(row.get("se_code") not in codes for row in result.get("findings", [])):
-        raise ValueError("알 수 없는 System Evidence 코드가 있습니다.")
-    # Administrator reads from retired sources are not part of the current evidence contract.
     collection = result["collection"]
+    revision = collection.get("facts", {}).get("assessment_revision")
+    if (revision is not None and type(revision) is not int) or revision not in SUPPORTED_ASSESSMENT_REVISIONS:
+        raise ValueError(f"지원되지 않는 심사 기준 버전입니다: {revision}")
+    legacy = revision in LEGACY_ASSESSMENT_REVISIONS
+    codes = LEGACY_TO_CURRENT if legacy else CURRENT_TO_LEGACY
+    findings = result.get("findings", [])
+    if any(row.get("se_code") not in codes for row in findings):
+        raise ValueError("알 수 없는 System Evidence 코드가 있습니다.")
+    if legacy:
+        source = {
+            "assessment_revision": revision,
+            "raw_file": path.name,
+            "raw_file_sha256": hashlib.sha256(raw).hexdigest(),
+            "findings_sha256": digest(findings),
+            "data_sha256": result.get("manifest", {}).get("data_sha256"),
+        }
+        for rows, field in (
+            (findings, "se_code"),
+            (collection.get("agent365_crosschecks", []), "se_code"),
+            (collection.get("report_evidence", []), "code"),
+            (collection.get("proposals", []), "code"),
+            ([row for row in collection.get("issues", []) if row.get("collector") == "report_evidence"], "target"),
+        ):
+            for row in rows:
+                code = row.get(field)
+                if code in LEGACY_TO_CURRENT:
+                    row[field] = LEGACY_TO_CURRENT[code]
+        for agent in collection.get("agents", []):
+            if "se_codes" in agent:
+                agent["se_codes"] = [LEGACY_TO_CURRENT.get(code, code) for code in agent["se_codes"]]
+        if snapshot := collection.get("assessment_provenance"):
+            source["criteria_sha256"] = upgrade_criteria_snapshot(snapshot)
+        result.setdefault("provenance", {})["legacy_source"] = source
+    # Administrator reads from retired sources are not part of the current evidence contract.
     if collection.get("admin_evidence"):
         collection["admin_evidence"] = [
             {key: value for key, value in row.items() if key not in ("window_start", "window_end", "counts")}
@@ -198,7 +232,7 @@ def normalize_result(
         previous = {}
     cached = previous.get("evidence", {})
     collection = data.model_dump(mode="json")
-    rows = [finding.model_dump(mode="json") for finding in findings]
+    rows = [finding.model_dump(mode="json") for finding in sorted(findings, key=lambda row: row.se_code[-2:])]
     refs: set[str] = set()
 
     def collect(value: Any) -> None:
@@ -305,6 +339,9 @@ def write_reports(
         raise ValueError("자체 호스트 후보가 포함된 결과는 package --reassess로 재평가한 후 보고서를 생성하세요.")
     output.mkdir(parents=True, exist_ok=True)
     previous = load_result(output) if not new_run and latest_raw(output) else {}
+    migrate_run = bool(previous) and (
+        previous["collection"].get("facts", {}).get("assessment_revision") in LEGACY_ASSESSMENT_REVISIONS
+    )
     previous_reports = [
         output / item["path"] for item in previous.get("manifest", {}).get("files", [])
         if isinstance(item.get("path"), str) and Path(item["path"]).name == item["path"]
@@ -313,7 +350,10 @@ def write_reports(
     if any(path.is_symlink() for path in previous_reports):
         raise ValueError("보고서 파일의 심볼릭 링크는 이름 변경 대상으로 사용할 수 없습니다.")
     result = normalize_result(data, findings, output, mode)
-    if new_run:
+    if legacy_source := previous.get("provenance", {}).get("legacy_source"):
+        result["provenance"]["legacy_source"] = legacy_source
+    source_directory = output
+    if new_run or migrate_run:
         output = create_run_directory(output)
         run_stamp = output.name
     else:
@@ -325,7 +365,7 @@ def write_reports(
     rows = [Finding.model_validate(row) for row in result["findings"]]
     workbook = output / report_name(normalized, run_stamp)
     if interview_workbook is None and not new_run:
-        candidate = report_workbook(output, normalized, previous)
+        candidate = report_workbook(source_directory, normalized, previous)
         if candidate.is_file():
             from openpyxl import load_workbook
 
@@ -384,12 +424,12 @@ def write_reports(
         os.replace(deck_staging, presentation)
         atomic_write(output / raw_name(normalized, run_stamp), json_bytes(result))
         for path in previous_reports:
-            if path not in (workbook, presentation) and path.is_file():
+            if not migrate_run and path not in (workbook, presentation) and path.is_file():
                 path.unlink()
     finally:
         staging.unlink(missing_ok=True)
         deck_staging.unlink(missing_ok=True)
-        if new_run and not any(output.iterdir()):
+        if (new_run or migrate_run) and not any(output.iterdir()):
             output.rmdir()
     print(f"결과 파일: {workbook} / {presentation} / {output / raw_name(normalized, run_stamp)}")
     return workbook

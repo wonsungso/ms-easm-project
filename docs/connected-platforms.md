@@ -91,7 +91,9 @@ easm-agent collect --setup-file .easm-agent/setup.json \
 | 지원 범위 | 현재 동작 |
 | --- | --- |
 | 공식 Supported platforms의 등록부 목록 | 연결·동기화된 Graph 패키지는 플랫폼 필터 없이 조회 |
-| 플랫폼별 상세 파싱·26개 평가·보고서 분해 | 현재 외부 전용 매핑은 Bedrock·Snowflake. 다른 플랫폼은 원본 SDK 수집기가 반드시 필요한 것은 아니지만 Graph 필드 매핑·기준·보고서 매핑을 보완해야 함 |
+| 플랫폼별 상세 파싱·41개 항목·보고서 분해 | Bedrock·Snowflake는 Agent 365가 제공하는 확인된 필드만 자동 기록. 연결 목록에서 `publish` 요청이 식별되지 않으면 Microsoft 365 게시 요청 항목은 `미대상`, 요청이 확인됐으나 상태를 못 읽으면 `X` |
+| 별도 원천 증적 | 접수·승인, 배포 전 평가, 90일 관측, 고위험 조치는 승인된 내보내기를 `report_evidence_files`로 첨부할 수 있음. 원천에서 확인한 레코드의 `platform`에 `AmazonBedrock` 또는 `SnowflakeAI`를 지정. 완전한 자동 읽기 증적만 `○` |
+| 원본 활동 | Snowflake [CORTEX_AGENT_USAGE_HISTORY](https://docs.snowflake.com/en/sql-reference/account-usage/cortex_agent_usage_history)는 호출·크레딧 원천 후보. 전체 관측 기간과 원본 Agent ID 대사가 필요하며 Azure 청구 금액과 합치지 않음 |
 | 빈 공통 필드 | 실제 소유자·게시·채널·환경·Bot 연결이 없거나 커넥터가 제공하지 않으면 임의로 채우지 않음 |
 
 | 결과 | 확인할 내용 |

@@ -2,27 +2,55 @@
 
 from __future__ import annotations
 
+import re
+from collections import Counter
 from typing import Any
 
-from easm_agent.models import Collection, TargetAssessment, try_timestamp
+from easm_agent.models import Agent365Package, Collection, TargetAssessment, try_timestamp
 
 REGISTRY_PROFILE = "agent365_registry"
 REGISTRY_PROFILES = (REGISTRY_PROFILE, "agent365_registry_v2")
 REGISTRY_CHECKS = {
-    "DM-SY-01": "inventory", "DS-SY-03": "provenance", "BI-SY-08": "lifecycle",
-    "BI-SY-10": "block", "BI-SY-13": "metadata", "BI-SY-14": "distribution",
-    "OE-SY-16": "owner", "OE-SY-17": "audience", "OE-SY-18": "changes", "OT-SY-23": "timestamps",
+    "DM-SY-01": "inventory", "DS-SY-06": "provenance", "BI-SY-12": "lifecycle",
+    "BI-SY-14": "block", "BI-SY-17": "metadata", "BI-SY-18": "distribution",
+    "OE-SY-24": "owner", "OE-SY-25": "audience", "OE-SY-26": "changes", "OT-SY-35": "timestamps",
+}
+AUTOMATIC_REGISTRY_CHECKS = {
+    "DM-SY-02": "source_created_at",
+    "DM-SY-03": "category_record",
+    "DM-SY-04": "display_name_record",
+    "DS-SY-11": "source_execution_type",
+    "BI-SY-19": "definition_detail",
+    "DP-SY-21": "source_identity_unique",
+    "DP-SY-22": "source_published",
+    "DP-SY-23": "source_modified_at",
+    "OE-SY-32": "active_users_coverage",
+    "OE-SY-33": "restricted_availability",
+    "OE-SY-34": "source_runtime_scope",
+    "OT-SY-39": "sessions_coverage",
+    "OT-SY-40": "exception_coverage",
+    "OT-SY-41": "run_time_coverage",
+}
+EXTERNAL_REGISTRY_CHECKS = frozenset({
+    "source_created_at", "source_execution_type", "source_identity_unique",
+    "source_published", "source_modified_at", "source_runtime_scope",
+})
+_TELEMETRY_FIELDS = {
+    "active_users_coverage": "active_users_30d",
+    "sessions_coverage": "total_sessions_30d",
+    "exception_coverage": "exception_count_30d",
+    "run_time_coverage": "total_run_time_hours_30d",
 }
 
 CONNECTED_PLATFORMS = {"AmazonBedrock": "P5", "SnowflakeAI": "P6"}
 CHECKS = {
-    "DS-SY-04": "source_model_record",
-    "DS-SY-05": "access_record",
-    "DS-SY-07": "agent_endpoint_https",
-    "BI-SY-12": "version_record",
-    "BI-SY-13": "owner_record",
-    "DP-SY-15": "source_identity_record",
-    "OE-SY-22": "source_region_record",
+    "DS-SY-07": "source_model_record",
+    "DS-SY-08": "access_record",
+    "DS-SY-10": "agent_endpoint_https",
+    "BI-SY-16": "version_record",
+    "BI-SY-17": "owner_record",
+    "DP-SY-20": "source_identity_record",
+    "OE-SY-30": "source_region_record",
 }
 PROVIDERS = {
     "source_model_record": {"AmazonBedrock"},
@@ -33,6 +61,8 @@ PROVIDERS = {
 
 def registry_targets(data: Collection, code: str, criteria: dict[str, Any]) -> list[TargetAssessment]:
     check = criteria["items"][code]["registry_check"]
+    if code in AUTOMATIC_REGISTRY_CHECKS and check == AUTOMATIC_REGISTRY_CHECKS[code]:
+        return _automatic_registry_targets(data, check, criteria)
     if check != REGISTRY_CHECKS.get(code):
         raise ValueError(f"{code}: 지원하지 않는 공통 등록부 점검 {check}")
     platforms = criteria["registry_platforms"]
@@ -149,6 +179,169 @@ def registry_targets(data: Collection, code: str, criteria: dict[str, Any]) -> l
             evidence_refs=sorted(set(refs)),
         ))
     return entries
+
+
+def _digest(value: str | None) -> str | None:
+    return value.lower() if isinstance(value, str) and re.fullmatch(r"[a-fA-F0-9]{64}", value) else None
+
+
+def _source_key(package: Agent365Package) -> tuple[str, str, str] | None:
+    metadata = package.connected_metadata
+    connection = _digest(metadata.connection_id_sha256)
+    source = _digest(metadata.source_agent_id_sha256)
+    if package.platform and connection and source and package.detail_read_completed and package.detail_evidence_refs:
+        return package.platform, connection, source
+    return None
+
+
+def _automatic_registry_targets(
+    data: Collection, check: str, criteria: dict[str, Any],
+) -> list[TargetAssessment]:
+    platforms = criteria["registry_platforms"]
+    agent_types = set(criteria["registry_agent_element_types"])
+    external_only = check in EXTERNAL_REGISTRY_CHECKS
+    entries = []
+    packages = [package for package in data.agent365_packages if package.platform in platforms]
+    uniqueness_counts = Counter(
+        key for package in packages
+        if package.platform in CONNECTED_PLATFORMS and package.evidence_refs
+        and any(kind.casefold() in agent_types for kind in package.element_types or [])
+        and (key := _source_key(package)) is not None
+    ) if check == "source_identity_unique" else Counter()
+    for package in packages:
+        observed: dict[str, Any] = {
+            "platform": platforms[package.platform], "catalog_platform": package.platform,
+            "source": "agent365_registry", "subject_unit": "registered_agent_package", "registry_check": check,
+        }
+        refs = list(package.evidence_refs)
+        if external_only and package.platform not in CONNECTED_PLATFORMS:
+            exclusion = "외부 연결 원본 범위 밖"
+        elif package.element_types is not None and not any(
+            kind.casefold() in agent_types for kind in package.element_types
+        ):
+            exclusion = "명시적으로 확인된 비 Agent 패키지"
+        else:
+            exclusion = None
+        if exclusion:
+            entries.append(TargetAssessment(
+                subject=package.package_id, status="excluded", observed=observed,
+                reason=exclusion, evidence_refs=refs,
+            ))
+            continue
+        detail_needed = (
+            external_only or check in _TELEMETRY_FIELDS or check in ("category_record", "definition_detail")
+            or package.metadata_field_sources.get("element_types") == "detail"
+        )
+        if detail_needed:
+            refs.extend(package.detail_evidence_refs)
+        value: bool | None = None
+        reason = "등록부 항목의 필수 API 필드 미확인"
+        if data.facts.get("agent365_registry_complete") is not True:
+            reason = "Agent 365 목록 수집 미완료"
+        elif not package.evidence_refs:
+            reason = "목록 API 증적 참조 미확인"
+        elif package.element_types is None:
+            reason = "Agent 종류 필드 미확인 - 앱·도구와 구분 불가"
+            status = package.field_status.get("element_types")
+            if status:
+                observed["field_reason"] = status.reason
+        elif detail_needed and (not package.detail_read_completed or not package.detail_evidence_refs):
+            reason = "상세 API 조회 완료·증적 참조 미확인"
+            status = package.field_status.get("active_users_30d")
+            if not package.detail_read_completed and status:
+                observed["field_reason"] = status.reason
+        else:
+            value, reason = _automatic_registry_value(package, check, criteria, uniqueness_counts, observed)
+        entries.append(TargetAssessment(
+            subject=package.package_id, observed=observed,
+            status="compliant" if value is True else "non_compliant" if value is False else "unknown",
+            contribution=int(value) if value is not None else None,
+            reason=None if value is True else reason, evidence_refs=sorted(set(refs)),
+        ))
+    return entries
+
+
+def _automatic_registry_value(
+    package: Agent365Package, check: str, criteria: dict[str, Any],
+    counts: Counter[tuple[str, str, str]], observed: dict[str, Any],
+) -> tuple[bool | None, str]:
+    metadata = package.connected_metadata
+    missing = "등록부 항목의 필수 API 필드 미확인"
+    if check in ("source_created_at", "source_modified_at"):
+        field = "created_at" if check == "source_created_at" else "modified_at"
+        value = try_timestamp(getattr(metadata, field))
+        observed["source_" + field] = value
+        statuses = metadata.field_status
+    elif check == "category_record":
+        field, value, statuses = "category_count", package.category_count, package.field_status
+        observed[field] = value
+        if value is not None:
+            return value > 0, "등록 패키지의 분류 수 0개"
+    elif check == "display_name_record":
+        field, value, statuses = "display_name", package.display_name, package.field_status
+        observed["display_name_present"] = bool(value.strip()) if value is not None else None
+        if value is not None:
+            return bool(value.strip()), "등록 패키지의 표시 이름이 비어 있음"
+    elif check == "source_execution_type":
+        if package.platform == "AmazonBedrock":
+            field, value, statuses = "agent_subtype", metadata.agent_subtype, metadata.field_status
+            observed["agent_subtype_present"] = bool(value and value.strip())
+            value = value.strip() if value else None
+        else:
+            field, statuses = "mac.engineId", metadata.field_status
+            value = _digest(metadata.identifiers_sha256.get(field))
+            observed["engine_id_digest_present"] = value is not None
+    elif check == "definition_detail":
+        detail_fields = {
+            field: package.detail_field_inventory.get(field)
+            for field in ("displayName", "elementTypes", "availableTo", "version")
+        }
+        observed.update(detail_read_completed=True, definition_field_statuses=detail_fields)
+        values = (
+            package.display_name, package.element_types, package.version, package.available_to,
+        )
+        return (
+            True if all(detail_fields[field] == "present" for field in detail_fields)
+            and all(values)
+            and package.display_name and package.display_name.strip()
+            and package.version and package.version.strip()
+            and package.available_to in criteria["registry_allow_statuses"] else None,
+            "상세 응답의 안전한 기본 정의 필드 미확인",
+        )
+    elif check == "source_identity_unique":
+        key = _source_key(package)
+        if key is not None:
+            observed["matching_source_key_count"] = counts[key]
+            return counts[key] == 1, "동일 제공자·연결·원본 Agent ID 조합이 중복됨"
+        field = "connection_id_sha256" if not _digest(metadata.connection_id_sha256) else "source_agent_id_sha256"
+        value, statuses = None, metadata.field_status
+    elif check == "source_published":
+        field, value, statuses = "published_status", metadata.published_status, metadata.field_status
+        observed[field] = value
+        if value in criteria["registry_published_statuses"]:
+            return value == "Published", "원본 게시 상태가 Published가 아님"
+        value = None
+    elif check == "restricted_availability":
+        field, value, statuses = "available_to", package.available_to, package.field_status
+        observed[field] = value
+        if value in criteria["registry_allow_statuses"]:
+            return value in ("allowedForSome", "allowedForNone"), "등록 Agent가 모든 대상에 허용됨"
+        value = None
+    elif check == "source_runtime_scope":
+        fields = ("mac.agentRuntimeId",) if package.platform == "AmazonBedrock" else (
+            "mac.snowflakeDatabase", "mac.snowflakeSchema",
+        )
+        present = {field: _digest(metadata.identifiers_sha256.get(field)) is not None for field in fields}
+        observed["source_scope_digest_present"] = present
+        return True if all(present.values()) else None, missing
+    else:
+        field = _TELEMETRY_FIELDS[check]
+        value, statuses = getattr(package, field), package.field_status
+        observed[field] = value
+    if status := statuses.get(field):
+        observed["field_reason"] = status.reason
+        return None, missing
+    return True if value is not None and value != "" else None, missing
 
 
 def connected_targets(data: Collection, code: str, check: str | None) -> list[TargetAssessment]:

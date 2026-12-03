@@ -7,6 +7,7 @@ import getpass
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import uuid
@@ -77,6 +78,7 @@ def export_admin_evidence(
     *, previous_admin_files: list[Path] | None = None, evaluation_client_id: str | None = None,
     evaluation_cli: Path | None = None, evaluation_project: Path | None = None,
     conditional_access_client_id: str | None = None,
+    require_complete: bool = False,
 ) -> dict[str, list[str]]:
     directory.mkdir(parents=True, exist_ok=True)
     if (evaluation_cli is None) != (evaluation_project is None):
@@ -112,6 +114,11 @@ def export_admin_evidence(
         ], None)
         if status not in (0, 2) or not target.is_file():
             raise RuntimeError(f"관리자 읽기 내보내기 실패: {script}. 진단 SP·수동 값으로 대체하지 않습니다.")
+        if status == 2 and require_complete:
+            raise RuntimeError(
+                f"관리자 읽기 미완료: {labels[script]}. 사용자 읽기 권한·동의·라이선스와 "
+                f"내보내기 사유를 확인하세요: {target}. 진단 SP 수집은 시작하지 않았습니다."
+            )
         files.setdefault(key, []).append(str(target))
     return files
 
@@ -170,24 +177,34 @@ def run_collection(args: argparse.Namespace, root: Path = ROOT, runner: Runner =
     evaluation_project = args.evaluation_project or settings.evaluation_project
     if (evaluation_cli is None) != (evaluation_project is None):
         raise ValueError("평가 CLI 읽기에는 실행 파일과 연결된 프로젝트를 함께 지정하세요.")
+    if args.require_complete and (not evaluation_client or not conditional_access_client):
+        raise ValueError(
+            "완료 필수 모드에는 조건부 접근·Copilot 평가 위임 읽기 앱이 모두 필요합니다. "
+            "승인된 관리자가 scripts.setup_report_reader --apply --include-copilot-evaluations로 준비하세요."
+        )
     if args.clean_output and args.output_dir.resolve() in {
         root.resolve(), Path.home().resolve(), Path(args.output_dir.anchor).resolve(),
     }:
         raise ValueError("저장소·홈·파일 시스템 루트는 출력 정리 대상으로 사용할 수 없습니다.")
     previous = output_files(args.output_dir) if args.clean_output else []
-    previous_source = latest_raw(args.output_dir)
     directory = root / ".easm-agent" / "collection" / datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     directory.mkdir(parents=True, exist_ok=False)
+    collection_output = directory / "reports" if args.require_complete else args.output_dir
+    previous_source = latest_raw(collection_output)
     print("[1/4] 관리자 API 읽기 증적 준비. Azure 수집은 진단 SP로 분리합니다.", flush=True)
     files = export_admin_evidence(
         root, setup["tenant_id"], directory, runner, previous_admin_files=settings.admin_evidence_files,
         evaluation_client_id=evaluation_client,
         evaluation_cli=evaluation_cli, evaluation_project=evaluation_project,
         conditional_access_client_id=conditional_access_client,
+        require_complete=args.require_complete,
     )
     values = settings.model_dump(mode="json")
     values.update(files)
     values.update({
+        "report_evidence_files": [
+            *map(str, settings.report_evidence_files), *files.get("report_evidence_files", []),
+        ],
         "tenant_id": setup["tenant_id"], "expected_principal_id": setup["principal_id"],
         "subscriptions": setup.get("subscription_ids") or settings.subscriptions,
         "agent365_registry": not args.skip_agent365,
@@ -223,9 +240,11 @@ def run_collection(args: argparse.Namespace, root: Path = ROOT, runner: Runner =
                 "AZURE_CLIENT_CERTIFICATE_PASSWORD": password, "PYTHONIOENCODING": "utf-8",
             })
         command = ["-m", "easm_agent.cli", "collect", "--config", str(config),
-                   "--output-dir", str(args.output_dir)]
+                   "--output-dir", str(collection_output)]
         if args.criteria:
             command += ["--criteria", str(args.criteria)]
+        if args.report_cost_history or args.require_complete:
+            command.append("--report-cost-history")
         print("[3/4] 진단 SP 수집 시작 - API 조회·평가·보고서 생성 중 15초마다 경과시간을 표시합니다.",
               flush=True)
         with collection_progress():
@@ -233,24 +252,44 @@ def run_collection(args: argparse.Namespace, root: Path = ROOT, runner: Runner =
         if status not in (0, 2):
             raise RuntimeError("진단 SP 수집 실패. 기존 출력은 삭제하지 않았습니다.")
     print("[4/4] 새 결과 파일·해시 검증 중...", flush=True)
-    source = latest_raw(args.output_dir)
+    source = latest_raw(collection_output)
     if source is None or source == previous_source:
         raise RuntimeError("새 수집 결과 JSON을 찾을 수 없습니다.")
     result = load_result(source.parent)
-    if result["collection"]["facts"].get("collection_startup_failed"):
+    collection = result["collection"]
+    if collection["facts"].get("collection_startup_failed"):
         raise RuntimeError("진단 인증·범위 확인에 실패했습니다. 기존 출력은 삭제하지 않았습니다.")
     for item in result["manifest"]["files"]:
         path = source.parent / item["path"]
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
             raise RuntimeError("새 보고서 파일·검증 해시가 일치하지 않습니다.")
-    if args.clean_output:
+    report_directory = source.parent
+    if args.require_complete:
+        issues = sorted({f"{issue['collector']}:{issue['reason']}" for issue in collection["issues"]})
+        requested = {str(uuid.UUID(sid)) for sid in (setup.get("subscription_ids") or settings.subscriptions)}
+        actual = set(collection["subscriptions"])
+        if not actual or actual != set(collection["completed_subscriptions"]) or (requested and actual != requested):
+            issues.append("대상 구독 수집 미완료")
+        if not any(row["kind"] == "cost_history" and row["complete"] for row in collection["report_evidence"]):
+            issues.append("월별 비용 이력 미완료")
+        if status == 2 or issues:
+            print(f"부분 수집 - 공식 출력 미반영: {', '.join(issues) or '수집 미완료'}. "
+                  f"확인용 결과: {report_directory}", file=sys.stderr)
+            return 2
+        args.output_dir.mkdir(parents=True, exist_ok=True)
+        destination = args.output_dir / report_directory.name
+        if destination.exists() or destination.is_symlink():
+            raise FileExistsError("같은 실행 이름의 출력 폴더가 있어 새 결과를 반영하지 않았습니다.")
+        report_directory = Path(shutil.move(str(report_directory), str(destination)))
+    if args.clean_output and status == 0:
         for path in previous:
-            if path.parent != source.parent:
+            if path.parent != report_directory:
                 path.unlink()
         for parent in {path.parent for path in previous}:
             if parent != args.output_dir and parent != source.parent and not any(parent.iterdir()):
                 parent.rmdir()
-    print(f"통합 수집 완료: {source.parent}. 새 평가 실행·리소스 배포·역할 변경은 수행하지 않았습니다.", flush=True)
+    label = "통합 수집 완료" if status == 0 else "부분 수집 - 기존 결과 유지"
+    print(f"{label}: {report_directory}. 새 평가 실행·리소스 배포·역할 변경은 수행하지 않았습니다.", flush=True)
     return status
 
 
@@ -263,6 +302,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--temporary-certificate", action="store_true",
                         help="승인된 진단 앱 소유 관리자만 일회성 인증서 추가·종료 후 정리")
     parser.add_argument("--clean-output", action="store_true", help="새 결과 검증 후 기존 보고서만 삭제")
+    parser.add_argument("--report-cost-history", action="store_true", help="현재 Azure AI 리소스의 월별 비용 이력 추가 조회")
+    parser.add_argument("--require-complete", action="store_true",
+                        help="위임 읽기 앱·월별 비용 이력을 필수로 하고 검증된 완료 결과만 출력 폴더에 반영")
     parser.add_argument("--skip-agent365", action="store_true")
     parser.add_argument("--criteria", type=Path)
     parser.add_argument("--evaluation-client-id")

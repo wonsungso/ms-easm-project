@@ -85,7 +85,7 @@ def sample() -> Collection:
 
 
 def finding(**changes: object) -> Finding:
-    values = {"se_code": "BI-SY-09", "scope": "partial", "metric_value": 0, "level": "N/A",
+    values = {"se_code": "BI-SY-13", "scope": "partial", "metric_value": 0, "level": "N/A",
               "reason": "permission_denied", "rationale": "근거가 부족합니다.",
               "next_step": "조회 권한을 확인하세요.", **changes}
     return Finding.model_validate(values)
@@ -127,15 +127,15 @@ def test_presentation_evidence_keeps_unavailable_and_distinct_metrics_separate(t
 
     rows = [
         finding(
-            se_code="DS-SY-02", level="L1", reason=None, metric_value=0,
+            se_code="DS-SY-05", level="L1", reason=None, metric_value=0,
             measurement=AssessmentMeasurement(numerator=0, denominator=2, complete=True),
         ),
         finding(
-            se_code="BI-SY-08", level="N/A", reason="permission_denied",
+            se_code="BI-SY-12", level="N/A", reason="permission_denied",
             metric_value=None, measurement=AssessmentMeasurement(complete=False, reason="권한 부족"),
         ),
         finding(
-            se_code="BI-SY-09", level="L5", reason=None, metric_value=1,
+            se_code="BI-SY-13", level="L5", reason=None, metric_value=1,
             measurement=AssessmentMeasurement(numerator=1, denominator=1, complete=True),
         ),
     ]
@@ -155,15 +155,15 @@ def test_presentation_evidence_keeps_unavailable_and_distinct_metrics_separate(t
         )
     }
     assert len(entries) == 20
-    assert entries["DS-SY-04"]["지표 값"] == "0.00%"
-    assert entries["DS-SY-04"]["확인 상태"] == "수집됨"
+    assert entries["DS-SY-07"]["지표 값"] == "0.00%"
+    assert entries["DS-SY-07"]["확인 상태"] == "수집됨"
     assert entries["BI-SY-07"]["지표 값"] is None
     assert entries["BI-SY-07"]["확인 상태"] == "판정 보류"
     assert entries["BI-SY-07"]["사유 코드"] == "permission_denied"
     assert "조회 권한 부족" in entries["BI-SY-07"]["보류 사유·범위 차이"]
-    assert entries["BI-SY-08"]["지표 값"] is None
-    assert entries["BI-SY-08"]["확인 상태"] == "판정 보류"
-    assert entries["BI-SY-08"]["사유 코드"] == "feature_unavailable"
+    assert entries["BI-SY-12"]["지표 값"] is None
+    assert entries["BI-SY-12"]["확인 상태"] == "판정 보류"
+    assert entries["BI-SY-12"]["사유 코드"] == "feature_unavailable"
 
 
 def test_presentation_evidence_requires_the_original_metric_and_complete_measurement() -> None:
@@ -172,21 +172,21 @@ def test_presentation_evidence_requires_the_original_metric_and_complete_measure
 
     data = sample()
     result = finding(
-        se_code="DS-SY-02", level="L5", reason=None, metric_value=1,
+        se_code="DS-SY-05", level="L5", reason=None, metric_value=1,
         measurement=AssessmentMeasurement(numerator=1, denominator=1, complete=True),
     )
     def row() -> dict:
         return next(
             item for item in presentation_evidence_rows(data, [result])
-            if item["원본 PPT 항목"] == "DS-SY-04"
+            if item["원본 PPT 항목"] == "DS-SY-07"
         )
     assert row()["지표 값"] is None
     assert row()["사유 코드"] == "not_found"
     criteria = load_criteria()
-    criteria["items"]["DS-SY-02"]["metric"] = "other"
+    criteria["items"]["DS-SY-05"]["metric"] = "other"
     data.assessment_provenance = assessment_provenance(criteria, {}, "evaluation")
     assert row()["지표 값"] is None
-    criteria["items"]["DS-SY-02"]["metric"] = "data_policy_environment_ratio"
+    criteria["items"]["DS-SY-05"]["metric"] = "data_policy_environment_ratio"
     data.assessment_provenance = assessment_provenance(criteria, {}, "evaluation")
     result.measurement = AssessmentMeasurement(numerator=1, denominator=1, complete=False)
     assert row()["지표 값"] is None
@@ -267,19 +267,19 @@ def test_backdata_preserves_measurement_counts_without_inventing_business_impact
     data = sample()
     data.assessment_provenance = assessment_provenance(load_criteria(), {}, "evaluation")
     rows = [finding(
-        se_code="DS-SY-02", level="L1", reason=None, metric_value=0,
+        se_code="DS-SY-05", level="L1", reason=None, metric_value=0,
         measurement=AssessmentMeasurement(numerator=0, denominator=2, complete=True),
         evidence_refs=["evidence:measurement"],
     ), finding(
-        se_code="BI-SY-08", level="N/A", reason="permission_denied",
+        se_code="BI-SY-12", level="N/A", reason="permission_denied",
         measurement=AssessmentMeasurement(numerator=0, denominator=2, complete=False),
     )]
     values = {row.key: row for row in report_metrics(data, rows, "fixture")}
-    assert values["se.DS-SY-02.numerator"].value == 0
-    assert values["se.DS-SY-02.denominator"].value == 2
-    assert values["se.DS-SY-02.denominator"].evidence_refs == ["evidence:measurement"]
-    assert values["se.BI-SY-08.numerator"].value is None
-    assert values["se.BI-SY-08.denominator"].reason == "permission_denied"
+    assert values["se.DS-SY-05.numerator"].value == 0
+    assert values["se.DS-SY-05.denominator"].value == 2
+    assert values["se.DS-SY-05.denominator"].evidence_refs == ["evidence:measurement"]
+    assert values["se.BI-SY-12.numerator"].value is None
+    assert values["se.BI-SY-12.denominator"].reason == "permission_denied"
     assert values["business.loss_amount"].value is None
     assert values["business.roi"].reason == "feature_unavailable"
 
@@ -604,12 +604,12 @@ def test_load_result_rejects_missing_or_unsupported_files(tmp_path: Path) -> Non
 
 def test_packaged_findings_keep_their_codes_and_metrics(tmp_path: Path) -> None:
     write_reports(sample(), [
-        finding(se_code="OE-SY-18", level="L3", metric_value=365),
-        finding(se_code="OE-SY-19", level="L2", metric_value=0.5),
+        finding(se_code="OE-SY-26", level="L3", metric_value=365),
+        finding(se_code="OE-SY-27", level="L2", metric_value=0.5),
     ], tmp_path)
     result = load_result(tmp_path)
     assert [(row["se_code"], row["metric_value"]) for row in result["findings"]] == [
-        ("OE-SY-18", 365), ("OE-SY-19", 0.5),
+        ("OE-SY-26", 365), ("OE-SY-27", 0.5),
     ]
 
 
@@ -908,7 +908,7 @@ def test_missing_metric_is_not_converted_to_zero_and_null_differs_from_zero(tmp_
     data.agents[0].unavailable("model", "permission_denied", "관리자가 조회 역할을 확인해야 합니다.")
     data.evaluations[0].failed_items = None
     path = tmp_path / "null.xlsx"
-    write_workbook(data, [finding(se_code="DS-SY-04", metric_value=None)], path)
+    write_workbook(data, [finding(se_code="DS-SY-07", metric_value=None)], path)
     book = load_workbook(path)
     assert record(book[RESULT_SHEET])["지표"].value == "확인 자료 없음 - 분모 확인 안됨"
     evaluation = raw_record(book, "평가 Raw 데이터")
@@ -925,18 +925,18 @@ def test_result_categories_do_not_hide_partial_collection_or_failed_queries(tmp_
     path = tmp_path / "categories.xlsx"
     write_workbook(sample(), [
         finding(),
-        finding(se_code="DS-SY-04", metric_value=None),
+        finding(se_code="DS-SY-07", metric_value=None),
     ], path)
     sheet = load_workbook(path)[RESULT_SHEET]
     rows = {sheet.cell(row, 2).value: row for row in range(5, sheet.max_row + 1)}
     assert {sheet.cell(row, 7).value for row in range(5, sheet.max_row + 1)} == {
         "수집됨", "수집하지 않음", "인터뷰 필요",
     }
-    assert sheet.cell(rows["BI-SY-09"], 7).value == "수집됨"
-    assert "일부 수집" in sheet.cell(rows["BI-SY-09"], 10).value
-    assert sheet.cell(rows["DS-SY-04"], 7).value == "수집하지 않음"
-    assert "조회 권한 부족" in sheet.cell(rows["DS-SY-04"], 10).value
-    assert sheet.cell(rows["DS-SY-04"], 13).value is None
+    assert sheet.cell(rows["BI-SY-13"], 7).value == "수집됨"
+    assert "일부 수집" in sheet.cell(rows["BI-SY-13"], 10).value
+    assert sheet.cell(rows["DS-SY-07"], 7).value == "수집하지 않음"
+    assert "조회 권한 부족" in sheet.cell(rows["DS-SY-07"], 10).value
+    assert sheet.cell(rows["DS-SY-07"], 13).value is None
     assert sheet.cell(rows["DM-PR-01"], 7).value == "인터뷰 필요"
     assert sheet.cell(rows["DM-PR-01"], 13).value is None
     assert sheet.cell(rows["DM-SY-01"], 13).value is None

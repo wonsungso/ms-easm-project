@@ -6,12 +6,21 @@ from datetime import datetime
 from typing import Any, Literal
 from urllib.parse import unquote, urlparse
 
+from easm_agent.agent365_grading import (
+    AUTOMATIC_REGISTRY_CHECKS,
+    EXTERNAL_REGISTRY_CHECKS,
+    connected_targets,
+    registry_targets,
+)
 from easm_agent.models import (
     AZURE_AGENT_PLATFORMS,
     HOSTED_AGENT_PLATFORMS,
     Collection,
+    Reason,
+    ReportEvidenceDataset,
     TargetAssessment,
 )
+from easm_agent.report_evidence import coverage_targets, supplemental_metrics
 
 PROFILE = "api_configuration_v1"
 
@@ -26,7 +35,7 @@ class Measurement:
     decisions: list[TargetAssessment] = field(default_factory=list)
     unit: Literal["count", "amount"] = "count"
     currency: str | None = None
-    reason_code: str | None = None
+    reason_code: Reason | None = None
 
     @property
     def ratio(self) -> float | None:
@@ -107,12 +116,12 @@ def observation_refs(data: Collection, observation: Any) -> list[str]:
     ]
     if not properties:
         return observation.evidence_refs
-    if observation.code == "OE-SY-19":
+    if observation.code == "OE-SY-27":
         return sorted(set(properties + endpoint_refs(
             data, [f"/subscriptions/{observation.subscription_id}/providers/Microsoft.Authorization/roleAssignments"],
             observation.evidence_refs,
         )))
-    if observation.code == "DS-SY-05":
+    if observation.code == "DS-SY-08":
         host_refs = endpoint_refs(data, [observation.subject + "/config/web"]) if observation.kind == "agent_host" else []
         return sorted(set(properties + host_refs))
     return observation.evidence_refs
@@ -358,6 +367,26 @@ def from_observations(
     ])
 
 
+def report_coverage(dataset: ReportEvidenceDataset | None, detail: str) -> Measurement:
+    if dataset is None:
+        return Measurement(detail=detail, unavailable="승인된 원천 증적 미수집")
+    detail += f" - 범위: {dataset.scope}, 원천: {dataset.source_ref}"
+    if not dataset.complete or not dataset.population_complete or not dataset.evidence_refs:
+        return Measurement(
+            detail=detail, unavailable="승인 원천의 조회 완료·대상 전체 범위·증적 참조 미확인",
+            refs=dataset.evidence_refs, reason_code=dataset.reason,
+        )
+    entries = coverage_targets(dataset)
+    if entries is None:
+        raise ValueError(f"{dataset.code}: 지원되지 않는 추가 System Evidence 채점 방식")
+    result = measured([
+        None if entry.status == "unknown" else entry.status == "compliant" for entry in entries
+    ], detail, dataset.evidence_refs, decisions=entries)
+    if any(entry.status == "unknown" for entry in entries):
+        result.unavailable = "승인 원천의 필수 기록·값 미확인"
+    return result
+
+
 def measurements(
     data: Collection, criteria: dict[str, Any], tags: dict[str, Any],
 ) -> dict[str, Measurement]:
@@ -370,7 +399,7 @@ def measurements(
     blueprint_list_path = "/v1.0/applications/microsoft.graph.agentIdentityBlueprint"
     identity_refs = endpoint_refs(data, [identity_list_path], row_refs(identities))
     blueprint_refs = endpoint_refs(data, [blueprint_list_path], row_refs(blueprints))
-    result["DS-SY-03"] = measured([
+    result["DS-SY-06"] = measured([
         bool(row.blueprint_id) and row.blueprint_id.lower() in blueprint_ids for row in identities
     ], "수집 Agent ID 중 실제 Blueprint ID가 수집 Blueprint 목록과 연결된 비율",
         identity_refs + blueprint_refs, decisions=[
@@ -379,7 +408,7 @@ def measurements(
                      blueprint_exists=bool(row.blueprint_id) and row.blueprint_id.lower() in blueprint_ids)
             for row in identities
         ])
-    result["DS-SY-04"] = measured([
+    result["DS-SY-07"] = measured([
         and_known(
             bool(row.model) if row.model is not None else None,
             bool(row.version) if row.version is not None else None,
@@ -396,7 +425,7 @@ def measurements(
                  version_upgrade_option=row.version_upgrade_option)
         for row in data.deployments
     ])
-    network = observations(data, "DS-SY-05")
+    network = observations(data, "DS-SY-08")
     boundary = []
     for row in network:
         value = row.values
@@ -417,10 +446,10 @@ def measurements(
                 None if private is None or restricted is None else False
             )
         boundary.append(state)
-    result["DS-SY-05"] = from_observations(network, boundary, "대상 AI 계정 중 확인된 인바운드 경계 설정 비율", data)
-    tool_rows = observations(data, "DS-SY-06")
+    result["DS-SY-08"] = from_observations(network, boundary, "대상 AI 계정 중 확인된 인바운드 경계 설정 비율", data)
+    tool_rows = observations(data, "DS-SY-09")
     modes = [mode for row in tool_rows for mode in row.values.get("mcp_approval_modes", [])]
-    result["DS-SY-06"] = measured(
+    result["DS-SY-09"] = measured(
         [mode == "always" if mode in ("always", "never", "custom") else None for mode in modes],
         "MCP 도구 선언 중 require_approval=always인 비율; 함수·내장 도구는 분모 제외",
         [ref for row in tool_rows for ref in tool_refs(data, row)], decisions=[
@@ -428,13 +457,13 @@ def measurements(
             for row in tool_rows for index, mode in enumerate(row.values.get("mcp_approval_modes", []), 1)
         ],
     )
-    result["DS-SY-06"].decisions.extend(TargetAssessment(
+    result["DS-SY-09"].decisions.extend(TargetAssessment(
         subject=f"{row.subject}#non-MCP-tools", status="excluded",
         observed={"tool_types": [kind for kind in row.values.get("tool_types", []) if kind != "mcp"]},
         reason="함수·내장 도구는 MCP 비율 계산에서 제외", evidence_refs=tool_refs(data, row),
     ) for row in tool_rows if any(kind != "mcp" for kind in row.values.get("tool_types", [])))
-    endpoints = observations(data, "DS-SY-07")
-    result["DS-SY-07"] = measured(
+    endpoints = observations(data, "DS-SY-10")
+    result["DS-SY-10"] = measured(
         [value for row in endpoints for value in row.values.get("endpoint_https", [])],
         "명시된 외부 도구 URL 중 HTTPS이며 호스트가 유효하고 URL 내 인증정보가 없는 비율",
         [ref for row in endpoints for ref in tool_refs(data, row)], decisions=[
@@ -446,7 +475,7 @@ def measurements(
     complete_projects = set(data.facts.get("evaluation_complete_projects", []))
     project_ids = set(data.facts.get("foundry_project_ids", []))
     evaluated = {run.project_id.lower() for run in data.evaluations if (run.status or "").lower() in ("completed", "succeeded")}
-    result["BI-SY-09"] = measured(
+    result["BI-SY-13"] = measured(
         [project.lower() in evaluated for project in sorted(project_ids)],
         "발견한 Foundry 프로젝트 중 완료 상태 평가 실행이 있는 프로젝트 비율",
         decisions=[
@@ -457,23 +486,23 @@ def measurements(
         ],
     )
     if project_ids - complete_projects:
-        result["BI-SY-09"].unavailable = "평가 목록 수집이 완료되지 않은 프로젝트가 있음"
+        result["BI-SY-13"].unavailable = "평가 목록 수집이 완료되지 않은 프로젝트가 있음"
     recommendations = [row for row in data.security if row.status != "NotApplicable"]
-    result["BI-SY-10"] = measured([
+    result["BI-SY-14"] = measured([
         row.status == "Healthy" if row.status in ("Healthy", "Unhealthy") else None for row in recommendations
     ], "수집 AI 리소스 보안 권고 중 Healthy 비율; NotApplicable 제외",
         data.facts.get("security_evidence_refs", []), decisions=[
         decision(row.assessment_id, row.evidence_refs, resource_id=row.resource_id, status=row.status)
         for row in recommendations
     ])
-    result["BI-SY-10"].decisions.extend(TargetAssessment(
+    result["BI-SY-14"].decisions.extend(TargetAssessment(
         subject=row.assessment_id, status="excluded", observed={"resource_id": row.resource_id, "status": row.status},
         reason="적용 대상이 아닌 보안 권고", evidence_refs=row.evidence_refs,
     ) for row in data.security if row.status == "NotApplicable")
-    safety_rows = observations(data, "BI-SY-11")
+    safety_rows = observations(data, "BI-SY-15")
     policies = {row.subject.lower(): row.values["policy_filter_enabled"] for row in safety_rows
                 if isinstance(row.values.get("policy_filter_enabled"), dict)}
-    result["BI-SY-11"] = measured([
+    result["BI-SY-15"] = measured([
         policies[row.account_id.lower()].get(row.rai_policy, False)
         if row.account_id.lower() in policies else None for row in data.deployments
     ], "전체 모델 배포 중 연결 정책이 실제 목록에 존재하고 enabled 필터가 확인된 비율", decisions=[
@@ -483,7 +512,7 @@ def measurements(
                  rai_policy=row.rai_policy, filter_enabled=policies.get(row.account_id.lower(), {}).get(row.rai_policy))
         for row in data.deployments
     ])
-    versions = observations(data, "BI-SY-12")
+    versions = observations(data, "BI-SY-16")
     pinned = [bool(agent.agent_version) if agent.agent_version is not None else None
               for agent in agents if agent.platform == "foundry"]
     for row in versions:
@@ -495,14 +524,14 @@ def measurements(
             pinned.append(any(char.isdigit() for char in runtime) and "latest" not in runtime.lower())
         else:
             pinned.append(None)
-    result["BI-SY-12"] = measured(
+    result["BI-SY-16"] = measured(
         pinned, "Foundry Agent 버전 식별 비율",
         decisions=[
             decision(agent.agent_id, agent_refs(data, agent), version=agent.agent_version)
             for agent in agents if agent.platform == "foundry"
         ] + [decision(row.subject, row.evidence_refs, **row.values) for row in versions],
     )
-    result["BI-SY-13"] = measured([
+    result["BI-SY-17"] = measured([
         all((
             bool(agent.tags.get(tags["owner_key"]) or agent.owner),
             bool(agent.tags.get(tags["sponsor_key"]) or agent.sponsor),
@@ -520,17 +549,17 @@ def measurements(
                  cost_center_present=bool(agent.tags.get(tags["cost_center_key"])))
         for agent in agents
     ])
-    policy_rows = [row for row in observations(data, "BI-SY-14") if row.kind == "policy_resource"]
+    policy_rows = [row for row in observations(data, "BI-SY-18") if row.kind == "policy_resource"]
     states: list[bool | None] = []
     for row in policy_rows:
         if row.kind != "policy_resource":
             continue
         state = row.values.get("state")
         states.append(state == "Compliant" if state in ("Compliant", "NonCompliant") else None)
-    result["BI-SY-14"] = from_observations(policy_rows, states, "AI 관련 정책 평가 리소스 중 모든 평가가 Compliant인 비율", data)
+    result["BI-SY-18"] = from_observations(policy_rows, states, "AI 관련 정책 평가 리소스 중 모든 평가가 Compliant인 비율", data)
     used_blueprints = {row.blueprint_id.lower() for row in identities if row.blueprint_id}
     linked_blueprints = [row for row in blueprints if row.blueprint_id.lower() in used_blueprints]
-    result["DP-SY-15"] = measured([
+    result["DP-SY-20"] = measured([
         agent_has_entra_identity(agent, linked_blueprints) for agent in agents
     ], "전체 Azure Agent 중 구독·계정·프로젝트·Agent 이름으로 Blueprint 연결이 확인된 비율",
         identity_refs + blueprint_refs, decisions=[
@@ -540,7 +569,7 @@ def measurements(
                      blueprint_linked=agent_has_entra_identity(agent, linked_blueprints))
             for agent in agents
         ])
-    result["OE-SY-16"] = measured([
+    result["OE-SY-24"] = measured([
         and_known(
             row.owner_count > 0 if row.owner_count is not None else None,
             row.sponsor_count > 0 if row.sponsor_count is not None else None,
@@ -552,7 +581,7 @@ def measurements(
         ], row.evidence_refs), owner_count=row.owner_count, sponsor_count=row.sponsor_count)
         for row in identities
     ])
-    result["OE-SY-17"] = measured([
+    result["OE-SY-25"] = measured([
         not row.overprivileged_roles if not any(role.startswith("unresolved:") for role in row.app_roles) else None
         for row in identities
     ], "Agent ID 중 내장 쓰기·전체제어 권한 패턴에 해당하는 앱 역할이 없는 비율", decisions=[
@@ -565,7 +594,7 @@ def measurements(
     by_resource: dict[str, list[Any]] = {}
     for setting in data.logs:
         by_resource.setdefault(setting.resource_id.lower(), []).append(setting)
-    result["OE-SY-18"] = measured([
+    result["OE-SY-26"] = measured([
         any(setting.enabled and bool(setting.workspace_id) for setting in by_resource[rid])
         if rid in by_resource else None for rid in sorted(targets(data))
     ], "대상 AI 계정 중 활성 로그와 Log Analytics workspace 연결이 있는 비율", decisions=[
@@ -575,8 +604,8 @@ def measurements(
                                for setting in by_resource.get(rid, [])])
         for rid in sorted(targets(data))
     ])
-    identity_rows = observations(data, "OE-SY-19")
-    result["OE-SY-19"] = from_observations(identity_rows, [
+    identity_rows = observations(data, "OE-SY-27")
+    result["OE-SY-27"] = from_observations(identity_rows, [
         and_known(
             bool(value.get("principal_count")) and any(
                 part.strip().lower() in ("systemassigned", "userassigned")
@@ -586,7 +615,7 @@ def measurements(
             value.get("local_auth_disabled") if row.kind == "ai_account" else True,
         ) for row in identity_rows for value in [row.values]
     ], "관리 ID 연결·동일 구독 직접 광범위 역할 0건·AI 계정 키 인증 비활성을 충족한 비율", data)
-    monitor = observations(data, "OE-SY-20")
+    monitor = observations(data, "OE-SY-28")
     alerts = [row for row in monitor if row.values.get("kind") in (
         "metricalerts", "scheduledqueryrules", "activitylogalerts",
     ) and row.values.get("targets_ai")]
@@ -595,7 +624,7 @@ def measurements(
         for rid in row.values.get("target_ids", [])
     }
     monitor_refs = sorted(set(row_refs(monitor) + data.facts.get("monitoring_evidence_refs", [])))
-    result["OE-SY-20"] = measured(
+    result["OE-SY-28"] = measured(
         [rid in covered for rid in sorted(targets(data))],
         "대상 AI 계정 중 활성 경보의 실제 범위에 포함된 비율", monitor_refs, decisions=[
             decision(rid, monitor_refs,
@@ -604,7 +633,7 @@ def measurements(
             for rid in sorted(targets(data))
         ],
     )
-    result["OE-SY-21"] = from_observations(alerts, [
+    result["OE-SY-29"] = from_observations(alerts, [
         row.values.get("action_group_resolved") if row.values.get("enabled") is True else False
         for row in alerts
     ], "AI 대상 경보 중 활성 상태이며 존재하는 작업 그룹과 활성 수신자가 연결된 비율", data)
@@ -628,7 +657,7 @@ def measurements(
                 ) else None,
             ),
         )
-    result["OE-SY-22"] = measured(
+    result["OE-SY-30"] = measured(
         retention, "대상 중 리소스 지역이 식별되고 연결 workspace 보존 설정이 기준일 이상인 비율", decisions=[
             decision(rid, endpoint_refs(data, [
                 rid + "/providers/Microsoft.Insights/diagnosticSettings",
@@ -649,7 +678,7 @@ def measurements(
                 for series in metric.get("timeseries") or [] for point in series.get("data") or []
                 for key, value in point.items() if key != "timeStamp") if row is not None else None,
         )
-    result["OT-SY-23"] = measured(
+    result["OT-SY-35"] = measured(
         samples, "대상 AI 계정 중 조회 기간에 수치 메트릭 표본이 있는 비율; 0 표본도 관측으로 포함",
         decisions=[
             decision(rid, [metrics[rid]["evidence_ref"]] if metrics.get(rid, {}).get("evidence_ref") else [],
@@ -657,17 +686,17 @@ def measurements(
             for rid, sample in zip(sorted(targets(data)), samples, strict=True)
         ],
     )
-    result["OT-SY-24"] = cost_measurement(data, agents)
+    result["OT-SY-36"] = cost_measurement(data, agents)
     result["DM-SY-01"] = power_platform_measurement(data, "DM-SY-01")
-    result["DS-SY-02"] = power_platform_measurement(data, "DS-SY-02")
-    result["BI-SY-08"] = power_platform_measurement(data, "BI-SY-08")
-    result["OT-SY-25"] = exposure_measurement(data)
+    result["DS-SY-05"] = power_platform_measurement(data, "DS-SY-05")
+    result["BI-SY-12"] = power_platform_measurement(data, "BI-SY-12")
+    result["OT-SY-37"] = exposure_measurement(data)
     budget_values = []
     for sid in data.subscriptions:
         budgets = [row for row in data.budgets if row.subscription_id == sid]
         checks = [budget_configured(row, data.collected_at) for row in budgets]
         budget_values.append(True if True in checks else None if None in checks else False)
-    result["OT-SY-26"] = measured(
+    result["OT-SY-38"] = measured(
         budget_values, "승인 구독 중 현재 유효한 무필터 Cost 예산·실제/예측 경보·수신자 구성이 있는 비율",
         decisions=[
             decision(sid, endpoint_refs(data, [f"/subscriptions/{sid}/providers/Microsoft.Consumption/budgets"],
@@ -683,18 +712,18 @@ def measurements(
             for sid in data.subscriptions
         ],
     )
-    for code in ("DS-SY-05", "OE-SY-19"):
+    for code in ("DS-SY-08", "OE-SY-27"):
         subjects = {row.subject.lower() for row in observations(data, code)}
         if subjects != targets(data):
             result[code].unavailable = "대상 AI 리소스의 구성 응답이 일부 누락됨"
     expected_hosts = {agent.resource_id.lower() for agent in agents
                       if agent.platform in HOSTED_AGENT_PLATFORMS and agent.resource_id}
     if {row.subject.lower() for row in versions} != expected_hosts:
-        result["BI-SY-12"].unavailable = "자체 호스트 런타임 응답이 일부 누락됨"
+        result["BI-SY-16"].unavailable = "자체 호스트 런타임 응답이 일부 누락됨"
     if not data.facts.get("deployment_inventory_complete"):
-        result["BI-SY-11"].unavailable = result["DS-SY-04"].unavailable = "모델 배포 목록 수집 미완료"
-    for code in ("DS-SY-05", "OE-SY-19", "BI-SY-12"):
-        expected = expected_hosts if code == "BI-SY-12" else targets(data)
+        result["BI-SY-15"].unavailable = result["DS-SY-07"].unavailable = "모델 배포 목록 수집 미완료"
+    for code in ("DS-SY-08", "OE-SY-27", "BI-SY-16"):
+        expected = expected_hosts if code == "BI-SY-16" else targets(data)
         actual = {entry.subject.lower() for entry in result[code].decisions}
         result[code].decisions.extend(TargetAssessment(
             subject=subject, reason="대상 구성 응답 미확보",
@@ -703,22 +732,48 @@ def measurements(
         check = definition.get("copilot_inventory_check")
         if check is not None:
             result[code] = add_copilot_inventory_checks(result[code], data, check, criteria)
-    from easm_agent.agent365_grading import connected_targets, registry_targets
-
+    datasets = {dataset.code: dataset for dataset in data.report_evidence}
+    if len(datasets) != len(data.report_evidence):
+        raise ValueError("추가 System Evidence 증적 코드가 중복되었습니다.")
+    metric_only = any(item.get("classification") == "metric_only" for item in criteria["items"].values())
+    report_metrics = {metric.key: metric for metric in supplemental_metrics(data, criteria)} if metric_only else {}
     for code, definition in criteria["items"].items():
+        if definition.get("classification") == "metric_only":
+            metric = report_metrics.get(definition["metric"])
+            result[code] = Measurement(
+                detail=definition["title"],
+                unavailable="채점 계약이 없는 보조 지표",
+                refs=metric.evidence_refs if metric else [],
+                reason_code=metric.reason if metric else "not_found",
+            )
+            continue
+        if definition.get("requires") == "report_evidence":
+            result[code] = report_coverage(datasets.get(code), definition["title"])
+            continue
         if definition.get("registry_check"):
             entries = registry_targets(data, code, criteria)
             included = [entry for entry in entries if entry.status != "excluded"]
+            unknown = [entry for entry in included if entry.status == "unknown"]
+            no_targets = (
+                "Bedrock·Snowflake 외부 연결 등록 Agent 대상 없음"
+                if definition["registry_check"] in EXTERNAL_REGISTRY_CHECKS
+                else "플랫폼이 식별된 등록 Agent 대상 없음"
+            )
             unavailable = (
                 "Agent 365 목록 수집 미완료" if data.facts.get("agent365_registry_complete") is not True else
-                "플랫폼이 식별된 등록 Agent 대상 없음" if not included else
-                "공통 등록부 항목의 필수 필드·비교 근거 미확인" if any(
-                    entry.status == "unknown" for entry in included) else None
+                no_targets if not included else
+                "공통 등록부 항목의 필수 필드·비교 근거 미확인" if unknown else None
             )
+            reason_code = None
+            if code in AUTOMATIC_REGISTRY_CHECKS and unknown:
+                field_reasons = {entry.observed.get("field_reason") for entry in unknown}
+                priority: tuple[Reason, ...] = ("permission_denied", "error", "license_missing",
+                                                "feature_unavailable", "not_found")
+                reason_code = next((reason for reason in priority if reason in field_reasons), None)
             result[code] = Measurement(
                 total=len(included), compliant=sum(entry.status == "compliant" for entry in included),
                 detail=definition["title"] + " - Agent 365 등록부의 구성·기록 충족률",
-                unavailable=unavailable, decisions=entries, refs=row_refs(entries),
+                unavailable=unavailable, decisions=entries, refs=row_refs(entries), reason_code=reason_code,
             )
             continue
         entries = connected_targets(data, code, definition.get("connected_inventory_check"))
@@ -860,7 +915,7 @@ def admin_read(data: Collection, source: str) -> Any:
 def power_platform_measurement(data: Collection, code: str) -> Measurement:
     sources = ["powerplatform.environments"] + (
         ["powerplatform.environment_roles"] if code == "DM-SY-01"
-        else ["powerplatform.dlp_policies"] if code == "DS-SY-02" else []
+        else ["powerplatform.dlp_policies"] if code == "DS-SY-05" else []
     )
     reads = {source: admin_read(data, source) for source in sources}
     dataverse = admin_read(data, "powerplatform.dataverse_roles") if code == "DM-SY-01" else None
@@ -870,8 +925,8 @@ def power_platform_measurement(data: Collection, code: str) -> Measurement:
         reads["powerplatform.dataverse_roles"] = dataverse
     detail = {
         "DM-SY-01": "관리자에게 보이는 Power Platform 환경 중 역할 할당이 1건 이상 확인된 환경 비율",
-        "DS-SY-02": "관리자에게 보이는 Power Platform 환경 중 데이터 정책(DLP)의 적용 범위에 포함된 환경 비율",
-        "BI-SY-08": "관리자에게 보이는 Power Platform 환경 중 보호 수준이 Standard(관리형 환경)인 환경 비율",
+        "DS-SY-05": "관리자에게 보이는 Power Platform 환경 중 데이터 정책(DLP)의 적용 범위에 포함된 환경 비율",
+        "BI-SY-12": "관리자에게 보이는 Power Platform 환경 중 보호 수준이 Standard(관리형 환경)인 환경 비율",
     }[code]
     missing = [source for source, read in reads.items() if read is None]
     failed = [read for read in reads.values() if read is not None and not read.completed]
@@ -896,7 +951,7 @@ def power_platform_measurement(data: Collection, code: str) -> Measurement:
         key = environment.environment_id.lower()
         if code == "DM-SY-01":
             values.append(counts[key] > 0 if key in counts else None)
-        elif code == "BI-SY-08":
+        elif code == "BI-SY-12":
             level = environment.protection_level
             values.append(None if level is None else level == "Standard")
         else:

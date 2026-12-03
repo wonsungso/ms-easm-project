@@ -177,6 +177,20 @@ def reorder_platform_parts(parts: dict[str, bytes]) -> None:
                 left = spans[0].split(":")[0]
                 right = spans[-1].split(":")[-1]
                 merge.set("ref", left + ":" + right)
+                if old_left == 4 and old_right == 9 and top == bottom and 17 <= top <= 21:
+                    row = root.find(f"{MAIN}sheetData/{MAIN}row[@r='{top}']")
+                    source = row.find(f"{MAIN}c[@r='E{top}']") if row is not None else None
+                    if source is None or source.get("s") is None:
+                        raise ValueError("플랫폼 검증 표의 병합 셀 테두리 서식을 찾지 못했습니다.")
+                    for column in (7, 8, 10):
+                        address = f"{get_column_letter(column)}{top}"
+                        cell = row.find(f"{MAIN}c[@r='{address}']")
+                        if cell is None:
+                            cell = etree.SubElement(row, MAIN + "c", r=address)
+                        cell.set("s", source.get("s"))
+                    row[:] = sorted(row, key=lambda cell: column_index_from_string(
+                        CELL.fullmatch(cell.get("r"))[2],
+                    ))
             for tag in ("dataValidation", "conditionalFormatting"):
                 for node in root.iter(MAIN + tag):
                     node.set("sqref", " ".join(span for old in node.get("sqref", "").split()

@@ -27,24 +27,24 @@ def connected():
 
 def test_known_catalog_zero_is_not_source_ownership_or_activity():
     data = connected()
-    targets = connected_targets(data, "BI-SY-13", "owner_record")
+    targets = connected_targets(data, "BI-SY-17", "owner_record")
     assert targets[0].status == "non_compliant"
     assert targets[0].observed["catalog_owner_count"] == 0
     assert targets[0].observed["subject_unit"] == "synchronized_package"
-    activity = connected_targets(data, "OT-SY-23", None)[0]
+    activity = connected_targets(data, "OT-SY-35", None)[0]
     assert activity.status == "excluded" and activity.contribution is None
     data.agent365_packages[0].owner_count = None
-    assert connected_targets(data, "BI-SY-13", "owner_record")[0].status == "unknown"
+    assert connected_targets(data, "BI-SY-17", "owner_record")[0].status == "unknown"
 
 
 def test_version_and_access_record_do_not_infer_original_controls():
     data = connected()
-    assert connected_targets(data, "BI-SY-12", "version_record")[0].status == "compliant"
-    assert connected_targets(data, "DS-SY-05", "access_record")[0].status == "compliant"
+    assert connected_targets(data, "BI-SY-16", "version_record")[0].status == "compliant"
+    assert connected_targets(data, "DS-SY-08", "access_record")[0].status == "compliant"
     data.facts["agent365_registry_complete"] = False
-    assert connected_targets(data, "DS-SY-05", "access_record")[0].status == "unknown"
+    assert connected_targets(data, "DS-SY-08", "access_record")[0].status == "unknown"
     with pytest.raises(ValueError):
-        connected_targets(data, "DS-SY-05", "model")
+        connected_targets(data, "DS-SY-08", "model")
 
 
 def test_external_records_are_visible_without_26_fabricated_grades(tmp_path):
@@ -55,17 +55,17 @@ def test_external_records_are_visible_without_26_fabricated_grades(tmp_path):
     data = connected()
     findings = evaluate(data, resource_criteria(), {})
     assert len(findings) == 26
-    source = next(row for row in findings if row.se_code == "OT-SY-23")
-    assert platform_scope("OT-SY-23", False, {}, source, data)["P5"] == "미대상"
+    source = next(row for row in findings if row.se_code == "OT-SY-35")
+    assert platform_scope("OT-SY-35", False, {}, source, data)["P5"] == "미대상"
     from easm_agent.models import AssessmentMeasurement, Finding, TargetAssessment
 
     record = Finding(
-        se_code="BI-SY-12", scope="partial", level="L5", rationale="catalog",
+        se_code="BI-SY-16", scope="partial", level="L5", rationale="catalog",
         measurement=AssessmentMeasurement(numerator=1, denominator=1, complete=True, targets=[
             TargetAssessment(subject="external", status="compliant", observed={"platform": "AmazonBedrock"}),
         ]),
     )
-    breakdown = platform_breakdown("BI-SY-12", record, {}, resource_criteria()["items"]["BI-SY-12"])
+    breakdown = platform_breakdown("BI-SY-16", record, {}, resource_criteria()["items"]["BI-SY-16"])
     assert breakdown["P5"] == (1, 1) and breakdown["P3"] == (0, 0)
     path = tmp_path / "report.xlsx"
     write_workbook(data, findings, path)
@@ -95,19 +95,19 @@ def test_connected_definition_adds_only_supported_measurements():
         })}],
     }]})
     for code, check in (
-        ("DS-SY-04", "source_model_record"),
-        ("DP-SY-15", "source_identity_record"),
-        ("OE-SY-22", "source_region_record"),
+        ("DS-SY-07", "source_model_record"),
+        ("DP-SY-20", "source_identity_record"),
+        ("OE-SY-30", "source_region_record"),
     ):
         target = connected_targets(data, code, check)[0]
         assert target.status == "compliant" and target.evidence_refs == ["detail-ref"]
     assert "private-person" not in package.model_dump_json()
     assert "agent-sample" not in package.model_dump_json()
-    assert connected_targets(data, "DS-SY-07", "agent_endpoint_https")[0].status == "excluded"
+    assert connected_targets(data, "DS-SY-10", "agent_endpoint_https")[0].status == "excluded"
     package.platform = "SnowflakeAI"
-    assert connected_targets(data, "DS-SY-04", "source_model_record")[0].status == "excluded"
+    assert connected_targets(data, "DS-SY-07", "source_model_record")[0].status == "excluded"
     package.detail_read_completed = False
-    assert connected_targets(data, "DP-SY-15", "source_identity_record")[0].status == "unknown"
+    assert connected_targets(data, "DP-SY-20", "source_identity_record")[0].status == "unknown"
 
 
 def test_connected_endpoint_denominator_counts_endpoints_not_packages():
@@ -127,13 +127,13 @@ def test_connected_endpoint_denominator_counts_endpoints_not_packages():
             ],
         })}],
     }]})
-    targets = connected_targets(data, "DS-SY-07", "agent_endpoint_https")
+    targets = connected_targets(data, "DS-SY-10", "agent_endpoint_https")
     assert len(targets) == 2
     assert [target.contribution for target in targets] == [1, 0]
     assert len({target.subject for target in targets}) == 2
     assert "do-not-save" not in package.model_dump_json()
     data.facts["agent365_registry_complete"] = False
-    assert connected_targets(data, "DS-SY-07", "agent_endpoint_https")[0].status == "unknown"
+    assert connected_targets(data, "DS-SY-10", "agent_endpoint_https")[0].status == "unknown"
 
 
 @pytest.mark.parametrize("definition", ["not json", '{"SourceIds": []}', "{}"])

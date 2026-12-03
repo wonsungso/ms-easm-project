@@ -15,7 +15,7 @@ from openpyxl import load_workbook
 from openpyxl.utils import range_boundaries
 from openpyxl.workbook.workbook import Workbook
 
-from easm_agent.agent365_grading import REGISTRY_CHECKS
+from easm_agent.agent365_grading import AUTOMATIC_REGISTRY_CHECKS, REGISTRY_CHECKS
 
 TEMPLATE_NAME = "assessment-result-template.xlsx"
 CRITERIA_SHEET = "4. 질문별 평가 기준"
@@ -25,40 +25,60 @@ RESULT_ROW_HEIGHT = 150
 SYSTEM_EVIDENCE_COLOR = "FFEAF3FB"
 _RESOURCE_COLLECTION_METHODS = {
     "DM-SY-01": "Power Platform Admin Center → Environments → 권한",
-    "DS-SY-02": "Power Platform Admin Center → Policies → Data policies",
-    "DS-SY-03": "Entra → Agents → Agent identities / Blueprints",
-    "DS-SY-04": "Azure → Model deployments / Copilot 인벤토리 / Agent 365 → 모델 메타데이터",
-    "DS-SY-05": "Azure → Networking / Copilot 인증·공유",
-    "DS-SY-06": "Foundry → Tools / Copilot 커넥터 구성",
-    "DS-SY-07": "Foundry → Tools / Agent 365 → Agent endpoint",
-    "BI-SY-08": "Power Platform Admin Center → Environments",
-    "BI-SY-09": "Foundry → Evaluation / Copilot 평가 GET·검토 화면",
-    "BI-SY-10": "Defender → Recommendations / Copilot 위험 구성",
-    "BI-SY-11": "Azure → Microsoft Foundry → Content filters",
-    "BI-SY-12": "Foundry → Agent versions / Copilot 게시 기록",
-    "BI-SY-13": "Foundry → Agent metadata / Azure → Tags / Copilot 인벤토리",
-    "BI-SY-14": "Azure → Policy → Compliance",
-    "DP-SY-15": "Entra → Agent identities·Blueprints / Copilot 인벤토리 / Agent 365 → 원본 연결",
-    "OE-SY-16": "Entra → Agents → Owners / Sponsors",
-    "OE-SY-17": "Entra → Agents → Permissions",
-    "OE-SY-18": "Azure → Monitor → Diagnostic settings",
-    "OE-SY-19": "Azure → Identity / IAM / Copilot 인벤토리",
-    "OE-SY-20": "Azure → Monitor → Alerts",
-    "OE-SY-21": "Azure → Monitor → Action groups",
-    "OE-SY-22": "Azure → 위치·보존 / Copilot 관리 환경 지역 / Agent 365 → 원본 리전",
-    "OT-SY-23": "Azure → Monitor → Metrics",
-    "OT-SY-24": "Azure → Cost Management → Cost analysis",
-    "OT-SY-25": "Azure → Defender for Cloud → Defender plans",
-    "OT-SY-26": "Azure → Cost Management → Budgets",
+    "DS-SY-05": "Power Platform Admin Center → Policies → Data policies",
+    "DS-SY-06": "Entra → Agents → Agent identities / Blueprints",
+    "DS-SY-07": "Azure → Model deployments / Copilot 인벤토리 / Agent 365 → 모델 메타데이터",
+    "DS-SY-08": "Azure → Networking / Copilot 인증·공유",
+    "DS-SY-09": "Foundry → Tools / Copilot 커넥터 구성",
+    "DS-SY-10": "Foundry → Tools / Agent 365 → Agent endpoint",
+    "BI-SY-12": "Power Platform Admin Center → Environments",
+    "BI-SY-13": "Foundry → Evaluation / Copilot 평가 GET·검토 화면",
+    "BI-SY-14": "Defender → Recommendations / Copilot 위험 구성",
+    "BI-SY-15": "Azure → Microsoft Foundry → Content filters",
+    "BI-SY-16": "Foundry → Agent versions / Copilot 게시 기록",
+    "BI-SY-17": "Foundry → Agent metadata / Azure → Tags / Copilot 인벤토리",
+    "BI-SY-18": "Azure → Policy → Compliance",
+    "DP-SY-20": "Entra → Agent identities·Blueprints / Copilot 인벤토리 / Agent 365 → 원본 연결",
+    "OE-SY-24": "Entra → Agents → Owners / Sponsors",
+    "OE-SY-25": "Entra → Agents → Permissions",
+    "OE-SY-26": "Azure → Monitor → Diagnostic settings",
+    "OE-SY-27": "Azure → Identity / IAM / Copilot 인벤토리",
+    "OE-SY-28": "Azure → Monitor → Alerts",
+    "OE-SY-29": "Azure → Monitor → Action groups",
+    "OE-SY-30": "Azure → 위치·보존 / Copilot 관리 환경 지역 / Agent 365 → 원본 리전",
+    "OT-SY-35": "Azure → Monitor → Metrics",
+    "OT-SY-36": "Azure → Cost Management → Cost analysis",
+    "OT-SY-37": "Azure → Defender for Cloud → Defender plans",
+    "OT-SY-38": "Azure → Cost Management → Budgets",
+    "DM-SY-02": "승인된 생성·승인 워크플로 내보내기",
+    "DP-SY-21": "승인된 조직 등록부·관측 Agent ID 내보내기",
+    "BI-SY-19": "승인된 배포·완료 평가 내보내기",
+    "OE-SY-31": "승인된 조건부 접근 정책 대상 내보내기",
+    "OE-SY-32": "승인된 사용자 지정 감사 보존 정책 내보내기",
+    "OT-SY-39": "승인된 Agent별 90일 전체 관측 이력",
+    "OT-SY-40": "승인된 민감 데이터 노출·조치 내보내기",
+    "OT-SY-41": "승인된 월별 청구·비용 귀속 이력",
+    "DP-SY-22": "Copilot 인벤토리 - 게시 시각",
+    "DS-SY-11": "Copilot 인벤토리 - 인증 방식",
+    "OE-SY-33": "Copilot 인벤토리 - 소유자 기록",
+    "DP-SY-23": "Agent 365 카탈로그 - 반환된 게시 요청",
+    "OE-SY-34": "승인된 인사·Agent 소유자 대사 내보내기",
+    "DM-SY-03": "승인된 도입 업무 목적·성공 기준 기록",
+    "DM-SY-04": "승인된 도입 위험 평가 기록",
 }
 COLLECTION_METHODS = {
-    code: "Agent 365 → Registry → Agent 상세·API 스냅샷" if code in REGISTRY_CHECKS else method
+    code: "Agent 365 → Registry → Agent 상세·API 스냅샷"
+    if code in REGISTRY_CHECKS or code in AUTOMATIC_REGISTRY_CHECKS else method
     for code, method in _RESOURCE_COLLECTION_METHODS.items()
 }
 
 
 def collection_method(code: str, definition: dict[str, Any] | None) -> str:
-    return COLLECTION_METHODS[code] if definition and definition.get("registry_check") else _RESOURCE_COLLECTION_METHODS[code]
+    return (
+        "Agent 365 → Registry → Agent 상세·API 스냅샷"
+        if definition and definition.get("registry_check")
+        else _RESOURCE_COLLECTION_METHODS.get(code, "저장된 원천 증적 참조")
+    )
 
 
 _MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
@@ -74,14 +94,18 @@ def assessment_template_path() -> Path:
     return path
 
 
-def load_report_template() -> tuple[Workbook, bytes]:
+def load_report_template(criteria: dict[str, Any] | None = None) -> tuple[Workbook, bytes]:
     content = assessment_template_path().read_bytes()
-    book = load_workbook(BytesIO(content), keep_links=False, rich_text=True)
-    from easm_agent.report_integrated import is_integrated
+    from easm_agent.report_integrated import configure_system_rows, is_integrated
+    from easm_agent.report_system_layout import canonical_workbook
+
+    book = canonical_workbook(content, keep_links=False, rich_text=True)
 
     if is_integrated(book):
         if len(book.worksheets) != 14:
             raise ValueError("통합 평가 템플릿에는 원본 14개 시트만 필요합니다.")
+        if criteria is not None:
+            configure_system_rows(book, criteria)
     elif len(book.worksheets) != 5 or CRITERIA_SHEET not in book.sheetnames:
         raise ValueError("통합 14개 시트 또는 과거 5개 시트 평가 템플릿이 필요합니다.")
     return book, content

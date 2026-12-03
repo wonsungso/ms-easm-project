@@ -55,25 +55,32 @@ def resource_names(data: Collection, code: str) -> list[ResourceName]:
                 "agent_builder": "Agent Builder Agent",
                 "unclassified_copilot": "출처 미분류 Copilot Agent",
             }[row.platform], row.agent_id, row.display_name)
-    if code in ("DM-SY-01", "DS-SY-02", "BI-SY-08"):
+    if code in ("DP-SY-22", "DS-SY-11", "OE-SY-33"):
+        for row in data.copilot_agents:
+            add("Copilot 인벤토리 Agent", row.agent_id, row.display_name)
+    elif code == "DP-SY-23":
+        for package in data.agent365_packages:
+            if package.request_type == "publish":
+                add("Agent 365 게시 요청 패키지", package.package_id, package.display_name)
+    if code in ("DM-SY-01", "DS-SY-05", "BI-SY-12"):
         for read in data.admin_evidence:
             if read.source == "powerplatform.environments" and read.completed:
                 for environment in read.environments:
                     add("Power Platform 환경", environment.environment_id, environment.display_name)
-    elif code in ("DS-SY-03", "OE-SY-16", "OE-SY-17"):
+    elif code in ("DS-SY-06", "OE-SY-24", "OE-SY-25"):
         for row in data.entra_agent_identities:
             add("Entra Agent ID", row.identity_id, row.display_name)
-        if code == "DS-SY-03":
+        if code == "DS-SY-06":
             for blueprint in data.entra_blueprints:
                 add("Blueprint", blueprint.blueprint_id, blueprint.display_name)
-    elif code in ("DS-SY-04", "BI-SY-11"):
+    elif code in ("DS-SY-07", "BI-SY-15"):
         for deployment in data.deployments:
             add("모델 배포", deployment.resource_id, deployment.name, deployment.subscription_id)
-    elif code in ("DS-SY-06", "DS-SY-07"):
+    elif code in ("DS-SY-09", "DS-SY-10"):
         for observation in data.proposal_observations:
             if observation.code != code:
                 continue
-            if code == "DS-SY-06" and not observation.values.get("mcp_approval_modes"):
+            if code == "DS-SY-09" and not observation.values.get("mcp_approval_modes"):
                 continue
             matches = [
                 row for row in agents if row.subscription_id == observation.subscription_id
@@ -83,53 +90,53 @@ def resource_names(data: Collection, code: str) -> list[ResourceName]:
                 agent(matches[0])
             else:
                 add("도구 선언 Agent ID", observation.subject, sid=observation.subscription_id)
-            if code == "DS-SY-07":
+            if code == "DS-SY-10":
                 for host in observation.values.get("hosts", []):
                     if isinstance(host, str) and host:
                         add("외부 도구 호스트", host, host)
-    elif code == "BI-SY-09":
+    elif code == "BI-SY-13":
         for project in data.facts.get("foundry_project_ids", []):
             add("Foundry 프로젝트", project)
         for run in data.evaluations:
             add("Foundry 프로젝트", run.project_id, sid=run.subscription_id)
             add("평가 실행 ID", run.run_id, sid=run.subscription_id)
-    elif code == "BI-SY-10":
+    elif code == "BI-SY-14":
         for recommendation in data.security:
             if recommendation.status != "NotApplicable":
                 add("보안 권고 대상", recommendation.resource_id, sid=recommendation.subscription_id)
-    elif code in ("BI-SY-12", "BI-SY-13", "DP-SY-15"):
+    elif code in ("BI-SY-16", "BI-SY-17", "DP-SY-20"):
         for row in agents:
             agent(row)
-    elif code in ("DS-SY-05", "BI-SY-14", "OE-SY-19"):
+    elif code in ("DS-SY-08", "BI-SY-18", "OE-SY-27"):
         categories = {
             "ai_account": "AI 계정", "agent_host": "Agent 호스트", "policy_resource": "정책 평가 대상",
         }
         for observation in data.proposal_observations:
             if observation.code == code and observation.kind in categories:
                 add(categories[observation.kind], observation.subject, sid=observation.subscription_id)
-    elif code in ("OE-SY-18", "OE-SY-20", "OE-SY-22", "OT-SY-23"):
+    elif code in ("OE-SY-26", "OE-SY-28", "OE-SY-30", "OT-SY-35"):
         resource_ids = targets(data)
         for identifier in resource_ids:
             add("AI 리소스", identifier)
-        if code in ("OE-SY-18", "OE-SY-22"):
+        if code in ("OE-SY-26", "OE-SY-30"):
             for log in data.logs:
                 if log.resource_id.lower() not in resource_ids:
                     add("로그 연결 대상", log.resource_id, sid=log.subscription_id)
                 if log.workspace_id:
                     add("Log Analytics", log.workspace_id)
-    elif code == "OE-SY-21":
+    elif code == "OE-SY-29":
         for observation in data.proposal_observations:
-            if observation.code == "OE-SY-20" and observation.values.get("targets_ai") and (
+            if observation.code == "OE-SY-28" and observation.values.get("targets_ai") and (
                 observation.values.get("kind") in ("metricalerts", "scheduledqueryrules", "activitylogalerts")
             ):
                 add("AI 경보", observation.subject, sid=observation.subscription_id)
-    elif code == "OT-SY-24":
+    elif code == "OT-SY-36":
         for cost in data.costs:
             add("비용 리소스", cost.resource_id, sid=cost.subscription_id)
-    elif code == "OT-SY-26":
+    elif code == "OT-SY-38":
         for budget in data.budgets:
             add("예산", budget.budget_id, sid=budget.subscription_id)
-    elif code == "OT-SY-25":
+    elif code == "OT-SY-37":
         for plan in data.defender_plans:
             add("Defender 플랜 구독", plan.subscription_id, "AI·CloudPosture 플랜", plan.subscription_id)
     return sorted(found.values(), key=lambda row: (

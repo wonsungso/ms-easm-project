@@ -12,6 +12,7 @@ import pytest
 from easm_agent.models import AdminEvidenceExport, AdminReadResult, Settings
 from scripts.collect_assessment import (
     collection_progress,
+    export_admin_evidence,
     output_files,
     retain_admin_sources,
     run_collection,
@@ -99,7 +100,7 @@ def test_fresh_admin_reads_replace_overlaps_without_rewriting_original_evidence(
     assert original.read_bytes() == before
 
 
-@pytest.mark.parametrize("collection_status", [0, 1])
+@pytest.mark.parametrize("collection_status", [0, 1, 2])
 @pytest.mark.parametrize("configured_retry", [False, True])
 def test_unified_collection_uses_existing_certificate_and_cleans_only_after_success(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, collection_status: int, configured_retry: bool,
@@ -127,7 +128,7 @@ def test_unified_collection_uses_existing_certificate_and_cleans_only_after_succ
         certificate_path=tmp_path / "existing.pem", temporary_certificate=False, clean_output=True,
         evaluation_client_id=None, evaluation_cli=None, evaluation_project=None,
         conditional_access_client_id=None,
-        skip_agent365=False, criteria=None,
+        skip_agent365=False, criteria=None, report_cost_history=configured_retry, require_complete=False,
     )
     monkeypatch.setenv("AZURE_CLIENT_CERTIFICATE_PASSWORD", "fixture-password")
     monkeypatch.setenv("AZURE_CLIENT_SECRET", "fixture-secret")
@@ -138,6 +139,7 @@ def test_unified_collection_uses_existing_certificate_and_cleans_only_after_succ
     settings = Settings(
         evaluation_cli=tmp_path / "msagent.exe" if configured_retry else None,
         evaluation_project=tmp_path / "connected-project" if configured_retry else None,
+        report_evidence_files=[tmp_path / "intake.json"],
     )
     reader_client = "00000000-0000-4000-8000-000000000004"
     evaluation_reader_client = "00000000-0000-4000-8000-000000000005"
@@ -155,6 +157,7 @@ def test_unified_collection_uses_existing_certificate_and_cleans_only_after_succ
     ), patch("scripts.collect_assessment.export_admin_evidence", return_value={
         "admin_evidence_files": ["fresh-env.json", "fresh-dlp.json"],
         "copilot_inventory_files": ["fresh-copilot.json"],
+        "report_evidence_files": ["fresh-conditional-access.json"],
     }) as export, patch("scripts.collect_assessment.CertificateCredential", return_value=certificate), patch(
         "scripts.collect_assessment.verify_identity",
     ), patch("scripts.collect_assessment.TemporaryCertificate") as temporary, patch(
@@ -163,6 +166,9 @@ def test_unified_collection_uses_existing_certificate_and_cleans_only_after_succ
         if collection_status == 0:
             assert run_collection(args, tmp_path, runner) == 0
             assert not old_source.exists() and not old_book.exists()
+        elif collection_status == 2:
+            assert run_collection(args, tmp_path, runner) == 2
+            assert old_source.is_file() and old_book.is_file()
         else:
             with pytest.raises(RuntimeError, match="진단 SP 수집 실패"):
                 run_collection(args, tmp_path, runner)
@@ -170,11 +176,13 @@ def test_unified_collection_uses_existing_certificate_and_cleans_only_after_succ
     temporary.assert_not_called()
     command, environment = runner.call_args.args
     assert command[:3] == ["-m", "easm_agent.cli", "collect"]
+    assert ("--report-cost-history" in command) is configured_retry
     assert environment["AZURE_CLIENT_ID"] == CLIENT
     assert "AZURE_CLIENT_SECRET" not in environment
     config = json.loads(Path(command[command.index("--config") + 1]).read_text(encoding="utf-8"))
     assert config["expected_principal_id"] == PRINCIPAL and config["agent365_registry"] is True
     assert config["admin_evidence_files"] == ["fresh-env.json", "fresh-dlp.json"]
+    assert config["report_evidence_files"] == [str(tmp_path / "intake.json"), "fresh-conditional-access.json"]
     assert export.call_args.kwargs["evaluation_cli"] == settings.evaluation_cli
     assert export.call_args.kwargs["evaluation_project"] == settings.evaluation_project
     assert export.call_args.kwargs["conditional_access_client_id"] == (reader_client if configured_retry else None)
@@ -183,3 +191,77 @@ def test_unified_collection_uses_existing_certificate_and_cleans_only_after_succ
     assert reloaded.evaluation_cli == settings.evaluation_cli
     assert reloaded.evaluation_project == settings.evaluation_project
     assert reloaded.evaluation_client_id == (evaluation_reader_client if configured_retry else None)
+
+
+def test_complete_mode_stops_on_failed_copilot_read(tmp_path: Path) -> None:
+    def run(command: list[str], environment: dict[str, str] | None) -> int:
+        Path(command[command.index("--output") + 1]).write_text("{}", encoding="utf-8")
+        return 2
+
+    runner = Mock(side_effect=run)
+    with pytest.raises(RuntimeError, match="Copilot.*진단 SP 수집은 시작하지 않았습니다"):
+        export_admin_evidence(tmp_path, TENANT, tmp_path, runner, require_complete=True)
+    runner.assert_called_once()
+
+
+@pytest.mark.parametrize(("evaluation_client", "has_cost_history", "status", "published"), [
+    (None, True, 0, False),
+    (CLIENT, True, 2, False),
+    (CLIENT, False, 0, False),
+    (CLIENT, True, 0, True),
+])
+def test_complete_mode_only_publishes_verified_full_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, evaluation_client: str | None,
+    has_cost_history: bool, status: int, published: bool,
+) -> None:
+    setup = tmp_path / "setup.json"
+    setup.write_text(json.dumps({"tenant_id": TENANT, "principal_id": PRINCIPAL, "client_id": CLIENT}), encoding="utf-8")
+    output = tmp_path / "output"
+    output.mkdir()
+    existing = output / "previous.xlsx"
+    existing.write_bytes(b"previous")
+    stamp = "20261129T000000000000Z"
+    name = f"raw-data-{stamp}.json"
+    args = argparse.Namespace(
+        setup_file=setup, config=tmp_path / "config.yaml", output_dir=output,
+        certificate_path=tmp_path / "diagnostic.pem", temporary_certificate=False,
+        clean_output=True, evaluation_client_id=evaluation_client, conditional_access_client_id=CLIENT,
+        evaluation_cli=None, evaluation_project=None, skip_agent365=False, criteria=None,
+        report_cost_history=False, require_complete=True,
+    )
+    monkeypatch.setenv("AZURE_CLIENT_CERTIFICATE_PASSWORD", "")
+
+    def run(command: list[str], environment: dict[str, str] | None) -> int:
+        assert "--report-cost-history" in command
+        staging = Path(command[command.index("--output-dir") + 1]) / stamp
+        assert staging.is_relative_to(tmp_path / ".easm-agent") and not staging.is_relative_to(output)
+        staging.mkdir(parents=True)
+        (staging / "report.xlsx").write_bytes(b"report")
+        (staging / name).write_text(json.dumps({
+            "schema_version": 1,
+            "collection": {
+                "facts": {}, "subscriptions": [TENANT], "completed_subscriptions": [TENANT],
+                "issues": [{"collector": "agent365", "reason": "permission_denied"}] if status else [],
+                "report_evidence": [{"kind": "cost_history", "complete": True}] if has_cost_history else [],
+            },
+            "manifest": {"files": [{"path": "report.xlsx", "sha256": hashlib.sha256(b"report").hexdigest()}]},
+        }), encoding="utf-8")
+        return status
+
+    runner = Mock(side_effect=run)
+    with patch("scripts.collect_assessment.AzureCLI") as cli, patch(
+        "scripts.collect_assessment.load_settings", return_value=Settings(),
+    ), patch("scripts.collect_assessment.export_admin_evidence", return_value={}) as export, patch(
+        "scripts.collect_assessment.CertificateCredential",
+    ), patch("scripts.collect_assessment.verify_identity"):
+        cli.return_value.run.return_value = {"tenantId": TENANT}
+        if evaluation_client is None:
+            with pytest.raises(ValueError, match="위임 읽기 앱이 모두 필요"):
+                run_collection(args, tmp_path, runner)
+            export.assert_not_called()
+            runner.assert_not_called()
+        else:
+            assert run_collection(args, tmp_path, runner) == (0 if published else 2)
+            assert bool(list((tmp_path / ".easm-agent").rglob(name))) is not published
+    assert (output / stamp / name).is_file() is published
+    assert existing.is_file() is not published

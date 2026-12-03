@@ -7,8 +7,6 @@ from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from openpyxl import load_workbook
-
 from easm_agent.report_template import CRITERIA_SHEET, RESULT_SHEET
 
 AREAS = [
@@ -164,8 +162,17 @@ def compute_scores(items: list[Item]) -> tuple[dict[str, AreaScore], float | Non
 
 
 def read_assessment(path: Path) -> Assessment:
-    book = load_workbook(path, rich_text=False)
-    from easm_agent.report_integrated import GRADES, PROCESS, is_integrated
+    from easm_agent.report_system_layout import delivered_cell, open_system_workbook
+
+    book, layout = open_system_workbook(path, rich_text=False)
+    from easm_agent.report_integrated import (
+        GRADES,
+        METRIC_ONLY,
+        PROCESS,
+        grade_is_metric_only,
+        is_integrated,
+        system_rows,
+    )
 
     if is_integrated(book):
         from easm_agent.report_values import build_report_values, system_grade
@@ -186,22 +193,27 @@ def read_assessment(path: Path) -> Assessment:
                 detail=_text(sheet.cell(row, 13).value), memo=_text(sheet.cell(row, 13).value),
             ))
         sheet = book[GRADES]
-        for row in range(5, 31):
-            code = _text(sheet.cell(row, 1).value)
+        grade_rows = system_rows(book)
+        for code, row in sorted(grade_rows.items(), key=lambda pair: pair[0][-2:]):
             if not re.fullmatch(r"[A-Z]{2}-SY-\d+", code):
                 raise ValueError(f"통합 템플릿의 System Evidence 코드가 올바르지 않습니다: {code}")
             score, operator = system_grade(book, row)
             value = sheet.cell(row, 22).value
+            metric_only = grade_is_metric_only(book, row)
+            observation = sheet.cell(row, 7).value if metric_only else None
             items.append(Item(
-                code=code, area=code[:2], kind="SY", row=row,
+                code=code, area=code[:2], kind="SY",
+                row=int(delivered_cell(GRADES, f"A{row}", len(grade_rows), layout)[1:]),
                 text=_text(sheet.cell(row, 4).value),
                 levels=[_text(sheet.cell(row, column).value) for column in range(16, 21)],
                 evidence=_text(sheet.cell(row, 5).value), score=score,
-                status="수동 점수 미입력" if operator and score is None else
+                status=METRIC_ONLY if metric_only else
+                       "수동 점수 미입력" if operator and score is None else
                        "운영자 직접 확인" if operator else "판정 보류" if score is None else "수집됨",
                 detail=_text(sheet.cell(row, 13).value),
                 memo=_text(sheet.cell(row, 25).value),
-                metric=f"수동 L{score}" if operator and score is not None else
+                metric=("월별 이력" if code == "OT-SY-41" else _text(sheet.cell(row, 8).value))
+                       if observation is not None else f"수동 L{score}" if operator and score is not None else
                        "수동 점수 미입력" if operator else
                        f"{value:.2%}" if type(value) in (float, int) else "",
             ))

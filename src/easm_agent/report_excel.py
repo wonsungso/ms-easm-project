@@ -52,7 +52,7 @@ from easm_agent.models import (
 )
 from easm_agent.proposals import DOMAINS, TITLES, azure_agents
 from easm_agent.report_backdata import with_evidence_only_findings
-from easm_agent.report_evidence import supplemental_metrics
+from easm_agent.report_evidence import EvidenceMetric, supplemental_metrics
 from easm_agent.report_interviews import result_cell_updates
 from easm_agent.report_resource_views import (
     STATUSES,
@@ -97,16 +97,16 @@ SE_AREAS = {
     "DP": "4. Deploy", "OE": "5. Operate", "OT": "6. Optimize",
 }
 SE_NAMES = {
-    "DS-SY-04": "모델 배포 버전·업데이트 구성",
-    "BI-SY-09": "Foundry 프로젝트 평가 실행 이력",
-    "BI-SY-10": "AI 리소스 보안 권고 상태",
-    "OE-SY-18": "Agent 리소스 실행 로그 연결",
-    "OT-SY-23": "AI 리소스 사용량 관측 범위",
-    "OT-SY-24": "AI 비용의 단일 Agent 귀속",
-    "DS-SY-03": "Agent ID의 Blueprint 연결",
-    "DP-SY-15": "Agent ID 부여율(Azure Agent 기준)",
-    "OE-SY-16": "소유자·스폰서 미지정 Agent",
-    "OE-SY-17": "Agent 부여 권한·과다 권한",
+    "DS-SY-07": "모델 배포 버전·업데이트 구성",
+    "BI-SY-13": "Foundry 프로젝트 평가 실행 이력",
+    "BI-SY-14": "AI 리소스 보안 권고 상태",
+    "OE-SY-26": "Agent 리소스 실행 로그 연결",
+    "OT-SY-35": "AI 리소스 사용량 관측 범위",
+    "OT-SY-36": "AI 비용의 단일 Agent 귀속",
+    "DS-SY-06": "Agent ID의 Blueprint 연결",
+    "DP-SY-20": "Agent ID 부여율(Azure Agent 기준)",
+    "OE-SY-24": "소유자·스폰서 미지정 Agent",
+    "OE-SY-25": "Agent 부여 권한·과다 권한",
     **TITLES,
 }
 FIELD_NAMES = {
@@ -168,23 +168,23 @@ PRESENTATION_EVIDENCE = (
     ("DM-SY-01", "제작 허용 범위", "DM-SY-01", False, "환경 역할 할당은 제작 허용 대상과 다릅니다."),
     ("DM-SY-02", "제작 권한자 수", "DM-SY-01", False, "환경 역할 할당 건수는 고유 사용자 수가 아닙니다."),
     ("DM-SY-03", "생성-요청 매칭", "", False, "승인 요청과 생성 이력을 연결하는 증적이 없습니다."),
-    ("DS-SY-04", "데이터 정책 적용 환경", "DS-SY-02", True, "관리자에게 보이는 환경의 정책 적용 범위입니다."),
-    ("DS-SY-05", "ID 템플릿 정의", "DS-SY-03", False, "Blueprint 연결은 조직 표준 템플릿 정의가 아닙니다."),
-    ("DS-SY-06", "허용 모델 일치", "DS-SY-04", False, "모델 배포 구성은 승인된 모델 목록과의 대조가 아닙니다."),
-    ("BI-SY-07", "관리형 환경", "BI-SY-08", True, "관리자에게 보이는 환경의 보호 수준 구성입니다."),
-    ("BI-SY-08", "배포 전 평가", "BI-SY-09", False, "프로젝트 평가 이력은 Agent별 배포 전 평가가 아닙니다."),
-    ("BI-SY-09", "고위험 보안 권고 조치", "BI-SY-10", False, "AI 리소스 판정과 고위험 권고 건수는 다릅니다."),
+    ("DS-SY-07", "데이터 정책 적용 환경", "DS-SY-05", True, "관리자에게 보이는 환경의 정책 적용 범위입니다."),
+    ("DS-SY-08", "ID 템플릿 정의", "DS-SY-06", False, "Blueprint 연결은 조직 표준 템플릿 정의가 아닙니다."),
+    ("DS-SY-09", "허용 모델 일치", "DS-SY-07", False, "모델 배포 구성은 승인된 모델 목록과의 대조가 아닙니다."),
+    ("BI-SY-07", "관리형 환경", "BI-SY-12", True, "관리자에게 보이는 환경의 보호 수준 구성입니다."),
+    ("BI-SY-12", "배포 전 평가", "BI-SY-13", False, "프로젝트 평가 이력은 Agent별 배포 전 평가가 아닙니다."),
+    ("BI-SY-13", "고위험 보안 권고 조치", "BI-SY-14", False, "AI 리소스 판정과 고위험 권고 건수는 다릅니다."),
     ("DP-SY-10", "공식 등록부 대사", "", False, "공식 등록부와 Agent 인벤토리의 대사 증적이 없습니다."),
     ("DP-SY-11", "공유·설치 통제", "", False, "공유·설치 승인 설정을 확인하는 증적이 없습니다."),
-    ("DP-SY-12", "Agent ID 부여", "DP-SY-15", False, "현재 지표는 Azure Agent 범위이며 원본의 전체 Agent 범위와 다릅니다."),
-    ("OE-SY-13", "고아 Agent", "OE-SY-16", False, "Agent ID 소유자·스폰서 연결은 전체 Agent의 고아 여부가 아닙니다."),
-    ("OE-SY-14", "과다 권한 Agent", "OE-SY-17", False, "권한 이름 패턴 확인은 업무별 권한 적정성 판정이 아닙니다."),
+    ("DP-SY-12", "Agent ID 부여", "DP-SY-20", False, "현재 지표는 Azure Agent 범위이며 원본의 전체 Agent 범위와 다릅니다."),
+    ("OE-SY-13", "고아 Agent", "OE-SY-24", False, "Agent ID 소유자·스폰서 연결은 전체 Agent의 고아 여부가 아닙니다."),
+    ("OE-SY-14", "과다 권한 Agent", "OE-SY-25", False, "권한 이름 패턴 확인은 업무별 권한 적정성 판정이 아닙니다."),
     ("OE-SY-15", "조건부 접근", "", False, "조건부 접근 적용 여부를 확인하는 증적이 없습니다."),
-    ("OE-SY-16", "감사 로그 보관", "OE-SY-18", False, "Agent 실행 진단 로그 연결은 감사 로그 보관기간이 아닙니다."),
+    ("OE-SY-24", "감사 로그 보관", "OE-SY-26", False, "Agent 실행 진단 로그 연결은 감사 로그 보관기간이 아닙니다."),
     ("OT-SY-17", "Shadow AI 탐지", "", False, "전체 조직의 Shadow AI 탐지 증적이 없습니다."),
-    ("OT-SY-18", "90일 미사용 Agent", "OT-SY-23", False, "최근 사용 관측 범위는 90일 미사용 비율이 아닙니다."),
-    ("OT-SY-19", "Agent별 비용 식별", "OT-SY-24", False, "현재 비용 귀속은 수집 범위와 통화별 금액으로 한정됩니다."),
-    ("OT-SY-20", "고위험 민감 데이터 노출 조치", "OT-SY-25", False, "Defender 플랜 구성은 민감 데이터 노출 조치 결과가 아닙니다."),
+    ("OT-SY-18", "90일 미사용 Agent", "OT-SY-35", False, "최근 사용 관측 범위는 90일 미사용 비율이 아닙니다."),
+    ("OT-SY-19", "Agent별 비용 식별", "OT-SY-36", False, "현재 비용 귀속은 수집 범위와 통화별 금액으로 한정됩니다."),
+    ("OT-SY-20", "고위험 민감 데이터 노출 조치", "OT-SY-37", False, "Defender 플랜 구성은 민감 데이터 노출 조치 결과가 아닙니다."),
 )
 
 
@@ -210,7 +210,7 @@ def metric(finding: Finding) -> str:
     value = finding.metric_value
     if finding.se_code in RATIOS:
         return f"{value * 100:.2f}%"
-    return f"{value:g}" + ("일" if finding.se_code == "OE-SY-18" else "건")
+    return f"{value:g}" + ("일" if finding.se_code == "OE-SY-26" else "건")
 
 
 def _value(value: Any) -> Any:
@@ -380,37 +380,37 @@ def collection_summary(data: Collection, finding: Finding) -> tuple[str, str | N
         return proposal.status, proposal.observation
     code = finding.se_code
     summary = None
-    if code == "DS-SY-04" and (data.deployments or data.facts.get("deployment_inventory_complete")):
+    if code == "DS-SY-07" and (data.deployments or data.facts.get("deployment_inventory_complete")):
         summary = f"모델 배포 {len(data.deployments)}개"
-    elif code == "BI-SY-09" and (data.evaluations or data.facts.get("evaluation_complete_projects")):
+    elif code == "BI-SY-13" and (data.evaluations or data.facts.get("evaluation_complete_projects")):
         summary = f"평가 실행 {len(data.evaluations)}건, Azure Agent {len(agents)}개"
-    elif code == "BI-SY-10" and (data.security or data.secure_scores):
+    elif code == "BI-SY-14" and (data.security or data.secure_scores):
         summary = f"보안 권고 {len(data.security)}건, 구독 보안 점수 {len(data.secure_scores)}건"
-    elif code == "OE-SY-18" and data.logs:
+    elif code == "OE-SY-26" and data.logs:
         retention = [item.retention_days for item in data.logs if item.retention_days is not None]
         scope = "Agent 실행 로그" if data.facts.get("audit_log_scope") == "agent_resource_execution" else "진단 로그"
         summary = (
             f"{scope} 대상 {len(data.logs)}개, 활성 {sum(item.enabled for item in data.logs)}개"
             + (f", 확인한 최소 보존 {min(retention)}일" if retention else ", 보존기간 미확보")
         )
-    elif code == "OT-SY-23" and agents:
+    elif code == "OT-SY-35" and agents:
         summary = f"Azure Agent {len(agents)}개 중 최근 사용일 확인 {sum(item.last_used_at is not None for item in agents)}개"
-    elif code == "OT-SY-24" and (data.costs or data.budgets):
+    elif code == "OT-SY-36" and (data.costs or data.budgets):
         summary = f"비용 행 {len(data.costs)}건, 예산 {len(data.budgets)}개"
-    elif code in ("DM-SY-01", "DS-SY-02", "BI-SY-08"):
+    elif code in ("DM-SY-01", "DS-SY-05", "BI-SY-12"):
         reads = [row for row in data.admin_evidence if row.source == "powerplatform.environments" and row.completed]
         if reads:
             summary = f"Power Platform 환경 {len(reads[0].environments)}개"
-    elif code == "OT-SY-25" and data.defender_plans:
+    elif code == "OT-SY-37" and data.defender_plans:
         summary = (
             f"Defender 플랜 {len(data.defender_plans)}건, AI 위협 방지 Standard "
             f"{sum(row.plan == 'AI' and row.tier == 'Standard' for row in data.defender_plans)}개 구독, "
             f"민감 데이터 검색 활성 "
             f"{sum(row.plan == 'CloudPosture' and row.extensions.get('SensitiveDataDiscovery') is True for row in data.defender_plans)}개 구독"
         )
-    elif code == "DS-SY-03" and data.facts.get("entra_blueprints_complete"):
+    elif code == "DS-SY-06" and data.facts.get("entra_blueprints_complete"):
         summary = f"Blueprint {len(data.entra_blueprints)}개"
-    elif code == "OE-SY-17" and (
+    elif code == "OE-SY-25" and (
         data.entra_agent_identities or data.facts.get("entra_agents_complete")
     ):
         identities = data.entra_agent_identities
@@ -418,7 +418,7 @@ def collection_summary(data: Collection, finding: Finding) -> tuple[str, str | N
             f"Entra Agent ID {len(identities)}개, 수집 앱 역할 이름 {sum(len(row.app_roles) for row in identities)}건, "
             f"쓰기·전체제어 패턴 해당 {sum(len(row.overprivileged_roles) for row in identities)}건"
         )
-    elif code == "OE-SY-16" and (
+    elif code == "OE-SY-24" and (
         data.entra_agent_identities or data.facts.get("entra_agents_complete")
     ):
         identities = data.entra_agent_identities
@@ -431,7 +431,7 @@ def collection_summary(data: Collection, finding: Finding) -> tuple[str, str | N
                 f" (소유자 수 미확인 {sum(row.owner_count is None for row in identities)}개, "
                 f"스폰서 수 미확인 {sum(row.sponsor_count is None for row in identities)}개)"
             )
-    elif code == "DP-SY-15" and (
+    elif code == "DP-SY-20" and (
         data.entra_agent_identities or data.facts.get("entra_agents_complete")
     ):
         summary = f"Graph Agent ID {len(data.entra_agent_identities)}개, Azure Agent {len(agents)}개"
@@ -444,7 +444,7 @@ def presentation_evidence_rows(data: Collection, findings: list[Finding]) -> Ite
     by_code = {finding.se_code: finding for finding in findings}
     snapshot = data.assessment_provenance.criteria_snapshot if data.assessment_provenance else {}
     items = snapshot.get("items", {})
-    expected_metrics = {"DS-SY-02": "data_policy_environment_ratio", "BI-SY-08": "managed_environment_ratio"}
+    expected_metrics = {"DS-SY-05": "data_policy_environment_ratio", "BI-SY-12": "managed_environment_ratio"}
     for source_code, name, current_code, comparable, limitation in PRESENTATION_EVIDENCE:
         finding = by_code.get(current_code)
         measurement = finding.measurement if finding else None
@@ -568,12 +568,15 @@ def _internal_link(cell: Cell, title: str, coordinate: str) -> None:
 
 
 def _resource_assessment_rows(data: Collection, findings: list[Finding]) -> list[dict[str, Any]]:
-    from easm_agent.report_integrated import criteria_for
+    from easm_agent.report_integrated import METRIC_ONLY, criteria_for
 
     criteria = criteria_for(data)["items"]
     rows = []
     for finding in findings:
-        title = criteria.get(finding.se_code, {}).get("title", finding.se_code)
+        config = criteria.get(finding.se_code, {})
+        title = config.get("title", finding.se_code)
+        descriptive = config.get("classification") == "metric_only"
+        grade = METRIC_ONLY if descriptive else finding.level
         for target in finding.measurement.targets if finding.measurement else []:
             identity = target_identity(data, target)
             rows.append({
@@ -584,9 +587,9 @@ def _resource_assessment_rows(data: Collection, findings: list[Finding]) -> list
                 "사유·한계": "\n".join(filter(None, [
                     target.reason,
                     "항목 종합 판정 보류: " + (finding.measurement.reason or finding.rationale)
-                    if finding.level == "N/A" else None,
+                    if grade == "N/A" else None,
                 ])),
-                "항목 등급": finding.level, "범위": identity.scope,
+                "항목 등급": grade, "범위": identity.scope,
                 "증적 ID": target.evidence_refs, "원본 필드": None, "대상 식별자": target.subject,
                 "_identity": identity,
             })
@@ -594,7 +597,7 @@ def _resource_assessment_rows(data: Collection, findings: list[Finding]) -> list
             rows.append({
                 "플랫폼": "미확인", "Agent·리소스 이름": "대상별 증적 없음",
                 "SY 코드": finding.se_code, "점검 항목": title,
-                "대상 판정": "미확인", "항목 등급": finding.level,
+                "대상 판정": "미확인", "항목 등급": grade,
                 "사유·한계": finding.rationale, "증적 ID": finding.evidence_refs,
             })
     return sorted(rows, key=lambda row: (
@@ -872,16 +875,20 @@ def write_workbook(
     if any(agent.platform in ("langchain", "custom") for agent in data.agents):
         raise ValueError("자체 호스트 후보를 제외하여 재평가한 결과로 보고서를 생성하세요.")
     data, findings = with_evidence_only_findings(data, findings)
-    book, template = load_report_template()
     from easm_agent.report_integrated import (
         GRADES,
+        METRIC_ONLY,
         apply_template_layout,
         copy_manual_inputs,
+        criteria_for,
         is_integrated,
         populate_integrated,
         save_integrated_package,
     )
 
+    criteria = criteria_for(data)
+    definitions = criteria["items"]
+    book, template = load_report_template(criteria)
     integrated = is_integrated(book)
     if interview_workbook is not None:
         if not integrated:
@@ -891,14 +898,12 @@ def write_workbook(
         code: resource_names(data, code)
         for code in {finding.se_code for finding in findings} | {proposal.code for proposal in data.proposals}
     }
-    from easm_agent.report_integrated import criteria_for
-
     copilot_codes = {
-        code for code, definition in criteria_for(data)["items"].items()
+        code for code, definition in definitions.items()
         if definition.get("copilot_inventory_check")
     }
     registry_codes = {
-        code for code, definition in criteria_for(data)["items"].items() if definition.get("registry_check")
+        code for code, definition in definitions.items() if definition.get("registry_check")
     }
     package_names = {package.package_id: package.display_name for package in data.agent365_packages}
     for finding in findings:
@@ -943,10 +948,27 @@ def write_workbook(
     details.sort(key=lambda item: result_rows.get(item["SY 코드"], float("inf")))
     if integrated:
         for detail in details:
-            detail["점검 항목"] = criteria_for(data)["items"][detail["SY 코드"]]["title"]
+            detail["점검 항목"] = definitions[detail["SY 코드"]]["title"]
+    evidence_metrics: dict[str, list[EvidenceMetric]] = {}
+    if integrated:
+        for item in supplemental_metrics(data, criteria):
+            evidence_metrics.setdefault(item.code, []).append(item)
     by_code = {item.se_code: item for item in findings}
     for detail in details:
-        finding = by_code.get(detail["SY 코드"])
+        code = detail["SY 코드"]
+        finding = by_code.get(code)
+        if definitions.get(code, {}).get("classification") == "metric_only":
+            metrics = evidence_metrics.get(code, [])
+            primary_key = criteria.get("report_items", {}).get(code, {}).get("metric")
+            primary = next((item for item in metrics if item.key == primary_key), None)
+            if primary:
+                detail["조회 상태"] = "증적 확인" if primary.value is not None else "자료 미확보"
+                detail["조회 제한 사유"] = readable(primary.reason) if primary.reason else "해당 없음"
+                detail["검증 한계"] = METRIC_ONLY + " - " + primary.limitation
+                detail["수집 구성 요약"] = f"{primary.key}: {readable(primary.value)} ({primary.unit})"
+                detail["구성 값·건수"] = {item.key: item.value for item in metrics}
+                detail["증적 ID"] = sorted({ref for item in metrics for ref in item.evidence_refs})
+            continue
         if finding is None or finding.measurement is None:
             continue
         measured = finding.measurement
@@ -1002,7 +1024,7 @@ def write_workbook(
         for number, row in enumerate(resource_view_rows, 4):
             resource_view_first.setdefault(row["SY 코드"], number)
         summary_start = resource_view.max_row + 4
-        _cell(resource_view, summary_start - 1, 1, "항목별 종합 근거 - 대상별 판정과 구분. 등급은 기존 26개 기준 유지")
+        _cell(resource_view, summary_start - 1, 1, "항목별 종합 근거 - 대상별 판정과 구분. 참고 지표는 등급 산정 제외")
         resource_view.merge_cells(
             start_row=summary_start - 1, end_row=summary_start - 1, start_column=1, end_column=12,
         )
@@ -1175,7 +1197,7 @@ def write_workbook(
     header = proposals_sheet.max_row + 4
     _cell(
         proposals_sheet, header - 1, 1,
-        "PPT 원본 요구 지표와 현재 SY의 대응 - 원본 코드는 참고용이며 현재 26개 평가 코드가 아닙니다.",
+        "PPT 원본 요구 지표와 현재 SY의 대응 - 원본 코드와 현재 평가 코드를 구분합니다.",
     )
     proposals_sheet.merge_cells(start_row=header - 1, end_row=header - 1, start_column=1, end_column=12)
     _table(book, DETAILS_TITLE, [
@@ -1184,7 +1206,7 @@ def write_workbook(
     ], presentation_evidence_rows(data, findings), sheet=proposals_sheet, start_row=header)
     _fit_audit_rows(proposals_sheet, header + 1, proposals_sheet.max_row, 8)
     header = proposals_sheet.max_row + 4
-    _cell(proposals_sheet, header - 1, 1, "추가 보고서 System Evidence - 기존 26개 API 등급과 별도. 원천·범위·기간은 Raw 확인")
+    _cell(proposals_sheet, header - 1, 1, "System Evidence 추가 관측값 - 판정 기준·원천·범위·기간은 Raw 확인")
     proposals_sheet.merge_cells(start_row=header - 1, end_row=header - 1, start_column=1, end_column=12)
     _table(book, DETAILS_TITLE, [
         "SY 코드", "지표 키", "확인 항목", "값", "단위", "상태", "사유", "원천·범위·한계", "증적 ID",

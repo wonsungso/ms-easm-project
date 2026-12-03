@@ -178,14 +178,14 @@ def test_summary_table_links_resolve_to_checklist_sections_with_images() -> None
 
     anchors = set(re.findall(r'<a id="([^"]+)"></a>', detail))
     links = re.findall(r"^\| \[([A-Z]{2}-SY-[P\d]+)\]\(docs/checklist\.md#([^)]+)\)", readme, re.M)
-    assert len(links) == 26
+    assert len(links) == 41
     assert {target for _, target in links} == anchors
-    assert len(re.findall(r"^## [A-Z]{2}-SY-\d+ ", detail, re.M)) == 26
+    assert len(re.findall(r"^## [A-Z]{2}-SY-\d+ ", detail, re.M)) == 41
     images = re.findall(r"^!\[[^\]]+\]\((portal/imgs/[^)]+\.png)\)$", detail, re.M)
     assert images and all((root / "docs" / image).is_file() for image in images)
     assert "<img" not in readme and not re.search(r"^\|.*!\[", readme, re.M)
     assert "## Agent 365 등록부 교차 확인" not in detail
-    for code in ("DP-SY-15", "OE-SY-22"):
+    for code in ("DP-SY-20", "OE-SY-30"):
         section = re.search(rf"^## {code} .+?(?=^## |\Z)", detail, re.M | re.S)
         assert section and "| 충족 분자 |" in section[0] and "| 한계 |" in section[0]
 
@@ -204,15 +204,17 @@ def test_summary_lists_all_controls_without_new_item_markers() -> None:
         line.split("|")[4].strip() for line in readme.splitlines()
         if re.match(r"^\| \[[A-Z]{2}-SY-\d+\]", line)
     ]
-    assert len(methods) == 26 and all("→" in method for method in methods)
+    assert len(methods) == 41 and all(methods)
     assert "신규 추가" not in readme
     rows = re.findall(r"^\| \[([A-Z]{2}-SY-\d+)\].+$", readme, re.M)
-    assert len(rows) == 26
+    assert len(rows) == len(set(rows)) == 41
+    expected_stages = ["DM"] * 4 + ["DS"] * 7 + ["BI"] * 8 + ["DP"] * 4 + ["OE"] * 11 + ["OT"] * 7
+    assert rows == [f"{stage}-SY-{index:02}" for index, stage in enumerate(expected_stages, 1)]
     for line in readme.splitlines():
         match = re.match(r"^\| \[([A-Z]{2}-SY-\d+)\]", line)
         if match:
             fields = [field.strip() for field in line.strip("|").split("|")]
-            assert len(fields) == 5 and fields[-1] == "✅"
+            assert len(fields) == 5 and fields[-1] in ("✅", "증적")
     assert "추가 제안 13개" not in readme and "점수 산정에는 포함하지 않음" not in readme
 
 

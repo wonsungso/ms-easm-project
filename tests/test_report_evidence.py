@@ -57,43 +57,43 @@ def packet() -> dict:
         "tenant_id": TENANT, "tenant_verified": True, "data_mode": "live",
         "exported_at": NOW.isoformat(),
         "datasets": [
-            dataset("creation_approvals", "DM-SY-27", [
+            dataset("creation_approvals", "DM-SY-02", [
                 {"subject": f"agent-{month}-{index}", "created_at": f"2026-{month:02}-09T00:00:00Z",
                  "approval_found": index == 0, "approval_id": f"request-{month}" if index == 0 else None,
                  "approved_at": f"2026-{month:02}-08T00:00:00Z" if index == 0 else None}
                 for month in range(6, 12) for index in range(2)
             ], source_kind="approval_workflow", period_start="2026-06-01T00:00:00Z", period_end=NOW.isoformat()),
-            dataset("registry", "DP-SY-28", [
+            dataset("registry", "DP-SY-21", [
                 {"subject": "agent-a", "owner_present": True, "deployment_scope_present": True},
                 {"subject": "agent-b", "owner_present": False, "deployment_scope_present": True},
             ], source_kind="organization_registry", observed_subjects=["agent-a", "agent-b", "agent-c"]),
-            dataset("predeployment_evaluations", "BI-SY-29", [
+            dataset("predeployment_evaluations", "BI-SY-19", [
                 {"subject": f"deployment-{index}", "version": "v1", "deployed_at": "2026-10-10T00:00:00Z",
                  "evaluation_found": True, "evaluation_version": "v1" if index == 0 else "v2",
                  "evaluation_completed_at": "2026-10-09T00:00:00Z", "evaluation_status": "completed"}
                 for index in range(2)
             ]),
-            dataset("target_controls", "OE-SY-30", [{"subject": "agent-a", "value": True}]),
-            dataset("audit_retention", "OE-SY-31", [
+            dataset("target_controls", "OE-SY-31", [{"subject": "agent-a", "value": True}]),
+            dataset("audit_retention", "OE-SY-32", [
                 {"subject": "policy-a", "retention_duration": "SixMonths", "priority": 1},
                 {"subject": "policy-b", "retention_duration": "TwelveMonths", "priority": 2},
             ]),
-            dataset("usage", "OT-SY-32", [
+            dataset("usage", "OT-SY-39", [
                 {"subject": f"agent-{index}", "created_at": "2026-05-01T00:00:00Z",
                  "coverage_start": "2026-06-01T00:00:00Z", "coverage_end": NOW.isoformat(),
                  "calls_30d": calls30, "calls_90d": calls90}
                 for index, (calls30, calls90) in enumerate(((1, 2), (0, 1), (0, 0)))
             ], period_start="2026-06-01T00:00:00Z", period_end=NOW.isoformat()),
-            dataset("exposures", "OT-SY-33", [
+            dataset("exposures", "OT-SY-40", [
                 {"subject": "case-a", "category": "personal", "severity": "high", "remediation": "remediated"},
                 {"subject": "case-b", "category": "financial", "severity": "high", "remediation": "open"},
             ]),
-            dataset("cost_history", "OT-SY-34", [
+            dataset("cost_history", "OT-SY-41", [
                 {"subject": f"bill-{month}", "occurred_at": f"2026-{month:02}-10T00:00:00Z",
                  "amount": 100.0, "attributed_amount": 60.0, "currency": "USD"}
                 for month in range(6, 12)
             ], period_start="2026-06-01T00:00:00Z", period_end=NOW.isoformat()),
-            dataset("target_controls", "OE-SY-39", [{"subject": "agent-a", "value": False}], source_kind="hr_export"),
+            dataset("target_controls", "OE-SY-34", [{"subject": "agent-a", "value": False}], source_kind="hr_export"),
         ],
     }
 
@@ -107,11 +107,42 @@ def metrics(data: Collection) -> dict:
     return {row.key: row.value for row in supplemental_metrics(data, load_criteria())}
 
 
-def test_scoped_report_evidence_computes_matching_history_and_never_changes_existing_grades() -> None:
-    data = collection()
-    before = evaluate(Collection(collected_at=NOW), load_criteria(), {})
-    after = evaluate(data, load_criteria(), {})
-    assert [(row.se_code, row.level) for row in before] == [(row.se_code, row.level) for row in after]
+def historical_evidence_criteria() -> dict:
+    """Keep the former evidence-based grading path covered independently of current controls."""
+    criteria = load_criteria()
+    graded = {"DM-SY-02", "DM-SY-03", "DM-SY-04", "DP-SY-21", "BI-SY-19", "OE-SY-31", "OT-SY-40"}
+    for code, metric in criteria["report_items"].items():
+        criteria["items"][code] = {
+            **metric, "scope": "partial", "requires": "report_evidence",
+            "classification": "graded" if code in graded else "metric_only",
+            "rules": criteria["registry_rules"], "levels": criteria["registry_levels"],
+        }
+    return criteria
+
+
+def test_scoped_report_evidence_computes_matching_history_and_never_changes_existing_grades(tmp_path: Path) -> None:
+    path = tmp_path / "approved.json"
+    path.write_text(json.dumps(packet()), encoding="utf-8")
+    data = read_report_evidence(path, TENANT, NOW, EvidenceStore(tmp_path, NOW))
+    criteria = historical_evidence_criteria()
+    before = evaluate(Collection(collected_at=NOW), criteria, {})
+    after = evaluate(data, criteria, {})
+    assert [row for row in before if row.se_code not in criteria["report_items"]] == [
+        row for row in after if row.se_code not in criteria["report_items"]
+    ]
+    findings = {row.se_code: row for row in after}
+    for code, measured in {
+        "DM-SY-02": (6, 12, "L2"), "DP-SY-21": (2, 3, "L2"),
+        "BI-SY-19": (1, 2, "L2"), "OE-SY-31": (1, 1, "L5"), "OT-SY-40": (1, 2, "L2"),
+    }.items():
+        row = findings[code]
+        assert row.measurement is not None
+        assert (row.measurement.numerator, row.measurement.denominator, row.level) == measured
+        assert row.evidence_refs and row.measurement.targets
+    for code in ("OE-SY-32", "OT-SY-39", "OT-SY-41", "OE-SY-34"):
+        row = findings[code]
+        assert row.classification == "metric_only" and row.level == "N/A" and row.metric_value is None
+        assert row.reason is None and row.evidence_refs
     values = metrics(data)
     assert values["approval.match"] == 0.5
     assert values["registry.match"] == pytest.approx(2 / 3)
@@ -126,6 +157,106 @@ def test_scoped_report_evidence_computes_matching_history_and_never_changes_exis
     assert values["audit.retention"] == 6 and values["audit.required"] == 12
     assert values["cost.month.202611.attributed"] == 60
     assert values["identity.departed"] == 0
+
+
+def test_external_markers_require_complete_platform_specific_evidence() -> None:
+    from easm_agent.report_evidence import catalog_publish_status, external_evidence_status
+
+    data = collection()
+    deployment = next(row for row in data.report_evidence if row.code == "BI-SY-19")
+    deployment.source_kind = "official_admin_read"
+    deployment.evidence_refs = ["verified-export"]
+    deployment.records[0].platform = "AmazonBedrock"
+    assert external_evidence_status(deployment, "AmazonBedrock") == ("○", "승인 증적 1/1")
+    assert external_evidence_status(deployment, "SnowflakeAI") is None
+    deployment.population_complete = False
+    assert external_evidence_status(deployment, "AmazonBedrock")[0] == "X"
+    data.facts["agent365_registry_complete"] = True
+    data.agent365_packages = [Agent365Package(package_id="fixture", platform="SnowflakeAI", evidence_refs=["catalog"])]
+    assert catalog_publish_status(data, "SnowflakeAI")[0] == "미대상"
+    data.agent365_packages[0].request_type = "publish"
+    assert catalog_publish_status(data, "SnowflakeAI")[0] == "X"
+    data.agent365_packages[0].request_status = "pending"
+    assert catalog_publish_status(data, "SnowflakeAI") == ("○", "카탈로그 게시 요청 승인 0/1")
+
+
+def intake_packet() -> dict:
+    payload = packet()
+    common = {
+        "scope": "all-intakes", "source_kind": "intake_workflow", "source_ref": "approved-intake",
+        "observed_at": NOW.isoformat(), "complete": True, "population_complete": True, "reason": None,
+    }
+    payload["datasets"] = [
+        {**common, "kind": "intake_business_case", "records": [
+            {"subject": f"intake-{index}", "business_purpose_documented": True,
+             "measurable_success_criteria_documented": index < 8}
+            for index in range(10)
+        ]},
+        {**common, "kind": "intake_risk_assessment", "records": [
+            {"subject": f"intake-{index}", "data_sensitivity_assessed": True, "external_exposure_assessed": True,
+             "autonomous_execution_assessed": True, "risk_level_recorded": index < 9}
+            for index in range(10)
+        ]},
+    ]
+    return payload
+
+
+@pytest.mark.parametrize("change", ["complete", "confirmed_zero", "unknown", "population", "empty", "no_ref", "denied"])
+def test_intake_uses_approved_complete_scope_and_distinguishes_missing_from_false(tmp_path: Path, change: str) -> None:
+    payload = intake_packet()
+    risk = payload["datasets"][1]
+    if change == "unknown":
+        risk["records"][0].update(external_exposure_assessed=False)
+        del risk["records"][0]["autonomous_execution_assessed"]
+    elif change == "confirmed_zero":
+        for record in risk["records"]:
+            record["risk_level_recorded"] = False
+    elif change == "population":
+        risk["population_complete"] = False
+    elif change == "empty":
+        risk["records"] = []
+    elif change == "denied":
+        risk.update(complete=False, population_complete=False, reason="permission_denied")
+    path = tmp_path / "approved-intake.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    data = read_report_evidence(path, TENANT, NOW, EvidenceStore(tmp_path, NOW))
+    data.facts["risk_level_recorded"] = True  # Non-intake inputs must not fill missing records.
+    if change == "no_ref":
+        data.report_evidence[1].evidence_refs = []
+    rows = {row.se_code: row for row in evaluate(data, historical_evidence_criteria(), {})}
+    business, risk_finding = rows["DM-SY-03"], rows["DM-SY-04"]
+    assert (business.metric_value, business.level) == (0.8, "L3")
+    assert business.measurement is not None
+    assert business.measurement.targets[-1].status == "non_compliant"
+    assert business.evidence_refs
+    if change == "complete":
+        assert (risk_finding.metric_value, risk_finding.level) == (0.9, "L4")
+        assert metrics(data)["intake.risk_assessment"] == 0.9
+    elif change == "confirmed_zero":
+        assert (risk_finding.metric_value, risk_finding.level) == (0, "L1")
+    else:
+        assert (risk_finding.metric_value, risk_finding.level) == (None, "N/A")
+        assert metrics(data)["intake.risk_assessment"] is None
+        assert risk_finding.reason == ("permission_denied" if change == "denied" else "not_found")
+        assert risk_finding.measurement is not None
+        assert risk_finding.measurement.denominator is None
+        if change == "unknown":
+            assert risk_finding.measurement.targets[0].status == "unknown"
+
+
+@pytest.mark.parametrize("change", ["unapproved", "wrong_source", "string_bool", "free_text"])
+def test_intake_rejects_unapproved_wrong_source_and_non_typed_payload(change: str) -> None:
+    payload = intake_packet()
+    if change == "unapproved":
+        payload["approved"] = False
+    elif change == "wrong_source":
+        payload["datasets"][0]["source_kind"] = "approval_workflow"
+    elif change == "string_bool":
+        payload["datasets"][0]["records"][0]["business_purpose_documented"] = "true"
+    else:
+        payload["datasets"][0]["records"][0]["business_purpose"] = "not accepted"
+    with pytest.raises(ValidationError):
+        collection(payload)
 
 
 @pytest.mark.parametrize("change", ["unknown_approval", "partial_population", "short_usage"])
@@ -300,6 +431,11 @@ def test_existing_copilot_and_catalog_sources_supply_additional_controls_with_nu
     ])
     for key in ("copilot.published", "copilot.authentication", "copilot.owner_presence", "catalog.publish_request_approval"):
         assert metrics(data)[key] == 0.5
+    assert {
+        row.se_code for row in evaluate(data, historical_evidence_criteria(), {})
+        if row.classification == "metric_only" and row.reason is None
+        and row.level == "N/A" and row.metric_value is None
+    } == {"DP-SY-22", "DS-SY-11", "OE-SY-33", "DP-SY-23"}
     data.copilot_agents[0].authentication = "future-unknown-mode"
     data.agent365_packages[0].request_type = "unknownFutureValue"
     assert metrics(data)["copilot.authentication"] is None

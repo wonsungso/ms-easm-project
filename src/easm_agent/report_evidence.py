@@ -9,10 +9,16 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import AwareDatetime, ConfigDict, StrictBool, field_validator, model_validator
 
+from easm_agent.assessment_codes import (
+    ASSESSMENT_REVISION,
+    CURRENT_TO_LEGACY,
+    LEGACY_ASSESSMENT_REVISIONS,
+    SUPPORTED_ASSESSMENT_REVISIONS,
+)
 from easm_agent.azure import EvidenceStore, redact
 from easm_agent.models import (
     AuditRetentionEvidence,
@@ -22,11 +28,14 @@ from easm_agent.models import (
     CreationEvidence,
     EvidenceModel,
     ExposureEvidence,
+    IntakeBusinessCaseEvidence,
+    IntakeRiskAssessmentEvidence,
     Issue,
     PredeploymentEvidence,
     Reason,
     RegistryEvidence,
     ReportEvidenceDataset,
+    TargetAssessment,
     UsageEvidence,
 )
 
@@ -34,6 +43,7 @@ from easm_agent.models import (
 class ReportEvidenceExport(EvidenceModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     schema_version: Literal[1]
+    assessment_revision: Literal[9] = ASSESSMENT_REVISION
     source_type: Literal["approved_report_evidence"]
     approved: StrictBool
     tenant_id: str
@@ -107,22 +117,70 @@ class ReportEvidenceExport(EvidenceModel):
         return self
 
 
+_DATASET_CODES = {
+    "creation_approvals": "DM-SY-02",
+    "registry": "DP-SY-21",
+    "predeployment_evaluations": "BI-SY-19",
+    "audit_retention": "OE-SY-32",
+    "usage": "OT-SY-39",
+    "exposures": "OT-SY-40",
+    "cost_history": "OT-SY-41",
+    "intake_business_case": "DM-SY-03",
+    "intake_risk_assessment": "DM-SY-04",
+}
+_TARGET_CONTROL_CODES = {"official_admin_read": "OE-SY-31", "hr_export": "OE-SY-34"}
+
+
+def _validate_export(payload: Any) -> ReportEvidenceExport:
+    if not isinstance(payload, dict):
+        return ReportEvidenceExport.model_validate_json(json.dumps(payload))
+    revision = payload.get("assessment_revision")
+    if "assessment_revision" in payload and (
+        type(revision) is not int or revision not in SUPPORTED_ASSESSMENT_REVISIONS
+    ):
+        raise ValueError(f"지원되지 않는 심사 기준 버전입니다: {revision}")
+    incoming = payload.get("datasets")
+    if revision not in LEGACY_ASSESSMENT_REVISIONS or not isinstance(incoming, list):
+        return ReportEvidenceExport.model_validate_json(json.dumps(payload))
+    datasets = []
+    for row in incoming:
+        if isinstance(row, dict):
+            kind = row.get("kind")
+            source_kind = row.get("source_kind")
+            current = (
+                _TARGET_CONTROL_CODES.get(source_kind) if kind == "target_controls" and isinstance(source_kind, str)
+                else _DATASET_CODES.get(kind) if isinstance(kind, str) else None
+            )
+            if current is not None and "code" in row:
+                legacy = CURRENT_TO_LEGACY[current]
+                if revision is not None and row["code"] != legacy:
+                    raise ValueError("추가 System Evidence 코드와 심사 기준 버전이 일치하지 않습니다.")
+                if row["code"] == legacy:
+                    row = {**row, "code": current}
+        datasets.append(row)
+    return ReportEvidenceExport.model_validate_json(json.dumps({
+        **payload, "assessment_revision": ASSESSMENT_REVISION, "datasets": datasets,
+    }))
+
+
 def read_report_evidence(
     path: Path, tenant: str, now: datetime, store: EvidenceStore,
 ) -> Collection:
     raw = path.read_bytes()
-    export = ReportEvidenceExport.model_validate_json(raw)
+    source = json.loads(raw)
+    export = _validate_export(source)
     if export.tenant_id != str(uuid.UUID(tenant)) or export.data_mode != "live":
         raise ValueError("추가 증적의 실제 테넌트·데이터 구분이 수집 대상과 다릅니다.")
     if export.exported_at > now + timedelta(minutes=5) or any(
         now - dataset.observed_at > timedelta(hours=24) for dataset in export.datasets
     ):
         raise ValueError("추가 증적은 최근 24시간 관측과 현재 시각 확인이 필요합니다.")
-    export = ReportEvidenceExport.model_validate_json(json.dumps(redact(export.model_dump(mode="json"))))
+    masked_source = redact(source)
+    export = _validate_export(masked_source)
     digest = hashlib.sha256(raw).hexdigest()
     ref = store.save("report-evidence-export:" + digest, {
-        "input_sha256": digest, "export": export.model_dump(mode="json"),
-        "limit": "승인된 원천 내보내기이며 API 원천의 암호학적 서명은 아님. 기존 26개 등급에 합산하지 않음.",
+        "input_sha256": digest, "export": masked_source,
+        "limit": "승인된 원천 내보내기이며 원천의 암호학적 서명은 아님. 명시적 판정 기준이 있는 항목에만 등급 반영.",
     })
     result = Collection(collected_at=now, facts={
         "report_evidence_requested": True, "report_evidence_tenant_ids": [export.tenant_id],
@@ -136,6 +194,84 @@ def read_report_evidence(
                 detail="추가 보고서 증적 조회 미완료: " + dataset.source_ref, evidence_refs=[ref],
             ))
     return result
+
+
+def coverage_targets(dataset: ReportEvidenceDataset) -> list[TargetAssessment] | None:
+    def target(subject: str, value: bool | None, **observed: object) -> TargetAssessment:
+        return TargetAssessment(
+            subject=subject, observed=observed, evidence_refs=dataset.evidence_refs,
+            status="compliant" if value is True else "non_compliant" if value is False else "unknown",
+        )
+
+    def recorded(subject: str, **fields: bool | None) -> TargetAssessment:
+        return target(subject, None if None in fields.values() else all(fields.values()), **fields)
+
+    if isinstance(dataset, CreationEvidence):
+        return [
+            target(
+                row.subject, None if row.approval_found is None else (
+                    row.approval_found and row.approved_at is not None and row.approved_at <= row.created_at
+                ), approval_found=row.approval_found, approval_id=row.approval_id,
+                approved_at=row.approved_at.isoformat() if row.approved_at else None,
+                created_at=row.created_at.isoformat(),
+            )
+            for row in dataset.records
+        ]
+    if isinstance(dataset, RegistryEvidence):
+        registered = {row.subject for row in dataset.records}
+        return [
+            target(subject, subject in registered, registered=subject in registered)
+            for subject in sorted(dataset.observed_subjects)
+        ]
+    if isinstance(dataset, PredeploymentEvidence):
+        return [
+            target(
+                row.subject, None if row.evaluation_found is None else (
+                    row.evaluation_found and row.evaluation_version == row.version
+                    and row.evaluation_completed_at is not None
+                    and row.evaluation_completed_at < row.deployed_at
+                    and row.evaluation_status in ("completed", "succeeded")
+                ), evaluation_found=row.evaluation_found, version=row.version,
+                evaluation_version=row.evaluation_version, deployed_at=row.deployed_at.isoformat(),
+                evaluation_completed_at=row.evaluation_completed_at.isoformat() if row.evaluation_completed_at else None,
+                evaluation_status=row.evaluation_status,
+            )
+            for row in dataset.records
+        ]
+    if isinstance(dataset, BooleanControlEvidence) and dataset.code == "OE-SY-31":
+        return [
+            target(row.subject, row.value, explicit_enabled_policy_target=row.value)
+            for row in dataset.records
+        ]
+    if isinstance(dataset, ExposureEvidence):
+        return [
+            target(
+                row.subject, None if row.severity is None or row.remediation is None else row.remediation == "remediated",
+                category=row.category, severity=row.severity, remediation=row.remediation,
+            )
+            for row in dataset.records if row.severity in ("high", None)
+        ]
+    if isinstance(dataset, IntakeBusinessCaseEvidence):
+        return [
+            recorded(
+                row.subject,
+                business_purpose_documented=row.business_purpose_documented,
+                measurable_success_criteria_documented=row.measurable_success_criteria_documented,
+            )
+            for row in dataset.records
+        ]
+    if isinstance(dataset, IntakeRiskAssessmentEvidence):
+        return [
+            recorded(
+                row.subject,
+                data_sensitivity_assessed=row.data_sensitivity_assessed,
+                external_exposure_assessed=row.external_exposure_assessed,
+                autonomous_execution_assessed=row.autonomous_execution_assessed,
+                risk_level_recorded=row.risk_level_recorded,
+            )
+            for row in dataset.records
+        ]
+    return None
 
 
 @dataclass(frozen=True)
@@ -159,6 +295,64 @@ def _months(end: datetime, count: int) -> list[datetime]:
     ]
 
 
+def external_evidence_status(dataset: ReportEvidenceDataset, platform: str) -> tuple[str, str] | None:
+    """Describe only explicitly attributed evidence, without expanding the grading population."""
+    if not isinstance(dataset, (
+        CreationEvidence, IntakeBusinessCaseEvidence, IntakeRiskAssessmentEvidence,
+        PredeploymentEvidence, ExposureEvidence, UsageEvidence,
+    )):
+        return None
+    records = [row for row in dataset.records if row.platform == platform]
+    if not records:
+        return None
+    if not dataset.complete or not dataset.population_complete or not dataset.evidence_refs:
+        return "X", "원천 읽기·모집단·증적 확인 미완료"
+    if dataset.source_kind != "official_admin_read":
+        return "X", "자동 읽기 원천 미확인 - 통합 판정에서 별도 증적 확인"
+    targets = coverage_targets(dataset)
+    if targets is not None:
+        by_subject = {row.subject: row for row in targets}
+        selected = [by_subject[row.subject] for row in records if row.subject in by_subject]
+        if not selected:
+            return None
+        if any(row.status == "unknown" for row in selected):
+            return "X", "필수 평가 기록 미확인"
+        count = sum(row.status == "compliant" for row in selected)
+        return "○", f"승인 증적 {count}/{len(selected)}"
+    if isinstance(dataset, UsageEvidence):
+        end = dataset.period_end
+        selected_usage = [row for row in dataset.records if row.platform == platform]
+        if end is None or any(
+            row.coverage_start > max(row.created_at, end - timedelta(days=90))
+            or row.coverage_end < end or row.calls_90d is None for row in selected_usage
+        ):
+            return "X", "90일 관측 기간·호출 수 미확인"
+        inactive = sum(row.created_at <= end - timedelta(days=90) and row.calls_90d == 0 for row in selected_usage)
+        return "○", f"90일 미사용 {inactive}/{len(selected_usage)}"
+    return None
+
+
+def catalog_publish_status(data: Collection, provider: str) -> tuple[str, str] | None:
+    packages = [row for row in data.agent365_packages if row.platform == provider]
+    if not packages:
+        return None
+    requests = [row for row in packages if row.request_type == "publish"]
+    if data.facts.get("agent365_registry_complete") is True and not requests and all(
+        row.request_type in (None, "activate", "access", "update") for row in packages
+    ):
+        return "미대상", f"연결 카탈로그 패키지 {len(packages)}개 - Microsoft 365 게시 요청 확인 대상 없음"
+    if (data.facts.get("agent365_registry_complete") is not True
+            or any(row.request_status not in ("pending", "approved", "rejected")
+                   or "request_type" in row.field_status or "request_status" in row.field_status
+                   or not row.evidence_refs for row in requests)
+            or any(row.request_type not in (None, "publish", "activate", "access", "update") for row in packages)):
+        return "X", f"등록 패키지 {len(packages)}개 - 게시 요청 유형·상태 미확인"
+    if not requests:
+        return None
+    approved = sum(row.request_status == "approved" for row in requests)
+    return "○", f"카탈로그 게시 요청 승인 {approved}/{len(requests)}"
+
+
 def supplemental_metrics(data: Collection, criteria: dict) -> list[EvidenceMetric]:
     definitions = criteria.get("report_items", {})
     options = criteria.get("report_options", {})
@@ -174,8 +368,13 @@ def supplemental_metrics(data: Collection, criteria: dict) -> list[EvidenceMetri
     results: list[EvidenceMetric] = []
     for code, config in definitions.items():
         dataset = by_code.get(code)
-        automatic = code in ("DP-SY-35", "DS-SY-36", "OE-SY-37", "DP-SY-38")
-        ready = bool(dataset and dataset.complete and dataset.population_complete)
+        automatic = code in ("DP-SY-22", "DS-SY-11", "OE-SY-33", "DP-SY-23")
+        ready = bool(
+            dataset and dataset.complete and dataset.population_complete and (
+                not isinstance(dataset, (IntakeBusinessCaseEvidence, IntakeRiskAssessmentEvidence))
+                or dataset.evidence_refs
+            )
+        )
         base_reason: Reason = dataset.reason if dataset and dataset.reason else "not_found"
         limitation = (
             dataset.scope + ". 원천: " + dataset.source_ref + ". " + config["limit"]
@@ -183,16 +382,16 @@ def supplemental_metrics(data: Collection, criteria: dict) -> list[EvidenceMetri
         )
         refs = dataset.evidence_refs if dataset else []
         if automatic:
-            collector = "agent365_registry" if code == "DP-SY-38" else "copilot_inventory"
+            collector = "agent365_registry" if code == "DP-SY-23" else "copilot_inventory"
             failures = [item for item in data.issues if item.collector == collector]
             base_reason = failures[0].reason if failures else "not_found"
             ready = (
                 data.facts.get("agent365_registry_complete") is True
-                if code == "DP-SY-38" else data.facts.get("copilot_inventory_complete") is True
+                if code == "DP-SY-23" else data.facts.get("copilot_inventory_complete") is True
             )
             limitation = config["limit"]
             refs = sorted({
-                ref for item in (data.agent365_packages if code == "DP-SY-38" else data.copilot_agents)
+                ref for item in (data.agent365_packages if code == "DP-SY-23" else data.copilot_agents)
                 for ref in item.evidence_refs
             } | {ref for item in failures for ref in item.evidence_refs})
 
@@ -216,16 +415,16 @@ def supplemental_metrics(data: Collection, criteria: dict) -> list[EvidenceMetri
         add("report." + code + ".present", 1 if ready else None)
         if automatic:
             values: list[bool | None]
-            if code == "DP-SY-35":
+            if code == "DP-SY-22":
                 values = [agent.last_published_at is not None for agent in data.copilot_agents]
-            elif code == "DS-SY-36":
+            elif code == "DS-SY-11":
                 accepted = options.get("authenticated_modes", [])
                 known = set(accepted) | {"None"}
                 values = [
                     agent.authentication in accepted if agent.authentication in known else None
                     for agent in data.copilot_agents
                 ]
-            elif code == "OE-SY-37":
+            elif code == "OE-SY-33":
                 values = [agent.owner_present for agent in data.copilot_agents]
             else:
                 values = [] if any(package.request_type not in (
@@ -243,14 +442,12 @@ def supplemental_metrics(data: Collection, criteria: dict) -> list[EvidenceMetri
         if dataset is None or not ready:
             add(config["metric"], None, config.get("unit", "ratio"))
             continue
-        if isinstance(dataset, CreationEvidence):
-            ratio("approval.match", [
-                None if record.approval_found is None else bool(
-                    record.approval_found and record.approved_at is not None
-                    and record.approved_at <= record.created_at
-                )
-                for record in dataset.records
+        covered = coverage_targets(dataset)
+        if covered is not None:
+            ratio(config["metric"], [
+                None if target.status == "unknown" else target.status == "compliant" for target in covered
             ])
+        if isinstance(dataset, CreationEvidence):
             add("creation.total", len(dataset.records) if dataset.records else None)
             known = all(record.approval_found is not None for record in dataset.records)
             approved = sum(
@@ -280,7 +477,6 @@ def supplemental_metrics(data: Collection, criteria: dict) -> list[EvidenceMetri
             add("registry.observed", len(observed) if observed else None)
             add("registry.registered", len(observed & registered.keys()) if observed else None)
             add("registry.missing", len(observed - registered.keys()) if observed else None)
-            add("registry.match", len(observed & registered.keys()) / len(observed) if observed else None, "ratio")
             rows = [registered[key] for key in observed if key in registered]
             add("registry.metadata_missing", sum(
                 record.owner_present is False or record.deployment_scope_present is False for record in rows
@@ -288,23 +484,16 @@ def supplemental_metrics(data: Collection, criteria: dict) -> list[EvidenceMetri
                 record.owner_present is not None and record.deployment_scope_present is not None for record in rows
             ) else None)
         elif isinstance(dataset, PredeploymentEvidence):
-            values = [
-                None if record.evaluation_found is None else bool(
-                    record.evaluation_found and record.evaluation_version == record.version
-                    and record.evaluation_completed_at is not None
-                    and record.evaluation_completed_at < record.deployed_at
-                    and record.evaluation_status in ("completed", "succeeded")
-                ) for record in dataset.records
-            ]
-            ratio("evaluation.predeploy", values)
-            known = bool(values) and all(value is not None for value in values)
-            add("evaluation.deployed", len(values) if values else None)
-            matched = sum(value is True for value in values)
+            assert covered is not None
+            known = bool(covered) and all(target.status != "unknown" for target in covered)
+            add("evaluation.deployed", len(covered) if covered else None)
+            matched = sum(target.status == "compliant" for target in covered)
             add("evaluation.evaluated", matched if known else None)
-            add("evaluation.missing", len(values) - matched if known else None)
+            add("evaluation.missing", len(covered) - matched if known else None)
         elif isinstance(dataset, BooleanControlEvidence):
-            key = "identity.conditional_access" if code == "OE-SY-30" else "identity.departed"
-            ratio(key, [record.value for record in dataset.records])
+            key = "identity.conditional_access" if code == "OE-SY-31" else "identity.departed"
+            if covered is None:
+                ratio(key, [record.value for record in dataset.records])
             add(key + ".count", sum(record.value is True for record in dataset.records)
                 if dataset.records and all(record.value is not None for record in dataset.records) else None)
         elif isinstance(dataset, AuditRetentionEvidence):
@@ -348,8 +537,6 @@ def supplemental_metrics(data: Collection, criteria: dict) -> list[EvidenceMetri
             add("security.exposure.total", len(high) if known else None)
             add("security.exposure.open", sum(record.remediation == "open" for record in high) if status_known else None)
             add("security.exposure.remediated", sum(record.remediation == "remediated" for record in high) if status_known else None)
-            add("security.exposure", sum(record.remediation == "remediated" for record in high) / len(high)
-                if high and status_known else None, "ratio")
             for category in ("national_id", "personal", "legal", "financial", "other"):
                 rows = [record for record in high if record.category == category]
                 add("security.exposure." + category + ".total", len(rows) if known else None)

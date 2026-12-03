@@ -1,5 +1,5 @@
-# API 구성 충족률 기준입니다. levels 문장과 rules 조건을 함께 변경하세요.
-source: Agent 365 및 API 구성·기록 기반 평가 - docs/api-notes.md
+# 구성·기록 충족률 기준입니다. levels 문장과 rules 조건을 함께 변경하세요.
+source: Agent 365, API 및 승인된 원천 증적 기반 평가 - docs/api-notes.md
 grading_profile: agent365_registry
 interview_gap: 1.5
 inactivity_days: 90
@@ -17,105 +17,128 @@ report_options:
     evaluation.predeploy: 0.8
     identity.conditional_access: 0.9
     security.exposure: 0.9
-# 추가 보고서 지표입니다. 36·37은 각 플랫폼 구성 요소로 26개 항목에도 반영합니다.
+# 추가 System Evidence의 보조 표시 지표입니다. 채점 여부는 items의 classification을 따릅니다.
 report_items:
-  DM-SY-27:
+  DM-SY-02: &se27
     title: 생성·승인 요청의 시간·ID 대사
     metric: approval.match
     limit: 별도 승인 워크플로의 전체 생성 코호트. 패키지 게시 승인·배포 --apply와 다름
-  DP-SY-28:
-    title: 독립 등록부와 관측 Agent ID 대사
-    metric: registry.match
-    limit: 승인된 조직 등록부와 명시적 ID 대조. 서비스 카탈로그 자체를 독립 등록부로 간주하지 않음
-  BI-SY-29:
+  DM-SY-03: &se40
+    title: 접수 기록의 업무 목적·측정 가능한 성공 기준
+    metric: intake.business_case
+    limit: 승인된 접수 증적의 기록 여부만 확인. 실제 성과·목표 승인·원문 품질을 뜻하지 않음
+  DM-SY-04: &se41
+    title: 접수 기록의 위험 평가·위험 수준
+    metric: intake.risk_assessment
+    limit: 승인된 접수 증적의 평가 항목과 위험 수준 기록 여부만 확인. 위험 수준 자체를 계산하거나 적정성을 판단하지 않음
+  DS-SY-11: &se36
+    title: Copilot 인벤토리 인증 방식 구성
+    metric: copilot.authentication
+    limit: 명시적 인증 방식 구성. OE-SY-27의 Copilot 부분 지표이며 실제 로그인·토큰 검증·권한 적정성은 별도 확인
+  BI-SY-19: &se29
     title: 동일 버전의 배포 전 완료 평가 기록
     metric: evaluation.predeploy
     limit: 실제 완료 시각·배포 시각·버전 연결 필요. 프로젝트 평가 존재·생성 시각으로 대체하지 않음
-  OE-SY-30:
+  DP-SY-21: &se28
+    title: 독립 등록부와 관측 Agent ID 대사
+    metric: registry.match
+    limit: 승인된 조직 등록부와 명시적 ID 대조. 서비스 카탈로그 자체를 독립 등록부로 간주하지 않음
+  DP-SY-22: &se35
+    title: Copilot 인벤토리 게시 시각 보유
+    metric: copilot.published
+    limit: BI-SY-16의 Copilot 부분 지표. 배포 승인·현재 채널 응답·업무 품질을 뜻하지 않음
+  DP-SY-23: &se38
+    title: 카탈로그 패키지의 게시 요청 승인 상태
+    metric: catalog.publish_request_approval
+    limit: 반환된 requestType=publish 요청의 상태. Agent 생성 승인이나 전체 이력이 아니며 보류·거부는 통제 미준수를 뜻하지 않음
+  OE-SY-31: &se30
     title: 조건부 접근의 명시적 Agent ID 대상 구성
     metric: identity.conditional_access
     limit: enabled 정책의 명시적 대상 구성만 확인. 미확인 All·속성 필터는 보류하며 실제 토큰 집행을 증명하지 않음
-  OE-SY-31:
+  OE-SY-32: &se31
     title: 사용자 지정 감사 보존 정책 구성
     metric: audit.retention
     unit: months
     limit: 사용자 지정 정책의 최소 기간 구성. 기본·최종 유효 보존기간이나 실제 보존·수집을 뜻하지 않음
-  OT-SY-32:
+  OE-SY-33: &se37
+    title: Copilot 인벤토리 소유자 존재
+    metric: copilot.owner_presence
+    limit: Copilot 인벤토리의 보조 관측이며 OE-SY-24의 Agent 365 등록부 소유자 평가와 범위가 다름. 서로 대체하지 않음
+  OE-SY-34: &se39
+    title: 별도 인사 원천과 Agent 소유자 퇴사 대사
+    metric: identity.departed
+    limit: 승인된 인사 대사 원천 필요. 계정 비활성·로그인 없음으로 퇴사를 추론하지 않음
+  OT-SY-39: &se32
     title: Agent별 90일 전체 관측과 미사용 현황
     metric: usage.inactive90
     limit: 전체 관측 구간·호출 수가 확인된 Agent 단위 이력만 사용. 호스트·사용자 활동을 대신 사용하지 않음
-  OT-SY-33:
+  OT-SY-40: &se33
     title: 고위험 민감 데이터 노출의 명시적 조치 상태
     metric: security.exposure
     limit: 승인된 실제 발견·조치 내보내기. 경보 닫힘·Defender 플랜 구성을 조치 완료로 추론하지 않음
-  OT-SY-34:
+  OT-SY-41: &se34
     title: 월별 실제 비용·귀속 금액 기록
     metric: cost.history
     unit: series
     limit: 동일 통화·기간·범위의 청구 기록. 미관측 월·귀속 금액은 null. 환급·음수 순비용은 별도 검토
-  DP-SY-35:
-    title: Copilot 인벤토리 게시 시각 보유
-    metric: copilot.published
-    limit: API가 반환한 게시 시각 보유 비율. 배포 승인·현재 채널 응답·업무 품질을 뜻하지 않음
-  DS-SY-36:
-    title: Copilot 인벤토리 인증 방식 구성
-    metric: copilot.authentication
-    limit: 명시적 인증 방식 구성. OE-SY-19의 Copilot 부분 지표이며 실제 로그인·토큰 검증·권한 적정성은 별도 확인
-  OE-SY-37:
-    title: Copilot 인벤토리 소유자 존재
-    metric: copilot.owner_presence
-    limit: Copilot 인벤토리의 보조 관측이며 OE-SY-16의 Agent 365 등록부 소유자 평가와 범위가 다름. 서로 대체하지 않음
-  DP-SY-38:
-    title: 카탈로그 패키지의 게시 요청 승인 상태
-    metric: catalog.publish_request_approval
-    limit: 반환된 requestType=publish 요청의 상태. Agent 생성 업무 승인이나 전체 승인 이력이 아님
-  OE-SY-39:
-    title: 별도 인사 원천과 Agent 소유자 퇴사 대사
-    metric: identity.departed
-    limit: 승인된 인사 대사 원천 필요. 계정 비활성·로그인 없음으로 퇴사를 추론하지 않음
 # 보고서 표시 분류입니다. 항목별 API 지표·분모·등급은 변경하지 않습니다.
 report_groups:
   T1:
     label: 설정·정책
     codes:
-    - DS-SY-02
-    - DS-SY-04
     - DS-SY-05
-    - DS-SY-06
     - DS-SY-07
-    - BI-SY-08
-    - BI-SY-11
+    - DS-SY-08
+    - DS-SY-09
+    - DS-SY-10
     - BI-SY-12
-    - BI-SY-14
-    - OE-SY-19
+    - BI-SY-15
+    - BI-SY-16
+    - BI-SY-18
+    - OE-SY-27
+    - DM-SY-02
+    - DS-SY-11
+    - DP-SY-23
   T2:
     label: 자산 메타데이터
     codes:
     - DM-SY-01
-    - DS-SY-03
-    - BI-SY-13
+    - DS-SY-06
+    - BI-SY-17
+    - DP-SY-21
+    - DP-SY-22
+    - DM-SY-03
   T3:
     label: 신원·권한
     codes:
-    - DP-SY-15
-    - OE-SY-16
-    - OE-SY-17
+    - DP-SY-20
+    - OE-SY-24
+    - OE-SY-25
+    - OE-SY-31
+    - OE-SY-33
+    - OE-SY-34
   T4:
     label: 품질·보안
     codes:
-    - BI-SY-09
-    - BI-SY-10
-    - OT-SY-25
+    - BI-SY-13
+    - BI-SY-14
+    - OT-SY-37
+    - BI-SY-19
+    - OT-SY-40
+    - DM-SY-04
   T5:
     label: 관측·비용
     codes:
-    - OE-SY-18
-    - OE-SY-20
-    - OE-SY-21
-    - OE-SY-22
-    - OT-SY-23
-    - OT-SY-24
-    - OT-SY-26
+    - OE-SY-26
+    - OE-SY-28
+    - OE-SY-29
+    - OE-SY-30
+    - OT-SY-35
+    - OT-SY-36
+    - OT-SY-38
+    - OE-SY-32
+    - OT-SY-39
+    - OT-SY-41
 workspace_retention_target_days: 90
 version_upgrade_options:
 - NoAutoUpgrade
@@ -193,8 +216,16 @@ registry_rules: &coverage_rules
       coverage:
         eq: 0
 
+report_evidence_levels: &report_evidence_levels
+  L1: 현재 항목의 필수 구성·기록을 충족한 대상 비율 0%
+  L2: 현재 항목의 필수 구성·기록을 충족한 대상 비율 0% 초과~80% 미만
+  L3: 현재 항목의 필수 구성·기록을 충족한 대상 비율 80% 이상~90% 미만
+  L4: 현재 항목의 필수 구성·기록을 충족한 대상 비율 90% 이상~100% 미만
+  L5: 현재 항목의 필수 구성·기록을 충족한 대상 비율 100%
+
 items:
   DM-SY-01:
+    classification: graded
     title: Agent 관리 인벤토리 등록·기본정보 완전성
     short_title: 등록 인벤토리
     scope: partial
@@ -212,7 +243,56 @@ items:
     - agent365_registry_complete
     levels: *registry_levels
     rules: *coverage_rules
-  DS-SY-02:
+  DM-SY-02:
+    classification: graded
+    title: 연결 원본 생성 시각 기록
+    scope: partial
+    metric: registry_source_created_at_ratio
+    registry_check: source_created_at
+    numerator: 유효한 원본 생성 시각이 기록된 외부 연결 Agent 패키지 수
+    denominator: Agent 365에 등록된 Bedrock·Snowflake Agent 패키지 수
+    evidence: Agent 365 catalog 상세의 연결 정의 CreatedDateTime
+    limit: 외부 연결 정의의 원본 생성 시각 기록만 확인. 등록 시각이나 생성 요청 승인 아님
+    product: Microsoft Agent 365
+    requires: tenant
+    collectors: [agent365_registry]
+    complete_flags: [agent365_registry_complete]
+    levels: *registry_levels
+    rules: *coverage_rules
+  DM-SY-03:
+    classification: graded
+    title: 등록 패키지 업무 분류 기록
+    scope: partial
+    metric: registry_category_record_ratio
+    registry_check: category_record
+    numerator: 분류가 1개 이상 기록된 Agent 패키지 수
+    denominator: Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수
+    evidence: Agent 365 catalog 상세의 categories 항목 수
+    limit: API가 반환한 분류 기록만 확인. 빈 배열은 0개이며 누락과 다름. 업무 목적·분류 적정성은 확인하지 않음
+    product: Microsoft Agent 365
+    requires: tenant
+    collectors: [agent365_registry]
+    complete_flags: [agent365_registry_complete]
+    levels: *registry_levels
+    rules: *coverage_rules
+  DM-SY-04:
+    classification: graded
+    title: 등록 Agent 표시 이름 기록
+    scope: partial
+    metric: registry_display_name_record_ratio
+    registry_check: display_name_record
+    numerator: 공백이 아닌 표시 이름이 기록된 Agent 패키지 수
+    denominator: Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수
+    evidence: Agent 365 catalog 목록의 displayName
+    limit: 표시 이름 기록만 확인. 이름 규칙 준수나 업무 정의의 완전성을 뜻하지 않음
+    product: Microsoft Agent 365
+    requires: tenant
+    collectors: [agent365_registry]
+    complete_flags: [agent365_registry_complete]
+    levels: *registry_levels
+    rules: *coverage_rules
+  DS-SY-05:
+    classification: graded
     title: 데이터 정책(DLP) 적용 환경
     scope: partial
     metric: data_policy_environment_ratio
@@ -232,7 +312,8 @@ items:
       L4: 데이터 정책이 적용되는 환경 비율 90% 이상~100% 미만
       L5: 데이터 정책이 적용되는 환경 비율 100%
     rules: *coverage_rules
-  DS-SY-03:
+  DS-SY-06:
+    classification: graded
     title: Agent 등록 출처·플랫폼 유형 식별
     short_title: 등록 출처·플랫폼
     scope: partial
@@ -250,7 +331,8 @@ items:
     - agent365_registry_complete
     levels: *registry_levels
     rules: *coverage_rules
-  DS-SY-04:
+  DS-SY-07:
+    classification: graded
     title: 플랫폼별 모델·오케스트레이션 구성
     scope: partial
     metric: deployment_configuration_ratio
@@ -297,7 +379,8 @@ items:
       when:
         coverage:
           eq: 0
-  DS-SY-05:
+  DS-SY-08:
+    classification: graded
     connected_inventory_check: access_record
     title: 플랫폼별 접근 범위 구성
     scope: partial
@@ -308,7 +391,7 @@ items:
     limit: 외부 플랫폼은 Agent 365 접근·차단 구성 기록의 유효 값 보유만 평가하며 원본 IAM 인증·최소 권한·격리·공유 승인을 뜻하지 않음. Copilot은 인증 사용·전체 테넌트 공유 제한만 확인. 플랫폼별 서로 다른 통제·단위를 원천에 표시
     copilot_inventory_check: access
     collectors:
-    - proposal_DS-SY-05
+    - proposal_DS-SY-08
     - copilot_inventory
     complete_flags: [copilot_inventory_complete]
     complete_subscriptions:
@@ -343,7 +426,8 @@ items:
       when:
         coverage:
           eq: 0
-  DS-SY-06:
+  DS-SY-09:
+    classification: graded
     title: 도구 승인·사용자 동의 구성
     scope: partial
     metric: mcp_approval_ratio
@@ -389,7 +473,8 @@ items:
         coverage:
           eq: 0
     agent_denominator: true
-  DS-SY-07:
+  DS-SY-10:
+    classification: graded
     title: 외부 도구·Agent HTTPS 연결 구성
     scope: partial
     metric: https_endpoint_ratio
@@ -434,7 +519,24 @@ items:
         coverage:
           eq: 0
     agent_denominator: true
-  BI-SY-08:
+  DS-SY-11:
+    classification: graded
+    title: 이기종 원본 실행 유형·엔진 식별
+    scope: partial
+    metric: registry_source_execution_type_ratio
+    registry_check: source_execution_type
+    numerator: Bedrock 실행 유형 또는 Snowflake 엔진 식별자가 기록된 외부 연결 Agent 패키지 수
+    denominator: Agent 365에 등록된 Bedrock·Snowflake Agent 패키지 수
+    evidence: Agent 365 catalog 상세의 mac.agentSubType 또는 mac.engineId SHA-256
+    limit: 연결 정의에 남은 실행 유형·엔진 기록만 확인. 엔진 구성·실행 성공을 뜻하지 않음
+    product: Microsoft Agent 365
+    requires: tenant
+    collectors: [agent365_registry]
+    complete_flags: [agent365_registry_complete]
+    levels: *registry_levels
+    rules: *coverage_rules
+  BI-SY-12:
+    classification: graded
     title: Agent 등록·게시·배포 상태 기록
     short_title: 등록·게시·배포 상태
     scope: partial
@@ -452,7 +554,8 @@ items:
     - agent365_registry_complete
     levels: *registry_levels
     rules: *coverage_rules
-  BI-SY-09:
+  BI-SY-13:
+    classification: graded
     title: 플랫폼별 완료 평가 실행 기록
     scope: partial
     metric: evaluation_project_ratio
@@ -498,7 +601,8 @@ items:
       when:
         coverage:
           eq: 0
-  BI-SY-10:
+  BI-SY-14:
+    classification: graded
     title: Agent 관리자 사용 차단 상태 기록
     short_title: 관리자 차단 상태
     scope: partial
@@ -516,7 +620,8 @@ items:
     - agent365_registry_complete
     levels: *registry_levels
     rules: *coverage_rules
-  BI-SY-11:
+  BI-SY-15:
+    classification: graded
     title: 콘텐츠 필터 정책 연결
     scope: partial
     metric: filter_connection_ratio
@@ -525,7 +630,7 @@ items:
     evidence: deployments.raiPolicyName과 accounts/raiPolicies의 name·contentFilters.enabled 대조
     limit: 필터 실제 차단 효과·강도 승인을 뜻하지 않음
     collectors:
-    - proposal_BI-SY-11
+    - proposal_BI-SY-15
     - model_deployments
     complete_flags:
     - deployment_inventory_complete
@@ -561,7 +666,8 @@ items:
       when:
         coverage:
           eq: 0
-  BI-SY-12:
+  BI-SY-16:
+    classification: graded
     connected_inventory_check: version_record
     title: 플랫폼별 Agent 버전·게시 기록
     scope: partial
@@ -572,7 +678,7 @@ items:
     limit: 외부 패키지 version은 등록부 기록이며 원본 Agent의 코드·모델 버전·운영 배포·평가와 대사하지 않음. Copilot 초안의 게시 기록 없음은 관측된 부재. 게시 시각은 버전 고정·승인·롤백을 뜻하지 않음
     copilot_inventory_check: publishing
     collectors:
-    - proposal_DS-SY-05
+    - proposal_DS-SY-08
     - foundry_agents
     - copilot_inventory
     complete_flags: [copilot_inventory_complete]
@@ -609,7 +715,8 @@ items:
         coverage:
           eq: 0
     agent_denominator: true
-  BI-SY-13:
+  BI-SY-17:
+    classification: graded
     title: Agent 설명·실행 지침 메타데이터 기록
     short_title: 설명·실행 지침
     scope: partial
@@ -618,7 +725,7 @@ items:
     numerator: 설명 또는 적용 가능한 원본 실행 지침이 비어 있지 않은 패키지 수
     denominator: Agent 365에서 플랫폼이 식별된 Agent 패키지 수
     evidence: MS shortDescription 존재 여부 또는 이기종 Instructions 존재 여부만 선별 저장
-    limit: 원문·사람 정보는 저장하지 않으며 지침 품질·안전성·승인 여부는 평가하지 않음. 소유자는 OE-SY-16에서만 평가
+    limit: 원문·사람 정보는 저장하지 않으며 지침 품질·안전성·승인 여부는 평가하지 않음. 소유자는 OE-SY-24에서만 평가
     product: Microsoft Agent 365
     requires: tenant
     collectors:
@@ -627,7 +734,8 @@ items:
     - agent365_registry_complete
     levels: *registry_levels
     rules: *coverage_rules
-  BI-SY-14:
+  BI-SY-18:
+    classification: graded
     title: Agent 조직 배포 범위 구성 기록
     short_title: 조직 배포 범위
     scope: partial
@@ -645,7 +753,24 @@ items:
     - agent365_registry_complete
     levels: *registry_levels
     rules: *coverage_rules
-  DP-SY-15:
+  BI-SY-19:
+    classification: graded
+    title: 등록 Agent 정의 상세 조회 범위
+    scope: partial
+    metric: registry_definition_detail_ratio
+    registry_check: definition_detail
+    numerator: 상세 조회를 완료하고 표시 이름·요소 종류·허용 대상·버전을 확인한 Agent 패키지 수
+    denominator: Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수
+    evidence: 상세 조회 완료 상태와 displayName·elementTypes·availableTo·version의 안전한 투영
+    limit: 안전한 기본 메타데이터 조회 범위만 확인. 정의 원문·평가·실행 동작은 검사하지 않음
+    product: Microsoft Agent 365
+    requires: tenant
+    collectors: [agent365_registry]
+    complete_flags: [agent365_registry_complete]
+    levels: *registry_levels
+    rules: *coverage_rules
+  DP-SY-20:
+    classification: graded
     title: 플랫폼별 Agent ID·청사진·원본 연결
     scope: partial
     metric: agent_identity_link_ratio
@@ -696,7 +821,56 @@ items:
         coverage:
           eq: 0
     agent_denominator: true
-  OE-SY-16:
+  DP-SY-21:
+    classification: graded
+    title: 연결 내 원본 Agent 중복 방지
+    scope: partial
+    metric: registry_source_identity_unique_ratio
+    registry_check: source_identity_unique
+    numerator: 제공자·연결 ID·원본 Agent ID의 조합이 1회만 확인된 외부 연결 Agent 패키지 수
+    denominator: Agent 365에 등록된 Bedrock·Snowflake Agent 패키지 수
+    evidence: 패키지 플랫폼과 연결 정의 ConnectionId·SourceAgentId의 SHA-256 조합
+    limit: 등록부에서 관측된 조합의 중복만 검사. 등록 차단 기능이나 원본 플랫폼 전체의 중복 방지를 증명하지 않음
+    product: Microsoft Agent 365
+    requires: tenant
+    collectors: [agent365_registry]
+    complete_flags: [agent365_registry_complete]
+    levels: *registry_levels
+    rules: *coverage_rules
+  DP-SY-22:
+    classification: graded
+    title: 이기종 원본 게시 상태 기록
+    scope: partial
+    metric: registry_source_published_ratio
+    registry_check: source_published
+    numerator: 연결 정의에 Published가 명시된 외부 연결 Agent 패키지 수
+    denominator: Agent 365에 등록된 Bedrock·Snowflake Agent 패키지 수
+    evidence: Agent 365 catalog 상세의 연결 정의 PublishedStatus
+    limit: Published만 충족, Draft·Unpublished는 미충족으로 집계. 게시 승인·실제 배포·실행을 뜻하지 않음
+    product: Microsoft Agent 365
+    requires: tenant
+    collectors: [agent365_registry]
+    complete_flags: [agent365_registry_complete]
+    levels: *registry_levels
+    rules: *coverage_rules
+  DP-SY-23:
+    classification: graded
+    title: 연결 원본 수정 시각 기록
+    scope: partial
+    metric: registry_source_modified_at_ratio
+    registry_check: source_modified_at
+    numerator: 유효한 원본 수정 시각이 기록된 외부 연결 Agent 패키지 수
+    denominator: Agent 365에 등록된 Bedrock·Snowflake Agent 패키지 수
+    evidence: Agent 365 catalog 상세의 연결 정의 LastModifiedDateTime
+    limit: 외부 연결 정의의 원본 수정 시각 기록만 확인. API 등록부 수정이나 게시 시각과 다름
+    product: Microsoft Agent 365
+    requires: tenant
+    collectors: [agent365_registry]
+    complete_flags: [agent365_registry_complete]
+    levels: *registry_levels
+    rules: *coverage_rules
+  OE-SY-24:
+    classification: graded
     title: Agent 책임 주체 지정 기록
     short_title: 등록부 소유자
     scope: partial
@@ -714,7 +888,8 @@ items:
     - agent365_registry_complete
     levels: *registry_levels
     rules: *coverage_rules
-  OE-SY-17:
+  OE-SY-25:
+    classification: graded
     title: Agent 허용·배포·공유 대상 구분
     short_title: 허용·배포·공유 대상
     scope: partial
@@ -732,7 +907,8 @@ items:
     - agent365_registry_complete
     levels: *registry_levels
     rules: *coverage_rules
-  OE-SY-18:
+  OE-SY-26:
+    classification: graded
     title: Agent 중앙 등록부 변경 이력 추적
     short_title: 등록부 변경 이력
     scope: partial
@@ -750,7 +926,8 @@ items:
     - agent365_registry_complete
     levels: *registry_levels
     rules: *coverage_rules
-  OE-SY-19:
+  OE-SY-27:
+    classification: graded
     title: 플랫폼별 인증·권한 구성
     scope: partial
     metric: identity_configuration_ratio
@@ -760,7 +937,7 @@ items:
     limit: Azure와 Copilot의 확인 조건과 대상 단위가 다름. 타 구독·상속·데이터 평면 역할, 실제 인증 사용·로그인 성공은 포함하지 않음
     copilot_inventory_check: authentication
     collectors:
-    - proposal_OE-SY-19
+    - proposal_OE-SY-27
     - copilot_inventory
     complete_flags: [copilot_inventory_complete]
     complete_subscriptions:
@@ -795,7 +972,8 @@ items:
       when:
         coverage:
           eq: 0
-  OE-SY-20:
+  OE-SY-28:
+    classification: graded
     title: AI 리소스 활성 경보 범위
     scope: partial
     metric: alert_target_ratio
@@ -804,7 +982,7 @@ items:
     evidence: metricAlerts·scheduledQueryRules·activityLogAlerts의 enabled와 scopes를 실제 AI 리소스 ID에 대조
     limit: 경보 발생·SLO 충족·trace 유입을 뜻하지 않음
     collectors:
-    - proposal_OE-SY-20
+    - proposal_OE-SY-28
     complete_flags: []
     complete_subscriptions:
     - proposal_monitoring_complete
@@ -838,7 +1016,8 @@ items:
       when:
         coverage:
           eq: 0
-  OE-SY-21:
+  OE-SY-29:
+    classification: graded
     title: AI 경보의 작업 그룹·수신자 연결
     scope: partial
     metric: action_group_ratio
@@ -847,7 +1026,7 @@ items:
     evidence: 경보 actionGroupId·actionGroups와 email·SMS·webhook·armRole·Function·LogicApp·ITSM receivers
     limit: 실제 전달 성공·온콜 대응 시간·복구 시험을 뜻하지 않음
     collectors:
-    - proposal_OE-SY-20
+    - proposal_OE-SY-28
     complete_flags: []
     complete_subscriptions:
     - proposal_monitoring_complete
@@ -881,7 +1060,8 @@ items:
       when:
         coverage:
           eq: 0
-  OE-SY-22:
+  OE-SY-30:
+    classification: graded
     title: 플랫폼별 지역·보존 구성 정보
     scope: partial
     metric: location_retention_ratio
@@ -927,7 +1107,69 @@ items:
       when:
         coverage:
           eq: 0
-  OT-SY-23:
+  OE-SY-31:
+    classification: graded
+    title: 조건부 접근의 명시적 Agent ID 대상 구성
+    scope: partial
+    metric: identity.conditional_access
+    requires: report_evidence
+    product: Microsoft Entra
+    numerator: 사용 설정된 정책에 명시적으로 포함된 Agent ID 수
+    denominator: 정책 읽기에서 전체 목록이 확인된 대상 Agent ID 수
+    evidence: 관리자 정책 읽기의 enabled 상태와 명시적 포함·제외 대상 ID
+    limit: enabled 정책의 명시적 대상 구성만 확인. 미확인 All·속성 필터는 보류하며 실제 토큰 집행을 증명하지 않음
+    levels: *report_evidence_levels
+    rules: *coverage_rules
+  OE-SY-32:
+    classification: graded
+    title: 등록 Agent 30일 활성 사용자 집계 기록
+    scope: partial
+    metric: registry_active_users_coverage_ratio
+    registry_check: active_users_coverage
+    numerator: 30일 활성 사용자 집계값이 명시적으로 반환된 Agent 패키지 수
+    denominator: Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수
+    evidence: Agent 365 catalog 상세의 activeUsers
+    limit: 0을 포함해 집계값의 반환 여부만 확인. 실제 사용자 활동 수준이나 감사 보존 정책을 뜻하지 않음
+    product: Microsoft Agent 365
+    requires: tenant
+    collectors: [agent365_registry]
+    complete_flags: [agent365_registry_complete]
+    levels: *registry_levels
+    rules: *coverage_rules
+  OE-SY-33:
+    classification: graded
+    title: 등록 Agent 허용 대상 제한 설정
+    scope: partial
+    metric: registry_restricted_availability_ratio
+    registry_check: restricted_availability
+    numerator: 허용 대상이 allowedForSome 또는 allowedForNone인 Agent 패키지 수
+    denominator: Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수
+    evidence: Agent 365 catalog 목록의 availableTo
+    limit: 반환된 허용 대상 제한 구성만 확인. 대상 적정성이나 실제 접근 차단을 뜻하지 않음
+    product: Microsoft Agent 365
+    requires: tenant
+    collectors: [agent365_registry]
+    complete_flags: [agent365_registry_complete]
+    levels: *registry_levels
+    rules: *coverage_rules
+  OE-SY-34:
+    classification: graded
+    title: 연결 원본 런타임·DB 범위 식별
+    scope: partial
+    metric: registry_source_runtime_scope_ratio
+    registry_check: source_runtime_scope
+    numerator: Bedrock 런타임 ID 또는 Snowflake DB·스키마 ID가 확인된 외부 연결 Agent 패키지 수
+    denominator: Agent 365에 등록된 Bedrock·Snowflake Agent 패키지 수
+    evidence: mac.agentRuntimeId 또는 mac.snowflakeDatabase·mac.snowflakeSchema의 SHA-256
+    limit: 연결 정의의 원본 리소스 식별 범위만 확인. 실제 런타임 상태나 DB 접근 권한을 뜻하지 않음
+    product: Microsoft Agent 365
+    requires: tenant
+    collectors: [agent365_registry]
+    complete_flags: [agent365_registry_complete]
+    levels: *registry_levels
+    rules: *coverage_rules
+  OT-SY-35:
+    classification: graded
     title: Agent 등록정보 생성·갱신 시각 관리
     short_title: 생성·갱신 시각
     scope: partial
@@ -945,7 +1187,8 @@ items:
     - agent365_registry_complete
     levels: *registry_levels
     rules: *coverage_rules
-  OT-SY-24:
+  OT-SY-36:
+    classification: graded
     title: AI 비용의 단일 Agent 귀속
     scope: partial
     metric: cost_attribution_ratio
@@ -989,7 +1232,8 @@ items:
         coverage:
           eq: 0
     agent_denominator: true
-  OT-SY-25:
+  OT-SY-37:
+    classification: graded
     title: AI 민감 데이터 노출 점검 구성
     scope: partial
     metric: sensitive_data_protection_ratio
@@ -1033,7 +1277,8 @@ items:
       when:
         coverage:
           eq: 0
-  OT-SY-26:
+  OT-SY-38:
+    classification: graded
     title: 구독 예산·실제·예측 경보 구성
     scope: partial
     metric: budget_configuration_ratio
@@ -1076,3 +1321,51 @@ items:
       when:
         coverage:
           eq: 0
+  OT-SY-39:
+    classification: graded
+    title: 등록 Agent 30일 세션 집계 기록
+    scope: partial
+    metric: registry_sessions_coverage_ratio
+    registry_check: sessions_coverage
+    numerator: 30일 세션 집계값이 명시적으로 반환된 Agent 패키지 수
+    denominator: Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수
+    evidence: Agent 365 catalog 상세의 totalSessions
+    limit: 0을 포함해 집계값의 반환 여부만 확인. 세션 성과나 90일 전체 사용 이력을 뜻하지 않음
+    product: Microsoft Agent 365
+    requires: tenant
+    collectors: [agent365_registry]
+    complete_flags: [agent365_registry_complete]
+    levels: *registry_levels
+    rules: *coverage_rules
+  OT-SY-40:
+    classification: graded
+    title: 등록 Agent 30일 예외 지표 기록
+    scope: partial
+    metric: registry_exception_coverage_ratio
+    registry_check: exception_coverage
+    numerator: 30일 예외 지표값이 명시적으로 반환된 Agent 패키지 수
+    denominator: Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수
+    evidence: Agent 365 catalog 상세의 exceptionRate
+    limit: 0을 포함해 지표값의 반환 여부만 확인. 예외 건수·비율의 단위나 성능·조치 상태를 추론하지 않음
+    product: Microsoft Agent 365
+    requires: tenant
+    collectors: [agent365_registry]
+    complete_flags: [agent365_registry_complete]
+    levels: *registry_levels
+    rules: *coverage_rules
+  OT-SY-41:
+    classification: graded
+    title: 등록 Agent 30일 실행 시간 집계 기록
+    scope: partial
+    metric: registry_run_time_coverage_ratio
+    registry_check: run_time_coverage
+    numerator: 30일 실행 시간 집계값이 명시적으로 반환된 Agent 패키지 수
+    denominator: Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수
+    evidence: Agent 365 catalog 상세의 totalRunTimeInHours
+    limit: 0을 포함해 집계값의 반환 여부만 확인. 실행 성능이나 Azure 청구 비용과는 별도
+    product: Microsoft Agent 365
+    requires: tenant
+    collectors: [agent365_registry]
+    complete_flags: [agent365_registry_complete]
+    levels: *registry_levels
+    rules: *coverage_rules

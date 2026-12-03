@@ -228,7 +228,10 @@ def report_metrics(data: Collection, findings: list[Finding], mode: str) -> list
     snapshot = data.assessment_provenance.criteria_snapshot if data.assessment_provenance else {}
     add("criteria.profile", "평가 프로필", snapshot.get("grading_profile"), "",
         "서로 다른 평가 프로필의 등급·충족률은 직접 비교하지 않습니다.")
-    configs = list(snapshot.get("items", {}).values())
+    configs = [
+        config for config in snapshot.get("items", {}).values()
+        if config.get("classification", "graded") == "graded"
+    ]
     for level in ("L1", "L2", "L3", "L4", "L5"):
         conditions = [
             next((rule.get("when", {}) for rule in config.get("rules", []) if rule.get("level") == level), {})
@@ -247,9 +250,11 @@ def report_metrics(data: Collection, findings: list[Finding], mode: str) -> list
         )
     for finding in findings:
         config = snapshot.get("items", {}).get(finding.se_code, {})
-        if config.get("registry_check"):
+        if config.get("title"):
             add(f"se.{finding.se_code}.title", finding.se_code + " 항목", config.get("short_title", config["title"]), "",
                 "저장된 평가 기준의 보고서용 짧은 항목명.")
+        if config.get("classification") == "metric_only":
+            continue
         measurement = finding.measurement
         current_ratio = (
             snapshot.get("grading_profile") in ("api_configuration_v1", *REGISTRY_PROFILES)
@@ -299,7 +304,7 @@ def report_metrics(data: Collection, findings: list[Finding], mode: str) -> list
             metric.limitation, reason=metric.reason or "not_found", refs=metric.evidence_refs,
         )
     for key, value in snapshot.get("report_options", {}).get("targets", {}).items():
-        add("report.target." + key, "보고서 검토 목표", value, "ratio", "보고서용 검토 목표이며 기존 26개 등급에 합산하지 않음")
+        add("report.target." + key, "보고서 검토 목표", value, "ratio", "보고서용 검토 목표이며 항목 등급에 직접 합산하지 않음")
     for key, label, limitation in (
         ("approval.match", "생성-승인 요청 매칭", "승인 요청과 생성 레코드를 연결한 증적 미수집"),
         ("registry.match", "공식 등록부 대사", "독립된 공식 등록부와 인벤토리를 대사한 증적 미수집"),

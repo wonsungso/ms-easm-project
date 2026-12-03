@@ -50,7 +50,7 @@ ACCOUNT = f"/subscriptions/{SID}/resourceGroups/rg/providers/Microsoft.Cognitive
 PROJECT = ACCOUNT + "/projects/p"
 BLUEPRINT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 CODES = list(load_criteria()["items"])
-POWER_PLATFORM_CODES = ("DM-SY-01", "DS-SY-02", "BI-SY-08")
+POWER_PLATFORM_CODES = ("DM-SY-01", "DS-SY-05", "BI-SY-12")
 
 
 def grade(data: Collection, criteria: dict | None = None, facts: dict | None = None) -> dict:
@@ -96,10 +96,10 @@ def test_control_evidence_is_specific_and_target_decisions_reconcile(data: Colle
         row.evidence_refs = [f"source:{row.code}"]
     data.costs[0].evidence_refs = ["cost-query"]
     results = grade(data)
-    assert set(results["DS-SY-03"].evidence_refs) == {"identity-list", "blueprint-list"}
-    assert results["DS-SY-06"].evidence_refs == ["source:DS-SY-06"]
-    assert "cost-query" not in results["DS-SY-06"].evidence_refs
-    assert results["DS-SY-06"].measurement.targets[0].observed == {"require_approval": "always"}
+    assert set(results["DS-SY-06"].evidence_refs) == {"identity-list", "blueprint-list"}
+    assert results["DS-SY-09"].evidence_refs == ["source:DS-SY-09"]
+    assert "cost-query" not in results["DS-SY-09"].evidence_refs
+    assert results["DS-SY-09"].measurement.targets[0].observed == {"require_approval": "always"}
     for result in results.values():
         measurement = result.measurement
         assert measurement is not None
@@ -110,14 +110,14 @@ def test_control_evidence_is_specific_and_target_decisions_reconcile(data: Colle
         assert sum(target.contribution or 0 for target in measurement.targets) == measurement.numerator
         if measurement.unit == "count":
             assert sum(target.status != "excluded" for target in measurement.targets) == measurement.denominator
-    amount = results["OT-SY-24"].measurement
+    amount = results["OT-SY-36"].measurement
     assert amount.unit == "amount" and amount.currency == "USD"
     assert amount.numerator == amount.denominator == 10
 
 
 def test_incomplete_measurement_keeps_null_counts_and_missing_targets(data: Collection) -> None:
-    data.proposal_observations = [row for row in data.proposal_observations if row.code != "DS-SY-05"]
-    result = grade(data)["DS-SY-05"]
+    data.proposal_observations = [row for row in data.proposal_observations if row.code != "DS-SY-08"]
+    result = grade(data)["DS-SY-08"]
     assert result.level == "N/A" and result.metric_value is None
     assert result.measurement.numerator is result.measurement.denominator is None
     assert not result.measurement.complete
@@ -196,16 +196,16 @@ def data() -> Collection:
     value.security = [SecurityRecommendation(subscription_id=SID, resource_id=ACCOUNT,
                                             assessment_id="/assessment", severity="Low", status="Healthy")]
     entries = [
-        ("DS-SY-05", "ai_account", {"public_network_access": "Disabled", "approved_private_endpoints": 1}),
-        ("DS-SY-06", "agent_tools", {"mcp_approval_modes": ["always"]}),
-        ("DS-SY-07", "tool_endpoints", {"endpoint_https": [True]}),
-        ("BI-SY-11", "ai_account", {"enabled_policy_names": ["safe"], "policy_filter_enabled": {"safe": True}}),
-        ("BI-SY-14", "policy_resource", {"state": "Compliant"}),
-        ("OE-SY-19", "ai_account", {
+        ("DS-SY-08", "ai_account", {"public_network_access": "Disabled", "approved_private_endpoints": 1}),
+        ("DS-SY-09", "agent_tools", {"mcp_approval_modes": ["always"]}),
+        ("DS-SY-10", "tool_endpoints", {"endpoint_https": [True]}),
+        ("BI-SY-15", "ai_account", {"enabled_policy_names": ["safe"], "policy_filter_enabled": {"safe": True}}),
+        ("BI-SY-18", "policy_resource", {"state": "Compliant"}),
+        ("OE-SY-27", "ai_account", {
             "identity_type": "SystemAssigned", "principal_count": 1,
             "privileged_assignments": 0, "local_auth_disabled": True,
         }),
-        ("OE-SY-20", "metricalerts", {
+        ("OE-SY-28", "metricalerts", {
             "kind": "metricalerts", "targets_ai": True, "target_ids": [ACCOUNT],
             "enabled": True, "action_group_resolved": True,
         }),
@@ -229,7 +229,7 @@ def test_copilot_inventory_adds_platform_specific_checks(data: Collection) -> No
                              owner_present=False, authentication="None", evidence_refs=["builder-ref"]),
     ]
     results = grade(data)
-    for code in ("BI-SY-13", "OE-SY-19"):
+    for code in ("BI-SY-17", "OE-SY-27"):
         measurement = results[code].measurement
         assert measurement.complete
         assert (measurement.numerator, measurement.denominator) == (2, 3)
@@ -247,17 +247,17 @@ def test_copilot_model_access_security_and_publishing_use_real_configuration(dat
         owner_present=True, evidence_refs=["copilot-ref"],
     )]
     results = grade(data)
-    for code in ("DS-SY-04", "DS-SY-05", "BI-SY-10", "BI-SY-12"):
+    for code in ("DS-SY-07", "DS-SY-08", "BI-SY-14", "BI-SY-16"):
         result = results[code]
         assert result.metric_value == 1
         assert result.measurement.denominator == 2
         assert result.measurement.targets[-1].observed["platform"] == "agent_builder"
-    for code in ("DP-SY-15", "BI-SY-09", "DS-SY-06"):
+    for code in ("DP-SY-20", "BI-SY-13", "DS-SY-09"):
         assert results[code].measurement.denominator == 1
         assert results[code].measurement.targets[-1].status == "excluded"
     data.copilot_agents[0].authentication = "None"
     data.copilot_agents[0].last_published_at = None
-    for code in ("DS-SY-05", "BI-SY-10", "BI-SY-12"):
+    for code in ("DS-SY-08", "BI-SY-14", "BI-SY-16"):
         result = grade(data)[code]
         assert result.metric_value == 0.5
         assert result.measurement.targets[-1].status == "non_compliant"
@@ -273,13 +273,13 @@ def test_standard_copilot_empty_completed_evaluation_read_is_known_absence(
         agent_id="studio", environment_id="env", platform=platform, harness=harness,
         evaluation_read=CopilotEvaluationRead(completed=True, runs=[]), evidence_refs=["evaluation-ref"],
     )]
-    result = grade(data)["BI-SY-09"]
+    result = grade(data)["BI-SY-13"]
     assert result.metric_value == 0.5
     assert (result.measurement.numerator, result.measurement.denominator) == (1, 2)
     data.copilot_agents[0].evaluation_read = CopilotEvaluationRead(completed=False, reason="permission_denied")
     data.issues.append(Issue(collector="copilot_evaluations", target="studio", reason="permission_denied",
                              detail="read failed"))
-    result = grade(data)["BI-SY-09"]
+    result = grade(data)["BI-SY-13"]
     assert result.reason == "permission_denied" and result.metric_value is None
     assert result.measurement.targets[-1].status == "unknown"
 
@@ -296,20 +296,20 @@ def test_nonstandard_review_absence_is_measured_but_does_not_override_completed_
         warning_count=2, evaluation_run_missing=True, channel_configuration_missing=True,
         evidence_refs=["review-ref"],
     )]
-    result = grade(data)["BI-SY-09"]
+    result = grade(data)["BI-SY-13"]
     assert (result.measurement.numerator, result.measurement.denominator) == (1, 2)
     assert result.measurement.targets[-1].status == "non_compliant"
     assert result.measurement.targets[-1].observed["review_source"] == "official_admin_portal_read"
     assert "review-ref" in result.evidence_refs
     data.copilot_agents[0].evaluation_read = CopilotEvaluationRead(completed=True, runs=[])
-    result = grade(data)["BI-SY-09"]
+    result = grade(data)["BI-SY-13"]
     assert result.measurement.targets[-1].status == "non_compliant"
     assert "review_source" not in result.measurement.targets[-1].observed
     assert "review-ref" not in result.evidence_refs
     data.copilot_agents[0].evaluation_read = CopilotEvaluationRead(
         completed=True, runs=[CopilotEvaluationRun(run_id=identifier, state="Completed", end_time=NOW)],
     )
-    result = grade(data)["BI-SY-09"]
+    result = grade(data)["BI-SY-13"]
     assert result.metric_value is None and result.measurement.targets[-1].status == "unknown"
 
 
@@ -319,7 +319,7 @@ def test_copilot_missing_or_truncated_connector_fields_are_not_zero(data: Collec
         authentication="Microsoft Entra", shared_with_tenant=False,
         connector_count=201, connector_operation_count=201, connector_operations=[],
     )]
-    for code in ("DS-SY-06", "BI-SY-10"):
+    for code in ("DS-SY-09", "BI-SY-14"):
         result = grade(data)[code]
         assert result.metric_value is None
         assert result.measurement.numerator is result.measurement.denominator is None
@@ -331,12 +331,12 @@ def test_copilot_region_requires_exact_environment_evidence(data: Collection) ->
     data.copilot_agents = [CopilotAgentEvidence(
         agent_id="builder", environment_id="env-1", platform="agent_builder", evidence_refs=["copilot-ref"],
     )]
-    result = grade(data)["OE-SY-22"]
+    result = grade(data)["OE-SY-30"]
     assert result.metric_value == 1 and result.measurement.denominator == 2
     assert result.measurement.targets[-1].observed["environment_region"] == "canadaeast"
     assert "fixture://admin" in result.evidence_refs
     data.copilot_agents[0].environment_id = "different-environment"
-    result = grade(data)["OE-SY-22"]
+    result = grade(data)["OE-SY-30"]
     assert result.metric_value is None and result.measurement.targets[-1].status == "unknown"
 
 
@@ -345,7 +345,7 @@ def test_copilot_inventory_failure_or_unknown_never_scores_as_zero(data: Collect
         CopilotAgentEvidence(agent_id="studio", environment_id="env", platform="copilot_studio",
                              owner_present=None, authentication="unrecognized"),
     ]
-    for code in ("BI-SY-13", "OE-SY-19"):
+    for code in ("BI-SY-17", "OE-SY-27"):
         finding = grade(data)[code]
         assert finding.level == "N/A" and finding.metric_value is None
         assert finding.measurement.targets[-1].status == "unknown"
@@ -353,7 +353,7 @@ def test_copilot_inventory_failure_or_unknown_never_scores_as_zero(data: Collect
     data.facts["copilot_inventory_complete"] = False
     data.issues.append(Issue(collector="copilot_inventory", target="inventory", reason="permission_denied",
                              detail="no access"))
-    for code in ("BI-SY-13", "OE-SY-19"):
+    for code in ("BI-SY-17", "OE-SY-27"):
         finding = grade(data)[code]
         assert finding.reason == "permission_denied" and finding.metric_value is None
 
@@ -362,7 +362,7 @@ def test_saved_criteria_without_copilot_checks_keeps_original_measurements(data:
     from copy import deepcopy
 
     criteria = deepcopy(load_criteria())
-    for code in ("BI-SY-13", "OE-SY-19"):
+    for code in ("BI-SY-17", "OE-SY-27"):
         item = criteria["items"][code]
         item.pop("copilot_inventory_check")
         item["collectors"].remove("copilot_inventory")
@@ -372,7 +372,7 @@ def test_saved_criteria_without_copilot_checks_keeps_original_measurements(data:
                              owner_present=False, authentication="None"),
     ]
     results = grade(data, criteria)
-    for code in ("BI-SY-13", "OE-SY-19"):
+    for code in ("BI-SY-17", "OE-SY-27"):
         assert results[code].metric_value == 1
         assert results[code].measurement.denominator == 1
 
@@ -453,7 +453,7 @@ def test_power_platform_items_use_their_own_ratios(data: Collection) -> None:
                          request_status="pending"),
     ]
     rows = grade(data)
-    for code in ("BI-SY-08", "DM-SY-01", "DS-SY-02"):
+    for code in ("BI-SY-12", "DM-SY-01", "DS-SY-05"):
         assert (rows[code].level, rows[code].measurement.numerator, rows[code].measurement.denominator) == ("L1", 0, 1)
     assert len(rows) == 26
 
@@ -475,7 +475,7 @@ def test_sensitive_data_protection_requires_ai_plan_cspm_and_discovery(
     data: Collection, changes: dict, level: str,
 ) -> None:
     data.defender_plans = defender_plans(**changes)
-    row = grade(data)["OT-SY-25"]
+    row = grade(data)["OT-SY-37"]
     assert row.level == level
     assert row.measurement.denominator == 1 and row.evidence_refs == ["fixture://defender"]
     assert row.measurement.targets[0].observed["prompt_evidence"] is True
@@ -492,7 +492,7 @@ def test_sensitive_data_protection_requires_ai_plan_cspm_and_discovery(
 ])
 def test_missing_defender_plan_fields_are_unknown_not_l1(data: Collection, plans: list[DefenderPlan]) -> None:
     data.defender_plans = plans
-    row = grade(data)["OT-SY-25"]
+    row = grade(data)["OT-SY-37"]
     assert row.level == "N/A" and row.metric_value is None and row.reason == "not_found"
     assert row.measurement.numerator is None and row.measurement.denominator is None
 
@@ -502,12 +502,12 @@ def test_missing_required_fields_remain_unknown_even_when_another_field_fails(da
     data.deployments[0].version = None
     data.entra_agent_identities[0].owner_count = 0
     data.entra_agent_identities[0].sponsor_count = None
-    network = next(row for row in data.proposal_observations if row.code == "DS-SY-05")
+    network = next(row for row in data.proposal_observations if row.code == "DS-SY-08")
     network.values["public_network_access"] = "Enabled"
     network.values["approved_private_endpoints"] = None
 
     rows = grade(data)
-    for code in ("DS-SY-04", "DS-SY-05", "OE-SY-16"):
+    for code in ("DS-SY-07", "DS-SY-08", "OE-SY-24"):
         assert rows[code].level == "N/A" and rows[code].metric_value is None
 
 
@@ -571,17 +571,17 @@ def test_real_api_field_combinations_reach_every_level_for_all23_controls(
         for original in data.proposal_observations:
             row = original.model_copy(deep=True, update={"subscription_id": sid, "subject": account})
             field_values = deepcopy(row.values)
-            if row.code == "DS-SY-05":
+            if row.code == "DS-SY-08":
                 field_values["public_network_access"] = "Disabled" if complete else "Enabled"
-            elif row.code == "DS-SY-06":
+            elif row.code == "DS-SY-09":
                 field_values["mcp_approval_modes"] = ["always" if complete else "never"]
-            elif row.code == "DS-SY-07":
+            elif row.code == "DS-SY-10":
                 field_values["endpoint_https"] = [complete]
-            elif row.code == "BI-SY-14":
+            elif row.code == "BI-SY-18":
                 field_values["state"] = "Compliant" if complete else "NonCompliant"
-            elif row.code == "OE-SY-19":
+            elif row.code == "OE-SY-27":
                 field_values["principal_count"] = 1 if complete else 0
-            elif row.code == "OE-SY-20":
+            elif row.code == "OE-SY-28":
                 field_values.update({"enabled": complete, "target_ids": [account], "action_group_resolved": complete})
             row.values = field_values
             snapshot.proposal_observations.append(row)
@@ -692,12 +692,12 @@ def test_ten_blueprints_and_ten_linked_identities_receive_level5(data: Collectio
     data.entra_blueprints = [EntraBlueprint(blueprint_id=f"blueprint-{i}") for i in range(10)]
     data.entra_agent_identities = [EntraAgentIdentity(identity_id=f"id-{i}", blueprint_id=f"blueprint-{i}")
                                     for i in range(10)]
-    row = grade(data)["DS-SY-03"]
+    row = grade(data)["DS-SY-06"]
     assert row.level == "L5" and row.metric_value == 1
     data.entra_agent_identities[0].blueprint_id = "outside"
-    assert grade(data)["DS-SY-03"].level == "L4"
+    assert grade(data)["DS-SY-06"].level == "L4"
     data.entra_agent_identities[1].blueprint_id = None
-    assert grade(data)["DS-SY-03"].level == "L3"
+    assert grade(data)["DS-SY-06"].level == "L3"
 
 
 @pytest.mark.parametrize("field,value", [
@@ -709,94 +709,94 @@ def test_budget_must_be_effective_and_include_both_notification_types(
     data: Collection, field: str, value: object,
 ) -> None:
     setattr(data.budgets[0], field, value)
-    row = grade(data)["OT-SY-26"]
+    row = grade(data)["OT-SY-38"]
     assert row.level == "L1" and row.metric_value == 0
 
 
 def test_missing_budget_fields_are_unknown_not_zero(data: Collection) -> None:
     data.budgets[0].period_end = None
-    assert grade(data)["OT-SY-26"].level == "N/A"
+    assert grade(data)["OT-SY-38"].level == "N/A"
     data.budgets = []
-    assert grade(data)["OT-SY-26"].level == "L1"
+    assert grade(data)["OT-SY-38"].level == "L1"
 
 
 def test_model_unknown_update_option_does_not_count_as_configured(data: Collection) -> None:
     data.deployments[0].version_upgrade_option = None
-    assert grade(data)["DS-SY-04"].level == "N/A"
+    assert grade(data)["DS-SY-07"].level == "N/A"
     data.deployments[0].version_upgrade_option = "unrecognized"
-    assert grade(data)["DS-SY-04"].level == "L1"
+    assert grade(data)["DS-SY-07"].level == "L1"
 
 
 def test_mcp_never_custom_and_missing_modes_are_not_always(data: Collection) -> None:
-    tool = next(row for row in data.proposal_observations if row.code == "DS-SY-06")
+    tool = next(row for row in data.proposal_observations if row.code == "DS-SY-09")
     tool.values["mcp_approval_modes"] = ["never"]
-    assert grade(data)["DS-SY-06"].level == "L1"
+    assert grade(data)["DS-SY-09"].level == "L1"
     tool.values["mcp_approval_modes"] = ["custom"]
-    assert grade(data)["DS-SY-06"].level == "L1"
+    assert grade(data)["DS-SY-09"].level == "L1"
     tool.values["mcp_approval_modes"] = [None]
-    assert grade(data)["DS-SY-06"].level == "N/A"
+    assert grade(data)["DS-SY-09"].level == "N/A"
     tool.values["mcp_approval_modes"] = []
-    assert grade(data)["DS-SY-06"].level == "N/A"
+    assert grade(data)["DS-SY-09"].level == "N/A"
 
 
 def test_cost_shared_resources_are_not_attributed_twice(data: Collection) -> None:
     data.agents.append(data.agents[0].model_copy(update={"agent_id": "other"}))
-    assert grade(data)["OT-SY-24"].metric_value == 0
+    assert grade(data)["OT-SY-36"].metric_value == 0
     data.costs[0].amount = 0
-    assert grade(data)["OT-SY-24"].level == "N/A"
+    assert grade(data)["OT-SY-36"].level == "N/A"
     data.costs[0].amount = -1
-    assert grade(data)["OT-SY-24"].level == "N/A"
+    assert grade(data)["OT-SY-36"].level == "N/A"
 
 
 def test_not_applicable_recommendations_and_unknown_fields_do_not_mean_healthy(data: Collection) -> None:
     data.security[0].status = "NotApplicable"
-    assert grade(data)["BI-SY-10"].level == "N/A"
+    assert grade(data)["BI-SY-14"].level == "N/A"
     data.security[0].status = None
-    assert grade(data)["BI-SY-10"].level == "N/A"
+    assert grade(data)["BI-SY-14"].level == "N/A"
 
 
 def test_missing_filter_configuration_is_unknown_not_disabled(data: Collection) -> None:
-    row = next(row for row in data.proposal_observations if row.code == "BI-SY-11")
+    row = next(row for row in data.proposal_observations if row.code == "BI-SY-15")
     row.values["policy_filter_enabled"] = {"safe": None}
-    assert grade(data)["BI-SY-11"].level == "N/A"
+    assert grade(data)["BI-SY-15"].level == "N/A"
     row.values["policy_filter_enabled"] = {"safe": False}
-    assert grade(data)["BI-SY-11"].level == "L1"
+    assert grade(data)["BI-SY-15"].level == "L1"
 
 
 def test_noncompliance_and_exemption_are_not_perfect_policy_coverage(data: Collection) -> None:
-    row = next(row for row in data.proposal_observations if row.code == "BI-SY-14")
+    row = next(row for row in data.proposal_observations if row.code == "BI-SY-18")
     row.values["state"] = "NonCompliant"
-    assert grade(data)["BI-SY-14"].level == "L1"
+    assert grade(data)["BI-SY-18"].level == "L1"
     row.values["state"] = "Unknown"
-    assert grade(data)["BI-SY-14"].level == "N/A"
+    assert grade(data)["BI-SY-18"].level == "N/A"
 
 
 def test_missing_owner_counts_and_unresolved_role_names_are_unknown(data: Collection) -> None:
     data.entra_agent_identities[0].owner_count = None
     data.entra_agent_identities[0].app_roles = ["unresolved:abc"]
-    assert grade(data)["OE-SY-16"].level == grade(data)["OE-SY-17"].level == "N/A"
+    assert grade(data)["OE-SY-24"].level == grade(data)["OE-SY-25"].level == "N/A"
 
 
 def test_fully_linked_blueprint_must_have_actual_agent_identity_for_azure_link(data: Collection) -> None:
     data.entra_agent_identities[0].blueprint_id = "other"
-    assert grade(data)["DP-SY-15"].level == "L1"
+    assert grade(data)["DP-SY-20"].level == "L1"
 
 
 def test_metric_zero_is_observed_but_missing_timeseries_is_not(data: Collection) -> None:
-    assert grade(data)["OT-SY-23"].level == "L5"
+    assert grade(data)["OT-SY-35"].level == "L5"
     data.facts["resource_metrics"][0]["metrics"] = []
-    assert grade(data)["OT-SY-23"].level == "L1"
+    assert grade(data)["OT-SY-35"].level == "L1"
     data.facts["resource_metrics"] = []
-    assert grade(data)["OT-SY-23"].level == "N/A"
+    assert grade(data)["OT-SY-35"].level == "N/A"
 
 
 def test_configuration_name_count_does_not_prove_a_network_boundary(data: Collection) -> None:
-    row = next(row for row in data.proposal_observations if row.code == "DS-SY-05")
+    row = next(row for row in data.proposal_observations if row.code == "DS-SY-08")
     row.values["public_network_access"] = "Enabled"
-    assert grade(data)["DS-SY-05"].level == "L1"
+    assert grade(data)["DS-SY-08"].level == "L1"
     row.values["public_network_access"] = "Disabled"
     row.values["approved_private_endpoints"] = None
-    assert grade(data)["DS-SY-05"].level == "N/A"
+    assert grade(data)["DS-SY-08"].level == "N/A"
 
 
 def test_qualitative_facts_cannot_elevate_api_grades(data: Collection) -> None:

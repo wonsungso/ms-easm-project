@@ -55,27 +55,27 @@ def test_tag_coverage_counts_agents_without_inventing_missing_owners() -> None:
     data = Collection(collected_at=NOW, agents=[
         agent("a", owner="team", tags={"env": "prod", "cost-center": "x"}), agent("b"),
     ])
-    metrics = by_code(data)["BI-SY-13"].metrics
+    metrics = by_code(data)["BI-SY-17"].metrics
     assert metrics == {"agents": 2, "with_owner": 1, "with_sponsor": 0, "with_env": 1, "with_cost_center": 1}
 
 
 def test_failed_step_is_unavailable_not_zero() -> None:
     data = Collection(collected_at=NOW, issues=[Issue(
-        collector="proposal_OE-SY-19", target="p", reason="feature_unavailable", detail="HTTP 404",
+        collector="proposal_OE-SY-27", target="p", reason="feature_unavailable", detail="HTTP 404",
     )])
-    finding = by_code(data)["OE-SY-19"]
+    finding = by_code(data)["OE-SY-27"]
     assert finding.status == "수집 불가" and finding.reason == "feature_unavailable"
     assert "HTTP 404" in finding.observation
 
 
 def test_partial_status_keeps_collected_values() -> None:
     data = Collection(collected_at=NOW, proposal_observations=[ProposalObservation(
-        code="DS-SY-05", subscription_id=SID, subject=ACCOUNT, kind="ai_account",
+        code="DS-SY-08", subscription_id=SID, subject=ACCOUNT, kind="ai_account",
         values={"public_network_access": "Enabled", "default_action": "Allow", "private_endpoints": 0},
     )], issues=[Issue(
-        collector="proposal_DS-SY-05", target=SID, reason="permission_denied", detail="HTTP 403",
+        collector="proposal_DS-SY-08", target=SID, reason="permission_denied", detail="HTTP 403",
     )])
-    finding = by_code(data)["DS-SY-05"]
+    finding = by_code(data)["DS-SY-08"]
     assert finding.status == "일부 수집" and finding.metrics["accounts_public"] == 1
 
 
@@ -96,26 +96,26 @@ def test_safety_budget_and_tools_metrics() -> None:
         facts={"budget_complete_subscriptions": [SID]},
         proposal_observations=[
             ProposalObservation(
-                code="BI-SY-11", subscription_id=SID, subject=ACCOUNT, kind="ai_account",
+                code="BI-SY-15", subscription_id=SID, subject=ACCOUNT, kind="ai_account",
                 values={"policies": 2, "custom_policies": 1, "custom_enabled_filters": 1,
                         "custom_policy_names": ["strict"]},
             ),
             ProposalObservation(
-                code="DS-SY-06", subscription_id=SID, subject="a", kind="agent_tools",
+                code="DS-SY-09", subscription_id=SID, subject="a", kind="agent_tools",
                 values={"tool_types": ["mcp"], "mcp_approval": ["always"]},
             ),
             ProposalObservation(
-                code="DS-SY-07", subscription_id=SID, subject="a", kind="tool_endpoints",
+                code="DS-SY-10", subscription_id=SID, subject="a", kind="tool_endpoints",
                 values={"hosts": ["learn.microsoft.com"]},
             ),
         ],
     )
     result = by_code(data)
-    assert result["BI-SY-11"].metrics["with_policy"] == 2 and result["BI-SY-11"].metrics["with_custom_policy"] == 1
-    assert result["OT-SY-26"].metrics["with_forecast_alert"] == 1
-    assert result["DS-SY-06"].metrics["mcp_approval"] == {"always": 1}
-    assert result["DS-SY-07"].metrics["hosts"] == ["learn.microsoft.com"]
-    assert result["BI-SY-12"].metrics["version_upgrade_option"] == {"NoAutoUpgrade": 1, "unknown": 1}
+    assert result["BI-SY-15"].metrics["with_policy"] == 2 and result["BI-SY-15"].metrics["with_custom_policy"] == 1
+    assert result["OT-SY-38"].metrics["with_forecast_alert"] == 1
+    assert result["DS-SY-09"].metrics["mcp_approval"] == {"always": 1}
+    assert result["DS-SY-10"].metrics["hosts"] == ["learn.microsoft.com"]
+    assert result["BI-SY-16"].metrics["version_upgrade_option"] == {"NoAutoUpgrade": 1, "unknown": 1}
 
 
 def collector(rows: dict[str, list[dict]], assignments: list[dict] | None = None) -> ProposalCollector:
@@ -174,7 +174,7 @@ def test_cached_target_properties_keep_their_own_evidence_after_role_queries() -
     identity = next(row for row in result.proposal_observations if row.subject == ACCOUNT)
     assert set(identity.evidence_refs) == {"properties-source", "role-source"}
     source.network(SID, result)
-    network = next(row for row in result.proposal_observations if row.code == "DS-SY-05" and row.subject == ACCOUNT)
+    network = next(row for row in result.proposal_observations if row.code == "DS-SY-08" and row.subject == ACCOUNT)
     assert network.evidence_refs == ["properties-source"]
 
 
@@ -229,22 +229,22 @@ def test_collector_records_identity_network_safety_and_policy_facts() -> None:
     observed = {(item.code, item.kind): item.values for item in result.proposal_observations}
     account = next(
         item.values for item in result.proposal_observations
-        if item.code == "OE-SY-19" and item.subject == ACCOUNT
+        if item.code == "OE-SY-27" and item.subject == ACCOUNT
     )
     assert account["privileged_assignments"] == 0 and account["subscription_scope_assignments"] == 0
     assert account["principal_count"] == 1
     assert not any(item.subject == SITE for item in result.proposal_observations)
     assert not any(item.subject.endswith("-other") for item in result.proposal_observations)
-    assert observed[("BI-SY-11", "ai_account")]["custom_policy_names"] == ["strict"]
-    network = [item.values for item in result.proposal_observations if item.code == "DS-SY-05"]
+    assert observed[("BI-SY-15", "ai_account")]["custom_policy_names"] == ["strict"]
+    network = [item.values for item in result.proposal_observations if item.code == "DS-SY-08"]
     assert any(row["public_network_access"] == "Enabled" and row["default_action"] is None
                and row["private_endpoints"] == 0 and row["approved_private_endpoints"] == 0 for row in network)
     assert not any("https_only" in item for item in network)
-    monitoring = [item.values for item in result.proposal_observations if item.code == "OE-SY-20"]
+    monitoring = [item.values for item in result.proposal_observations if item.code == "OE-SY-28"]
     assert {"kind": "actiongroups", "receivers": {"webhook": 1}} in monitoring
     assert any(item.get("targets_ai") and item.get("has_action_group") for item in monitoring)
     states = {item.values["state"]: item.values["resources"] for item in result.proposal_observations
-              if item.code == "BI-SY-14" and item.kind == "policy_state"}
+              if item.code == "BI-SY-18" and item.kind == "policy_state"}
     assert states == {"NonCompliant": 1}
 
 
@@ -256,6 +256,6 @@ def test_collector_isolates_a_failed_step() -> None:
 
     gathered.http.list_arm.side_effect = broken
     result = gathered.discover([SID])
-    assert {item.collector for item in result.issues} == {"proposal_OE-SY-19", "proposal_BI-SY-11"}
-    assert "DS-SY-05" in {item.code for item in result.proposal_observations}
-    assert sorted(result.facts["proposal_incomplete"]) == ["BI-SY-11", "OE-SY-19"]
+    assert {item.collector for item in result.issues} == {"proposal_OE-SY-27", "proposal_BI-SY-15"}
+    assert "DS-SY-08" in {item.code for item in result.proposal_observations}
+    assert sorted(result.facts["proposal_incomplete"]) == ["BI-SY-15", "OE-SY-27"]

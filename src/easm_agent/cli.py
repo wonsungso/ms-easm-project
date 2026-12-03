@@ -106,16 +106,15 @@ def main(argv: list[str] | None = None) -> int:
     scratch = contextlib.ExitStack()
     try:
         if args.command == "report-values":
-            from openpyxl import load_workbook
-
             from easm_agent.report_integrated import is_integrated
+            from easm_agent.report_system_layout import open_system_workbook
             from easm_agent.report_values import build_report_values
 
-            book = load_workbook(args.workbook)
+            book, layout = open_system_workbook(args.workbook)
             try:
                 if not is_integrated(book):
-                    raise ValueError("SY 26개 통합 결과 Excel이 필요합니다.")
-                payload = build_report_values(book).export()
+                    raise ValueError("System Evidence 통합 결과 Excel이 필요합니다.")
+                payload = build_report_values(book).export(layout=layout)
             finally:
                 book.close()
             rendered = json.dumps(payload, ensure_ascii=False, indent=2)
@@ -238,18 +237,28 @@ def main(argv: list[str] | None = None) -> int:
                 data.evidence_sources.extend(store.sources())
                 data.facts["evidence_directory"] = str(source.parent.resolve())
             if args.reassess:
+                from easm_agent.agent365_grading import AUTOMATIC_REGISTRY_CHECKS
+
                 settings = load_settings(args.config)
                 if args.criteria:
                     settings.criteria_file = args.criteria
                 criteria = load_criteria(settings)
                 conventions = load_conventions(settings)
+                previous_items = (
+                    data.assessment_provenance.criteria_snapshot.get("items", {}) if data.assessment_provenance else {}
+                )
                 data.proposals = [
                     proposal for proposal in data.proposals
                     if not (proposal.evidence_only and proposal.code in criteria["items"])
                 ]
                 findings = evaluate(
                     data, criteria, conventions,
-                    interviews={row.se_code: row.interview_level for row in findings if row.interview_level is not None},
+                    interviews={
+                        row.se_code: row.interview_level for row in findings if row.interview_level is not None
+                        and (row.se_code not in AUTOMATIC_REGISTRY_CHECKS or
+                             previous_items.get(row.se_code, {}).get("registry_check")
+                             == criteria["items"].get(row.se_code, {}).get("registry_check"))
+                    },
                     provenance_origin="saved_snapshot_reassessment",
                 )
                 data.proposals = evaluate_proposals(data, conventions)

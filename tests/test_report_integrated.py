@@ -21,6 +21,7 @@ from easm_agent.models import (
     AgentEvidence,
     AssessmentMeasurement,
     Collection,
+    CopilotAgentEvidence,
     FieldStatus,
     Finding,
     Settings,
@@ -36,13 +37,19 @@ from easm_agent.report_integrated import (
     GUIDE,
     INTEGRATED_SHEETS,
     MATRIX,
+    METRIC_ONLY,
     PROCESS,
     RAW,
     RAW_GUIDE,
+    copy_manual_inputs,
+    prepare_assessment_template,
+    raw_row_for_grade,
+    system_rows,
 )
 from easm_agent.report_interviews import result_cell_updates, write_interview_responses
 from easm_agent.report_layout import PLATFORM_COLUMNS, PLATFORM_SHEET, load_report_layout
 from easm_agent.report_template import assessment_template_path
+from easm_agent.report_values import build_report_values
 
 NOW = datetime(2026, 11, 23, tzinfo=UTC)
 ROOT = Path(__file__).parents[1]
@@ -88,11 +95,13 @@ def collection() -> Collection:
 def test_default_template_preserves_manual_structure_without_publishing_live_results() -> None:
     book = load_workbook(assessment_template_path())
     assert tuple(book.sheetnames) == INTEGRATED_SHEETS
-    expected = list(load_criteria()["items"])
-    assert [book[GRADES].cell(row, 1).value for row in range(5, 31)] == expected
-    assert [book[RAW].cell(row, 1).value for row in range(5, 57, 2)] == expected
-    assert all(book[RAW].cell(row, 6).value is None for row in range(5, 57))
-    assert all(book[GRADES].cell(row, 21).value is None for row in range(5, 31))
+    criteria = load_criteria()["items"]
+    expected = list(criteria)
+    grades = system_rows(book)
+    assert list(grades) == expected
+    assert [book[RAW].cell(row, 1).value for row in range(5, 87, 2)] == expected
+    assert all(book[RAW].cell(row, 6).value is None for row in range(5, 87))
+    assert all(book[GRADES].cell(row, 21).value is None for row in grades.values())
     assert len([
         row for row in book[PROCESS] if re.fullmatch(r"[A-Z]{2}-(?:PR|PE|DA|TE)-\d+", str(row[2].value))
     ]) == 54
@@ -103,9 +112,114 @@ def test_default_template_preserves_manual_structure_without_publishing_live_res
     text = "\n".join(str(cell.value) for sheet in book for row in sheet for cell in row)
     assert not re.search(r"[A-Z]:[\\/]|/subscriptions/|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", text)
     cached = load_workbook(assessment_template_path(), data_only=True)
-    assert cached[GRADES]["C41"].value == 26 and cached[GRADES]["C59"].value == 26
+    assert cached[GRADES]["C56"].value == cached[GRADES]["C74"].value == 41
+    assert cached[GRADES]["G56"].value == cached[GRADES]["G65"].value == 41
+    assert cached[GRADES]["H56"].value == cached[GRADES]["H65"].value == 0
     assert not [(sheet.title, cell.coordinate) for sheet in cached for row in sheet for cell in row
                 if cell.data_type == "e"]
+
+
+def test_current_workbook_preserves_reference_metrics_and_graded_totals(tmp_path: Path) -> None:
+    criteria = load_criteria()
+    for code in ("OE-SY-32", "OT-SY-39", "OT-SY-41", "DP-SY-22", "DS-SY-11", "OE-SY-33", "DP-SY-23", "OE-SY-34"):
+        criteria["items"][code] = {
+            **criteria["report_items"][code], "scope": "partial", "classification": "metric_only",
+        }
+    data = Collection(
+        collected_at=NOW,
+        facts={"copilot_inventory_complete": True},
+        copilot_agents=[CopilotAgentEvidence(
+            agent_id="fixture-agent", environment_id="fixture-environment", platform="copilot_studio", owner_present=False,
+        )],
+    )
+    data.assessment_provenance = assessment_provenance(criteria, {}, "evaluation")
+    findings = [
+        Finding(se_code="DM-SY-03", scope="partial", level="L3", metric_value=0.8,
+                rationale="검토 완료", measurement=AssessmentMeasurement(numerator=4, denominator=5, complete=True)),
+        Finding(se_code="OE-SY-33", scope="partial", level="N/A", classification="metric_only",
+                rationale="참고 지표"),
+    ]
+    path = tmp_path / "report-41.xlsx"
+    write_workbook(data, findings, path)
+    from easm_agent.report_system_layout import open_system_workbook
+
+    book = load_workbook(path)
+    cached = load_workbook(path, data_only=True)
+    grades = system_rows(book)
+    assert list(grades) == list(criteria["items"])
+    assert list(grades.values()) == list(range(5, 46))
+    assert [cached[MATRIX].cell(row + 3, 1).value for row in grades.values()] == list(grades)
+    for name, first, last in ((RAW, 5, 86), (MATRIX, 8, 48), (GRADES, 5, 45), ("2a_월별 추이", 5, 10)):
+        assert len({book[name].row_dimensions[row].height for row in range(first, last + 1)}) == 1
+    for row, style in ((5, "thin"), (8, "medium"), (9, "thin"), (15, "medium")):
+        assert book[GRADES].cell(row, 2).border.bottom.style == style
+        assert book[MATRIX].cell(row + 3, 2).border.bottom.style == style
+    assert not any(cached[MATRIX].cell(row, 1).value == "코드" for row in range(8, 80))
+    grade, metric = grades["DM-SY-03"], grades["OE-SY-33"]
+    raw_grade, raw_metric = raw_row_for_grade(grade), raw_row_for_grade(metric)
+    assert [cached[RAW][f"F{row}"].value for row in (raw_grade, raw_grade + 1, raw_metric)] == [4, 5, 0]
+    assert cached[RAW][f"F{raw_metric + 1}"].value == 1
+    assert cached[GRADES][f"K{grade}"].value == 3
+    assert cached[GRADES][f"K{metric}"].value == METRIC_ONLY
+    assert cached[GRADES][f"H{metric}"].value == "0.00%"
+    assert cached[MATRIX]["D54"].value == 41 and cached[MATRIX]["D62"].value == 32
+    assert cached[GRADES]["I50"].value == "1/4" and cached[GRADES]["I53"].value == "0/4"
+    assert [cached[GRADES][f"{col}61"].value for col in "CDGHI"] == [5, 3, 6, 1, "1/6"]
+    for row in (56, 65):
+        assert [cached[GRADES][f"{col}{row}"].value for col in "CDGH"] == [33, 3, 41, 8]
+    assert "$K$5:$K$45" in book[GRADES]["D50"].value
+    assert "$C$5:$C$45" in book[GRADES]["C60"].value
+    assert book["7_보고서 산출"]["C137"].value.startswith("OT-SY-41 ")
+    assert cached["7a_보고서 산출(범위·신뢰도)"]["B97"].value == "OT-SY-41"
+    canonical, layout = open_system_workbook(path)
+    assert layout == "lifecycle"
+    table = build_report_values(canonical).export(layout=layout)["system_table"]
+    assert len(table) == 41
+    assert (table[20]["row"], table[20]["column"]) == (21, 0)
+    assert (table[21]["row"], table[21]["column"]) == (1, 3)
+    assert table[-1]["excel_refs"][0] == f"{GRADES}!A{grades['OT-SY-41']}"
+    assert table[-1]["measurement_refs"][-1] == f"{RAW}!F86"
+
+
+def test_manual_inputs_match_codes_across_legacy_and_current_templates(tmp_path: Path) -> None:
+    criteria = load_criteria()
+    criteria["items"]["OE-SY-33"] = {
+        **criteria["report_items"]["OE-SY-33"], "scope": "partial", "classification": "metric_only",
+    }
+    from easm_agent.report_system_layout import canonical_workbook
+
+    source = canonical_workbook(assessment_template_path())
+    target = canonical_workbook(assessment_template_path())
+    prepare_assessment_template(source, criteria)
+    prepare_assessment_template(target, criteria)
+    rows = system_rows(source)
+    manual = rows["DM-SY-03"]
+    metric = rows["OE-SY-33"]
+    source[GRADES]["A5"], source[GRADES]["A6"] = source[GRADES]["A6"].value, source[GRADES]["A5"].value
+    source[MATRIX]["A8"], source[MATRIX]["A9"] = "DM-SY-01", "DS-SY-05"
+    for row, matrix_row, score in ((6, 8, 2), (manual, manual + 3, 5), (metric, metric + 3, 4)):
+        source[GRADES][f"J{row}"] = score
+        source[MATRIX][f"E{matrix_row}"] = "△"
+    path = tmp_path / "manual-41.xlsx"
+    source.save(path)
+    copy_manual_inputs(target, path)
+    assert target[GRADES]["J5"].value == 2 and target[MATRIX]["E8"].value == "△"
+    assert target[GRADES][f"J{manual}"].value == 5
+    assert target[GRADES][f"J{metric}"].value is None
+    assert target[MATRIX][f"E{metric+3}"].value != "△"
+    legacy = collection().assessment_provenance.criteria_snapshot
+    prepare_assessment_template(source, legacy)
+    source[MATRIX]["A8"], source[MATRIX]["A9"] = "DM-SY-01", "DS-SY-05"
+    source.save(path)
+    current = canonical_workbook(assessment_template_path())
+    prepare_assessment_template(current, criteria)
+    copy_manual_inputs(current, path)
+    assert current[GRADES]["J5"].value == 2 and current[MATRIX]["E8"].value == "△"
+    assert current[GRADES][f"J{manual}"].value is None
+    prepare_assessment_template(target, legacy)
+    copy_manual_inputs(target, path)
+    assert len(system_rows(target)) == 26
+    assert target[RAW].max_row == 56 and target[MATRIX].max_row == 50
 
 
 def test_same_column_colors_are_uniform_without_changing_values_or_status_styles(tmp_path: Path) -> None:
@@ -152,7 +266,7 @@ def test_resource_views_link_agent_settings_to_exact_raw_records(tmp_path: Path)
         for identifier, model, region in (("tokyo", "nova", "ap-northeast-1"), ("seoul", "other", "ap-northeast-2"))
     ]
     findings = [Finding(
-        se_code="DS-SY-04", scope="partial", level="N/A", reason="not_found",
+        se_code="DS-SY-07", scope="partial", level="N/A", reason="not_found",
         rationale="일부 대상 미확인", measurement=AssessmentMeasurement(
             complete=False, reason="미확인 대상 포함", targets=[
                 TargetAssessment(
@@ -176,7 +290,7 @@ def test_resource_views_link_agent_settings_to_exact_raw_records(tmp_path: Path)
     targets = {details.cell(row, 12).value: row for row in (4, 5)}
     for identifier, row in targets.items():
         assert details.cell(row, 2).value == "같은 이름"
-        assert details.cell(row, 4).value == data.assessment_provenance.criteria_snapshot["items"]["DS-SY-04"]["title"]
+        assert details.cell(row, 4).value == data.assessment_provenance.criteria_snapshot["items"]["DS-SY-07"]["title"]
         assert details.cell(row, 8).value == "N/A"
         assert "종합 판정 보류" in details.cell(row, 7).value
         assert "활성화 여부: false" in details.cell(row, 6).value
@@ -231,7 +345,7 @@ def test_resource_view_does_not_guess_ambiguous_names_or_evaluate_cell_text(tmp_
     )]
     path = tmp_path / "safe.xlsx"
     write_workbook(data, [Finding(
-        se_code="DS-SY-04", scope="partial", level="N/A", rationale="대상 확인",
+        se_code="DS-SY-07", scope="partial", level="N/A", rationale="대상 확인",
         measurement=AssessmentMeasurement(complete=False, targets=[TargetAssessment(
             subject="package#endpoint-1", observed={"source": "agent365_catalog", "platform": "SnowflakeAI"},
         )]),
@@ -252,7 +366,7 @@ def test_observed_zero_and_unavailable_have_distinct_inputs_scores_and_audit(tmp
                 rationale="확인된 부재", measurement=AssessmentMeasurement(
                     numerator=0, denominator=2, complete=True,
                 )),
-        Finding(se_code="DS-SY-02", scope="partial", level="N/A", reason="permission_denied",
+        Finding(se_code="DS-SY-05", scope="partial", level="N/A", reason="permission_denied",
                 rationale="관리자 증적 접근 권한 부족",
                 measurement=AssessmentMeasurement(complete=False, reason="권한 부족")),
     ]
@@ -328,7 +442,7 @@ def test_localized_currency_keeps_numeric_measurements_and_machine_units(tmp_pat
     numerator, denominator = .397353333801215, .39795025919
     data = collection()
     write_workbook(data, [Finding(
-        se_code="OT-SY-24", scope="partial", level="L4", rationale="수집한 통화별 비용",
+        se_code="OT-SY-36", scope="partial", level="L4", rationale="수집한 통화별 비용",
         metric_value=numerator/denominator, evidence_refs=["evidence:cost"],
         measurement=AssessmentMeasurement(
             numerator=numerator, denominator=denominator, unit="amount", currency="USD", complete=True,
@@ -343,8 +457,8 @@ def test_localized_currency_keeps_numeric_measurements_and_machine_units(tmp_pat
     assert book[RAW]["M51"].value == "amount" and book[RAW]["N51"].value == "USD"
     assert book[RAW]["L1"].value == "easm_collected_at_utc"
     assert book[RAW]["K51"].comment is None
-    assert workbook_metrics(path)["se.OT-SY-24.numerator"].unit == "USD"
-    assert workbook_metrics(path)["se.OT-SY-24.numerator"].value == pytest.approx(numerator, rel=0, abs=1e-16)
+    assert workbook_metrics(path)["se.OT-SY-36.numerator"].unit == "USD"
+    assert workbook_metrics(path)["se.OT-SY-36.numerator"].value == pytest.approx(numerator, rel=0, abs=1e-16)
 
 
 def test_collection_time_round_trips_kst_and_legacy_utc(tmp_path: Path) -> None:
@@ -373,17 +487,18 @@ def test_collection_time_round_trips_kst_and_legacy_utc(tmp_path: Path) -> None:
 def test_custom_saved_criteria_and_historical_grades_are_not_regraded(tmp_path: Path) -> None:
     data = collection()
     criteria = load_criteria()
-    criteria["items"]["DS-SY-02"]["levels"]["L3"] = "수집 당시 사용자 지정 기준"
+    criteria["items"]["DS-SY-05"]["levels"]["L3"] = "수집 당시 사용자 지정 기준"
     data.assessment_provenance = assessment_provenance(criteria, {}, "saved_snapshot_reassessment")
     path = tmp_path / "historical.xlsx"
     write_workbook(data, [Finding(
-        se_code="DS-SY-02", scope="partial", level="L3", rationale="수집 당시 기준",
+        se_code="DS-SY-05", scope="partial", level="L3", rationale="수집 당시 기준",
     )], path)
     book = load_workbook(path)
-    assert book[GRADES]["R6"].value == "수집 당시 사용자 지정 기준"
-    assert book[RAW]["F7"].value is None
-    assert book[GRADES]["U6"].value == 3
-    assert read_assessment(path).system_items[1].score is None
+    row = system_rows(book)["DS-SY-05"]
+    assert book[GRADES][f"R{row}"].value == "수집 당시 사용자 지정 기준"
+    assert isinstance(book[RAW][f"F{raw_row_for_grade(row)}"].value, str)
+    assert book[GRADES][f"U{row}"].value == 3
+    assert next(item for item in read_assessment(path).system_items if item.code == "DS-SY-05").score is None
 
 
 def test_manual_inputs_apply_evidence_caps_and_survive_deck_refresh(tmp_path: Path) -> None:
@@ -437,14 +552,14 @@ def test_platform_breakdown_reuses_real_identity_and_blueprint_linkage() -> None
     identity_map = identity_platform_map(data)
     assert identity_map == {"id-p1": "P1", "id-p3": "P3"}
 
-    finding = Finding(se_code="DS-SY-03", scope="in_scope", level="L4", metric_value=2 / 3, rationale="테스트",
+    finding = Finding(se_code="DS-SY-06", scope="in_scope", level="L4", metric_value=2 / 3, rationale="테스트",
         measurement=AssessmentMeasurement(numerator=2, denominator=3, complete=True, targets=[
             TargetAssessment(subject="ID-P1", status="compliant"),
             TargetAssessment(subject="ID-P3", status="compliant"),
             TargetAssessment(subject="ID-UNMAPPED", status="non_compliant"),
         ]),
     )
-    breakdown = platform_breakdown("DS-SY-03", finding, identity_map)
+    breakdown = platform_breakdown("DS-SY-06", finding, identity_map)
     assert breakdown["P1"] == (1, 1) and breakdown["P2"] == (0, 0) and breakdown["P3"] == (1, 1)
     assert breakdown["P4"] is None and breakdown["P7"] is None
 
@@ -453,18 +568,18 @@ def test_platform_breakdown_reuses_real_identity_and_blueprint_linkage() -> None
     assert platform_breakdown("DM-SY-01", power, {}) == {
         "P1": (2, 2), "P2": (2, 2), "P3": None, "P4": None, "P5": None, "P6": None, "P7": None,
     }
-    azure_only = Finding(se_code="BI-SY-09", scope="partial", level="L5", metric_value=1.0, rationale="테스트",
+    azure_only = Finding(se_code="BI-SY-13", scope="partial", level="L5", metric_value=1.0, rationale="테스트",
         measurement=AssessmentMeasurement(numerator=1, denominator=1, complete=True))
-    breakdown = platform_breakdown("BI-SY-09", azure_only, {})
+    breakdown = platform_breakdown("BI-SY-13", azure_only, {})
     assert breakdown["P3"] == (1, 1) and breakdown["P1"] is None and breakdown["P2"] is None
 
 
 def test_matrix_scope_for_combined_copilot_and_azure_checks() -> None:
     from easm_agent.report_integrated import platform_breakdown, platform_scope
 
-    config = load_criteria(Settings(criteria_file=ROOT / "tests" / "fixtures" / "resource-criteria.yaml"))["items"]["BI-SY-13"]
+    config = load_criteria(Settings(criteria_file=ROOT / "tests" / "fixtures" / "resource-criteria.yaml"))["items"]["BI-SY-17"]
     finding = Finding(
-        se_code="BI-SY-13", scope="partial", level="L2", metric_value=0.5, rationale="test",
+        se_code="BI-SY-17", scope="partial", level="L2", metric_value=0.5, rationale="test",
         measurement=AssessmentMeasurement(
             complete=True, numerator=2, denominator=4, targets=[
                 TargetAssessment(subject="azure", status="compliant", contribution=1),
@@ -477,16 +592,16 @@ def test_matrix_scope_for_combined_copilot_and_azure_checks() -> None:
             ],
         ),
     )
-    breakdown = platform_breakdown("BI-SY-13", finding, {}, config)
+    breakdown = platform_breakdown("BI-SY-17", finding, {}, config)
     assert breakdown["P1"] == (1, 1)
     assert breakdown["P2"] == (0, 1)
     assert breakdown["P3"] == (1, 1)
-    assert platform_scope("BI-SY-13", True, config) == {
+    assert platform_scope("BI-SY-17", True, config) == {
         "P1": "○", "P2": "○", "P3": "○", "P4": "미대상",
         "P5": "미대상", "P6": "미대상", "P7": "미대상",
     }
-    assert platform_scope("BI-SY-13", False, config)["P2"] == "X"
-    assert platform_scope("BI-SY-13", True)["P2"] == "미대상"
+    assert platform_scope("BI-SY-17", False, config)["P2"] == "X"
+    assert platform_scope("BI-SY-17", True)["P2"] == "미대상"
 
 
 def test_matrix_method_uses_evidence_origin_not_file_transport() -> None:
@@ -496,29 +611,29 @@ def test_matrix_method_uses_evidence_origin_not_file_transport() -> None:
     data = collection()
     data.facts["copilot_inventory_complete"] = True
     finding = Finding(
-        se_code="BI-SY-09", scope="partial", level="L1", metric_value=0, rationale="test",
+        se_code="BI-SY-13", scope="partial", level="L1", metric_value=0, rationale="test",
         measurement=AssessmentMeasurement(complete=True, numerator=0, denominator=1, targets=[
             TargetAssessment(subject="studio", status="non_compliant", observed={"platform": "copilot_studio"}),
         ]),
     )
-    config = load_criteria()["items"]["BI-SY-09"]
-    assert platform_scope("BI-SY-09", True, config, finding, data)["P1"] == "○"
+    config = load_criteria()["items"]["BI-SY-13"]
+    assert platform_scope("BI-SY-13", True, config, finding, data)["P1"] == "○"
     finding.measurement.targets[0].observed["review_source"] = "official_admin_portal_read"
-    assert platform_scope("BI-SY-09", True, config, finding, data)["P1"] == "△"
+    assert platform_scope("BI-SY-13", True, config, finding, data)["P1"] == "△"
     url = "https://admin.powerplatform.microsoft.com/security/dataprotection/dlp"
     data.admin_evidence = [AdminReadResult(
         source="powerplatform.dlp_policies", command=url, module_version="portal", scope="test",
         completed=True, observed_at=NOW, object_count=0, detail="empty list",
         portal_pages=[{"url": url, "observed_at": NOW, "http_status": 200, "state": "empty", "object_count": 0}],
     )]
-    assert platform_scope("DS-SY-02", True, data=data)["P1"] == "△"
+    assert platform_scope("DS-SY-05", True, data=data)["P1"] == "△"
     assert platform_scope("DM-SY-01", True, data=data)["P1"] == "○"
 
 
 def test_generated_export_status_is_not_preserved_after_collection_failure(tmp_path: Path) -> None:
     data = collection()
     success = Finding(
-        se_code="BI-SY-09", scope="partial", level="L5", metric_value=1, rationale="test",
+        se_code="BI-SY-13", scope="partial", level="L5", metric_value=1, rationale="test",
         measurement=AssessmentMeasurement(
             complete=True, numerator=1, denominator=1,
             targets=[TargetAssessment(subject="studio", status="compliant", contribution=1,
@@ -526,10 +641,10 @@ def test_generated_export_status_is_not_preserved_after_collection_failure(tmp_p
                                                 "review_source": "official_admin_portal_read"})],
         ),
     )
-    row = list(load_criteria()["items"]).index("BI-SY-09") + 8
     first, second = tmp_path / "success.xlsx", tmp_path / "failed.xlsx"
     write_workbook(data, [success], first)
     source = load_workbook(first)
+    row = system_rows(source)["BI-SY-13"] + 3
     assert source[MATRIX][f"E{row}"].value == "△"
     assert source[MATRIX][f"AA{row}"].value == "E"
     assert source[MATRIX][f"Z{row}"].value == f'=A{row}&" "&B{row}'
@@ -539,7 +654,7 @@ def test_generated_export_status_is_not_preserved_after_collection_failure(tmp_p
     source[MATRIX][f"AA{row}"] = None
     source.save(first)
     source.close()
-    failed = Finding(se_code="BI-SY-09", scope="partial", level="N/A", reason="permission_denied",
+    failed = Finding(se_code="BI-SY-13", scope="partial", level="N/A", reason="permission_denied",
                      rationale="failed", measurement=AssessmentMeasurement(complete=False))
     write_workbook(data, [failed], second, interview_workbook=first)
     result = load_workbook(second)
@@ -566,7 +681,7 @@ def test_copilot_details_use_publication_and_actual_target_decisions(tmp_path: P
             TargetAssessment(subject=agent.agent_id, status="compliant", contribution=1,
                              observed={"platform": agent.platform}) for agent in data.copilot_agents
         ]),
-    ) for code in ("BI-SY-13", "OE-SY-19", "DS-SY-05", "BI-SY-10")]
+    ) for code in ("BI-SY-17", "OE-SY-27", "DS-SY-08", "BI-SY-14")]
     path = tmp_path / "details.xlsx"
     write_workbook(data, findings, path)
     book = load_workbook(path)
@@ -622,13 +737,13 @@ def test_region_breakdown_does_not_assign_azure_population_to_copilot() -> None:
     from easm_agent.report_integrated import platform_breakdown
 
     finding = Finding(
-        se_code="OE-SY-22", scope="partial", level="L5", metric_value=1, rationale="test",
+        se_code="OE-SY-30", scope="partial", level="L5", metric_value=1, rationale="test",
         measurement=AssessmentMeasurement(complete=True, numerator=2, denominator=2, targets=[
             TargetAssessment(subject="azure", status="compliant"),
             TargetAssessment(subject="studio", status="compliant", observed={"platform": "copilot_studio"}),
         ]),
     )
-    result = platform_breakdown("OE-SY-22", finding, {}, load_criteria()["items"]["OE-SY-22"])
+    result = platform_breakdown("OE-SY-30", finding, {}, load_criteria()["items"]["OE-SY-30"])
     assert result["P1"] == (1, 1) and result["P2"] == (0, 0) and result["P3"] == (1, 1)
 
 
@@ -658,13 +773,13 @@ def test_refreshed_copilot_evidence_date_does_not_relabel_saved_azure_time(tmp_p
     data.facts["copilot_inventory_status"] = [{"observed_at": NOW.replace(hour=12).isoformat()}]
     path = tmp_path / "dates.xlsx"
     write_workbook(data, [Finding(
-        se_code="BI-SY-13", scope="partial", level="L5", metric_value=1, rationale="test",
+        se_code="BI-SY-17", scope="partial", level="L5", metric_value=1, rationale="test",
         measurement=AssessmentMeasurement(complete=True, numerator=1, denominator=1),
     )], path)
     book = load_workbook(path)
-    codes = list(load_criteria()["items"])
-    copilot_row = 5 + codes.index("BI-SY-13") * 2
-    azure_row = 5 + codes.index("OT-SY-25") * 2
+    rows = system_rows(book)
+    copilot_row = raw_row_for_grade(rows["BI-SY-17"])
+    azure_row = raw_row_for_grade(rows["OT-SY-37"])
     assert book[RAW][f"I{copilot_row}"].value == datetime(2026, 11, 23, 21)
     assert book[RAW][f"I{azure_row}"].value == datetime(2026, 11, 23, 9)
     book.close()
@@ -679,7 +794,7 @@ def test_builder_unsupported_identity_fields_are_not_marked_automatically_collec
         agent_id="builder", environment_id="env", platform="agent_builder",
         field_status={"entra_agent_id": FieldStatus(reason="feature_unavailable", detail="not applicable")},
     )]
-    assert platform_scope("DS-SY-03", True, data=data)["P2"] == "미대상"
+    assert platform_scope("DS-SY-06", True, data=data)["P2"] == "미대상"
 
 
 def test_matrix_sheet_shows_real_platform_breakdown_and_reconciles_unmapped_identities(tmp_path: Path) -> None:
@@ -710,7 +825,7 @@ def test_matrix_sheet_shows_real_platform_breakdown_and_reconciles_unmapped_iden
         EntraAgentIdentity(identity_id="ID-UNMAPPED"),
     ]
     path = tmp_path / "platform.xlsx"
-    write_workbook(data, [Finding(se_code="DS-SY-03", scope="in_scope", level="L4", metric_value=2 / 3,
+    write_workbook(data, [Finding(se_code="DS-SY-06", scope="in_scope", level="L4", metric_value=2 / 3,
         rationale="테스트", measurement=AssessmentMeasurement(numerator=2, denominator=3, complete=True, targets=[
             TargetAssessment(subject="ID-P1", status="compliant"),
             TargetAssessment(subject="ID-P3", status="compliant"),
@@ -898,9 +1013,9 @@ def test_registry_summary_labels_and_source_notes_follow_saved_criteria(tmp_path
     assert book[RAW]["K5"].value == "Agent 365 등록부 API 기준"
     assert "공통 등록부" in book["1_진단 개요"]["D29"].value
     assert "DM-SY-01" not in book["1_진단 개요"]["D24"].value
-    assert "BI-SY-10" not in book["1_진단 개요"]["D27"].value
-    assert book["2b_세부 내역"]["A31"].value == criteria["items"]["BI-SY-10"]["title"]
-    assert criteria["items"]["BI-SY-10"]["limit"] in book["2b_세부 내역"]["F31"].value
+    assert "BI-SY-14" not in book["1_진단 개요"]["D27"].value
+    assert book["2b_세부 내역"]["A31"].value == criteria["items"]["BI-SY-14"]["title"]
+    assert criteria["items"]["BI-SY-14"]["limit"] in book["2b_세부 내역"]["F31"].value
 
 
 def test_legacy_automatic_marker_is_normalized_with_formulas_and_counts(tmp_path: Path) -> None:
@@ -975,8 +1090,8 @@ def test_collect_package_and_deck_use_the_new_default_without_azure(tmp_path: Pa
         assert main(["package", "--output-dir", str(workbook.parent)]) == 0
         assert main(["deck", "--output-dir", str(workbook.parent)]) == 0
     assert presentation.is_file() and result["mode"] == "fixture"
-    assert len(read_assessment(workbook).system_items) == 26
-    assert len(json.loads(next(tmp_path.rglob("raw-data-*.json")).read_text(encoding="utf-8"))["findings"]) == 26
+    assert len(read_assessment(workbook).system_items) == 41
+    assert len(json.loads(next(tmp_path.rglob("raw-data-*.json")).read_text(encoding="utf-8"))["findings"]) == 41
 
 
 def test_authentication_failure_outputs_both_reports_and_extractable_values(tmp_path: Path) -> None:
@@ -987,21 +1102,25 @@ def test_authentication_failure_outputs_both_reports_and_extractable_values(tmp_
     workbook = next(tmp_path.rglob("AI Agent Governance Readiness*.xlsx"))
     assert next(tmp_path.rglob("AI Agent Governance Readiness*.pptx")).is_file()
     result = load_result(workbook.parent)
-    assert len(result["findings"]) == 26
-    assert all(row["level"] == "N/A" and row["reason"] == "permission_denied" for row in result["findings"])
+    assert len(result["findings"]) == 41
+    assert all(row["level"] == "N/A" and row["reason"] for row in result["findings"])
+    supplemental = load_criteria()["report_items"]
+    assert all(row["reason"] == "permission_denied" for row in result["findings"] if row["se_code"] not in supplemental)
     assert "private token" not in json.dumps(result)
     cached = load_workbook(workbook, data_only=True)
     assert cached["7_보고서 산출"]["J11"].value == 2.6
     assert cached["7_보고서 산출"]["K11"].value == "확인 중"
     values = tmp_path / "values.json"
     assert main(["report-values", "--workbook", str(workbook), "--output", str(values)]) == 0
-    assert len(json.loads(values.read_text(encoding="utf-8"))["system_table"]) == 26
+    assert len(json.loads(values.read_text(encoding="utf-8"))["system_table"]) == 41
 
 
 def test_unrounded_gap_and_configured_threshold_control_correction() -> None:
+    from easm_agent.report_system_layout import canonical_workbook
     from easm_agent.report_values import build_report_values
 
-    book = load_workbook(assessment_template_path())
+    book = canonical_workbook(assessment_template_path())
+    book["1_진단 개요"]["B43"] = "낮음"
     for row, score in enumerate((3, 3, 4, 3, 4, 3, 4, 3, 4), 5):
         book[PROCESS][f"F{row}"] = score
         for column in "GHI":
@@ -1045,3 +1164,77 @@ def test_invalid_code_fails_before_output_is_written(tmp_path: Path) -> None:
             se_code="BAD-SY-99", scope="partial", level="N/A", rationale="잘못된 코드",
         )], path)
     assert not path.exists()
+
+
+@pytest.mark.parametrize("generated", [False, True])
+def test_current_raw_units_are_static_metadata_not_measurements(tmp_path: Path, generated: bool) -> None:
+    from easm_agent.report_system_layout import canonical_workbook
+
+    criteria = load_criteria()
+    if generated:
+        data = Collection(collected_at=NOW)
+        data.assessment_provenance = assessment_provenance(criteria, {}, "evaluation")
+        path = tmp_path / "units.xlsx"
+        write_workbook(data, [], path)
+        book = canonical_workbook(path)
+    else:
+        book = canonical_workbook(assessment_template_path())
+    raw = book[RAW]
+    for code, grade_row in system_rows(book).items():
+        first = raw_row_for_grade(grade_row)
+        config = criteria["items"][code]
+        if config["classification"] == "metric_only":
+            units = {
+                "months": ("개월", "months", "#,##0"),
+                "series": ("월별 계열", "series", "General"),
+                "ratio": ("비율", "ratio", "0.00%"),
+            }
+            second = ("개", "count", "#,##0") if generated and code in (
+                "DS-SY-11", "DP-SY-22", "DP-SY-23", "OE-SY-33",
+            ) else (None, None, "General")
+            expected = (units[config.get("unit", "ratio")], second)
+        else:
+            expected = (("금액", "amount", "General") if code == "OT-SY-36" else ("개", "count", "#,##0"),) * 2
+        for row, (label, unit, number_format) in enumerate(expected, first):
+            assert (raw[f"G{row}"].value, raw[f"M{row}"].value, raw[f"F{row}"].number_format) == (
+                label, unit, number_format,
+            ), code
+            value = raw[f"F{row}"].value
+            assert (isinstance(value, str) and bool(value)) if generated else value is None
+            assert raw[f"N{row}"].value is None
+        assert book[GRADES][f"U{grade_row}"].value is None
+
+
+def test_expanded_rows_inherit_headers_and_status_styles_without_live_values() -> None:
+    from easm_agent.report_system_layout import canonical_workbook
+
+    criteria = load_criteria()
+    criteria["items"]["OE-SY-32"] = {
+        **criteria["report_items"]["OE-SY-32"], "scope": "partial", "classification": "metric_only",
+    }
+    book = canonical_workbook(assessment_template_path())
+    prepare_assessment_template(book, criteria)
+    prepare_assessment_template(book, criteria)
+    grades, matrix = book[GRADES], book[MATRIX]
+    rows = system_rows(book)
+    first, last = rows["DM-SY-02"], rows["DM-SY-04"]
+    descriptive = rows["OE-SY-32"]
+    assert grades[f"J{first-1}"].value == grades["J4"].value
+    assert copy(grades[f"J{first-1}"].border) == copy(grades["J4"].border)
+    assert grades[f"G{first}"].number_format == grades["G30"].number_format
+    assert grades[f"J{first}"].fill.fgColor.rgb == "FFFFF2CC"
+    assert copy(grades[f"J{descriptive}"].fill) == copy(grades[f"K{descriptive}"].fill)
+    assert grades[f"M{descriptive}"].value == criteria["items"]["OE-SY-32"]["limit"]
+    assert grades[f"M{first}"].value == "수집 전"
+    assert matrix[f"R{first+3}"].value == "미확인"
+    assert matrix[f"R{descriptive+3}"].value == METRIC_ONLY
+    assert all(matrix[f"{column}{first+3}"].value is None for column in "MNOP")
+    for name, address, anchor in (
+        (MATRIX, f"E{first+3}:K{last+3}", f"E{first+3}"),
+        (MATRIX, f"S{first+3}:T{last+3}", f"S{first+3}"),
+        (GRADES, f"L{first}:L{last}", f"L{first}"),
+    ):
+        rules = book[name].conditional_formatting[address]
+        assert any(anchor in formula for rule in rules for formula in rule.formula)
+    assert matrix.conditional_formatting[f"Y{first+3}:Y{last+3}"][0].formula == ['"OK"']
+    assert len(grades.conditional_formatting[f"K{first}:K{last}"]) == len(grades.conditional_formatting["K5:K30"])

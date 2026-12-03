@@ -64,13 +64,13 @@ def collection():
 def test_common_checks_replace_native_population_and_keep_ownership_separate():
     data, config = collection(), criteria()
     findings = {finding.se_code: finding for finding in evaluate(data, config, {})}
-    assert len(findings) == 26 and config["grading_profile"] == data.facts["grading_profile"]
+    assert len(findings) == 41 and config["grading_profile"] == data.facts["grading_profile"]
     inventory = findings["DM-SY-01"].measurement
     assert inventory.complete and inventory.numerator == inventory.denominator == 2
     assert len(inventory.targets) == 3 and inventory.targets[-1].status == "excluded"
-    assert findings["BI-SY-13"].metric_value == findings["OE-SY-16"].metric_value == .5
-    metadata = findings["BI-SY-13"].measurement.targets[0]
-    owner = findings["OE-SY-16"].measurement.targets[0]
+    assert findings["BI-SY-17"].metric_value == findings["OE-SY-24"].metric_value == .5
+    metadata = findings["BI-SY-17"].measurement.targets[0]
+    owner = findings["OE-SY-24"].measurement.targets[0]
     assert metadata.status == "compliant" and owner.status == "non_compliant"
     assert "owner" not in metadata.observed and owner.observed["catalog_owner_count"] == 0
     for code in REGISTRY_CHECKS:
@@ -90,7 +90,7 @@ def test_missing_fields_never_become_zero_or_a_success(field, value):
     data, config = collection(), criteria()
     microsoft = data.agent365_packages[1]
     setattr(microsoft, field, value)
-    code = {"owner_count": "OE-SY-16", "is_blocked": "BI-SY-10", "description_present": "BI-SY-13"}[field]
+    code = {"owner_count": "OE-SY-24", "is_blocked": "BI-SY-14", "description_present": "BI-SY-17"}[field]
     finding = next(finding for finding in evaluate(data, config, {}) if finding.se_code == code)
     assert finding.level == "N/A" and finding.measurement.numerator is finding.measurement.denominator is None
     scope = platform_scope(code, False, config["items"][code], finding, data)
@@ -106,18 +106,18 @@ def test_changes_require_two_completed_matching_api_snapshots(invalid):
         data.facts["agent365_comparison"]["observed_at"] = (NOW - timedelta(minutes=5)).isoformat()
     else:
         data.facts["agent365_comparison"]["observed_package_ids"] = []
-    targets = registry_targets(data, "OE-SY-18", config)
+    targets = registry_targets(data, "OE-SY-26", config)
     assert all(target.status == "unknown" and target.contribution is None for target in targets[:2])
 
 
 def test_timestamps_are_metadata_evidence_not_runtime_usage():
     data, config = collection(), criteria()
-    target = registry_targets(data, "OT-SY-23", config)[0]
+    target = registry_targets(data, "OT-SY-35", config)[0]
     assert target.status == "compliant" and "active_users_30d" not in target.observed
     data.agent365_packages[0].last_modified_at = None
-    assert registry_targets(data, "OT-SY-23", config)[0].status == "unknown"
+    assert registry_targets(data, "OT-SY-35", config)[0].status == "unknown"
     data.agent365_packages[0].last_modified_at = NOW + timedelta(hours=1)
-    assert registry_targets(data, "OT-SY-23", config)[0].status == "non_compliant"
+    assert registry_targets(data, "OT-SY-35", config)[0].status == "non_compliant"
 
 
 @pytest.mark.parametrize("reason", ["permission_denied", "license_missing"])
@@ -138,7 +138,14 @@ def test_default_assessment_surfaces_registry_access_failures(reason):
 def test_default_profile_is_self_contained_and_validates_common_checks():
     current = load_criteria()
     assert current["grading_profile"] == "agent365_registry" and "extends" not in current
-    assert len(current["items"]) == 26 and len(current["report_items"]) == 13
+    metric_only = {code for code, config in current["items"].items() if config["classification"] == "metric_only"}
+    assert not metric_only
+    assert set(current["report_items"]) <= current["items"].keys()
+    for code, config in current["items"].items():
+        if code in metric_only:
+            assert not config.get("rules") and not config.get("levels")
+        else:
+            assert list(config["levels"]) == ["L1", "L2", "L3", "L4", "L5"]
     assert current["items"]["DM-SY-01"]["registry_check"] == "inventory"
     invalid = deepcopy(current)
     invalid["items"]["DM-SY-01"]["registry_check"] = "unsupported"
@@ -163,5 +170,5 @@ def test_report_uses_current_labels_api_time_and_real_platform_breakdown(tmp_pat
     assert metrics["criteria.profile"].value == "agent365_registry"
     assert metrics["se.DM-SY-01"].value == 1
     story = DeckData(read_assessment(path), metrics, data)
-    assert story.label("BI-SY-13") == "설명·실행 지침"
-    assert "1/2" in story.fact("BI-SY-13") and "담당자" not in story.fact("BI-SY-13")
+    assert story.label("BI-SY-17") == "설명·실행 지침"
+    assert "1/2" in story.fact("BI-SY-17") and "담당자" not in story.fact("BI-SY-17")

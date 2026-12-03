@@ -71,10 +71,11 @@ from easm_agent.report_terms import GLOSSARY
 
 ROOT = Path(__file__).parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "three_subscriptions.json"
-CODES = tuple(load_criteria()["items"])
+_CRITERIA = load_criteria()
+CODES = tuple(code for code in _CRITERIA["items"] if code not in _CRITERIA["report_items"])
 NOW = datetime(2026, 11, 19, 7, 55, tzinfo=UTC)
 FORBIDDEN = re.compile(
-    r"(?<!OT-SY-24 )N/A|(?<=OT-SY-24 )N/A(?! - [가-힣])|"
+    r"(?<!OT-SY-36 )N/A|(?<=OT-SY-36 )N/A(?! - [가-힣])|"
     r"feature_unavailable|not_found|permission_denied|license_missing|Excel|Backdata|증적 색인|"
     r"가상|예시|실제 고객|실측 별도|API 증적 별도|사유 코드"
 )
@@ -167,9 +168,9 @@ def synthetic(
 
 
 FULL = {code: (3, 3) for code in CODES}
-FULL.update({"DS-SY-02": (0, 2), "BI-SY-08": (0, 2), "DS-SY-05": (0, 3), "BI-SY-14": (2, 4),
-             "OE-SY-18": (2, 3), "DP-SY-15": (8, 10)})
-PARTIAL = {**FULL, "DM-SY-01": None, "BI-SY-10": None, "OT-SY-24": None, "OT-SY-25": None}
+FULL.update({"DS-SY-05": (0, 2), "BI-SY-12": (0, 2), "DS-SY-08": (0, 3), "BI-SY-18": (2, 4),
+             "OE-SY-26": (2, 3), "DP-SY-20": (8, 10)})
+PARTIAL = {**FULL, "DM-SY-01": None, "BI-SY-14": None, "OT-SY-36": None, "OT-SY-37": None}
 HEALTHY = {code: (3, 3) for code in CODES}
 
 
@@ -349,15 +350,15 @@ def test_story_never_exposes_collection_codes_or_dashes_and_adapts_to_pending_it
 
 
 def test_pending_items_use_plain_notes_and_become_values_when_measured() -> None:
-    partial, measured = synthetic(PARTIAL), synthetic({**PARTIAL, "OT-SY-24": (4, 5)})
-    assert partial.fact("OT-SY-24") == "에이전트별 비용 구분 확인 중"
-    assert partial.pending_note("OT-SY-24") == "청구 반영 후 판정"
-    assert measured.fact("OT-SY-24") == "비용 구분 5건 중 4건"
+    partial, measured = synthetic(PARTIAL), synthetic({**PARTIAL, "OT-SY-36": (4, 5)})
+    assert partial.fact("OT-SY-36") == "에이전트별 비용 구분 확인 중"
+    assert partial.pending_note("OT-SY-36") == "청구 반영 후 판정"
+    assert measured.fact("OT-SY-36") == "비용 구분 5건 중 4건"
     assert story.ops_rows(partial)[3][1:] == ["청구 반영 후 판정", "기준 충족 80% 이상", "확인 중"]
     assert story.ops_rows(measured)[3][1].startswith("비용 구분 5건 중 4건")
     assert story.ops_rows(measured)[3][3] == "L3"
-    assert story.ops_bar(partial, "OT-SY-24")[1:] == ("확인 중", "청구 반영 후", None)
-    assert story.ops_bar(measured, "OT-SY-24")[1] == "80%"
+    assert story.ops_bar(partial, "OT-SY-36")[1:] == ("확인 중", "청구 반영 후", None)
+    assert story.ops_bar(measured, "OT-SY-36")[1] == "80%"
     assert story.matrix_rows(partial)[1][1:3] == ["-", "확인 중"]
     assert "확인 중 4개" in story.matrix_footer(partial) and "확인 중" not in story.matrix_footer(synthetic(FULL))
     assert any(row["measured"] is False for row in partial.tasks()) and all(
@@ -365,7 +366,7 @@ def test_pending_items_use_plain_notes_and_become_values_when_measured() -> None
 
 
 def test_roadmap_phases_follow_the_weakest_item_of_each_theme() -> None:
-    data = synthetic({**HEALTHY, "DS-SY-02": (0, 2), "BI-SY-14": (2, 4), "DP-SY-15": (8, 10), "OT-SY-24": None})
+    data = synthetic({**HEALTHY, "DS-SY-05": (0, 2), "BI-SY-18": (2, 4), "DP-SY-20": (8, 10), "OT-SY-36": None})
     phases = {row["short"]: row["phase"] for row in data.tasks()}
     assert phases == {
         "데이터 유출 방지 규칙 적용": 1, "비용 구분 체계 수립": 1, "규칙 위반 자원 정리": 2,
@@ -380,7 +381,7 @@ def test_roadmap_phases_follow_the_weakest_item_of_each_theme() -> None:
     assert len(story.plan_rows(many)) - 1 <= 8
 
 
-@pytest.mark.parametrize("measures", [FULL, PARTIAL, HEALTHY, {**FULL, "OT-SY-24": (399, 400)}])
+@pytest.mark.parametrize("measures", [FULL, PARTIAL, HEALTHY, {**FULL, "OT-SY-36": (399, 400)}])
 def test_roadmap_never_lists_an_item_whose_current_value_already_exceeds_the_target(
     measures: dict[str, tuple[int, int] | None],
 ) -> None:
@@ -460,7 +461,7 @@ def test_story_without_collection_keeps_plain_wording_and_hides_missing_charts()
     presentation = build_all(data)
     text = slide_text(presentation)
     assert not FORBIDDEN.search(text)
-    assert "※ OT-SY-24 N/A - " in text
+    assert "※ OT-SY-36 N/A - " in text
     assert "신규 에이전트 등록 이력은 등록 목록 수집 후 표시됩니다" in text
     assert "사용 지표 수집 후 표시됩니다" in text
 
@@ -491,8 +492,8 @@ def test_slides_hide_unknown_values_and_keep_readable_font_sizes(measures: dict)
         assert any(cell.startswith(code) for cell in cells)
     ops = {s.shape_id: s for s in presentation.slides[9].shapes}
     hidden = ops[38673]._element.find(".//{*}spPr/{*}noFill") is not None
-    assert hidden == ("OT-SY-24" in pending)
-    assert ops[38818].text_frame.text == ("확인 중" if "OT-SY-24" in pending else "100%")
+    assert hidden == ("OT-SY-36" in pending)
+    assert ops[38818].text_frame.text == ("확인 중" if "OT-SY-36" in pending else "100%")
 
 
 def test_creation_chart_uses_catalog_months_and_template_bar_geometry() -> None:
@@ -510,7 +511,7 @@ def test_creation_chart_uses_catalog_months_and_template_bar_geometry() -> None:
 
 def test_identity_bars_follow_measured_ratio_and_leave_no_orphan_sample_bar() -> None:
     template = {s.shape_id for s in Presentation(presentation_template_path()).slides[7].shapes}
-    presentation = build_all(synthetic({**FULL, "OE-SY-19": (0, 3), "OE-SY-17": None}))
+    presentation = build_all(synthetic({**FULL, "OE-SY-27": (0, 3), "OE-SY-25": None}))
     slide = presentation.slides[7]
     shapes = {s.shape_id: s for s in slide.shapes}
     assert shapes[32796].text_frame.text == "80%" and shapes[34623].text_frame.text == "확인 중"
@@ -523,12 +524,12 @@ def test_identity_bars_follow_measured_ratio_and_leave_no_orphan_sample_bar() ->
 
 
 def test_security_cards_pick_the_weakest_measured_controls_and_pending_when_short() -> None:
-    assert story.security_cards(synthetic(FULL)) == ["BI-SY-09", "DS-SY-05", "BI-SY-14"]
-    assert story.security_cards(synthetic(PARTIAL)) == ["BI-SY-09", "DS-SY-05", "BI-SY-14"]
-    short = synthetic({**HEALTHY, "BI-SY-14": None, "DS-SY-05": None, "BI-SY-10": None, "OT-SY-25": None,
-                       "BI-SY-11": None})
+    assert story.security_cards(synthetic(FULL)) == ["BI-SY-13", "DS-SY-08", "BI-SY-18"]
+    assert story.security_cards(synthetic(PARTIAL)) == ["BI-SY-13", "DS-SY-08", "BI-SY-18"]
+    short = synthetic({**HEALTHY, "BI-SY-18": None, "DS-SY-08": None, "BI-SY-14": None, "OT-SY-37": None,
+                       "BI-SY-15": None})
     cards = story.security_cards(short)
-    assert cards[0] == "BI-SY-09" and all(short.score(code) is None for code in cards[1:])
+    assert cards[0] == "BI-SY-13" and all(short.score(code) is None for code in cards[1:])
     assert story.card_texts(short, cards[1])["value"] == "확인 중"
 
 
@@ -543,23 +544,23 @@ def amount_deck() -> DeckData:
     """Cost attribution measured in USD (not counts) with a single billed month, as in a fresh lab run."""
     months = ("202606", "202607", "202608", "202609", "202610", "202611")
     extra = {
-        "se.OT-SY-24": metric("se.OT-SY-24", 0.9984727683561392, "ratio"),
-        "se.OT-SY-24.numerator": metric("se.OT-SY-24.numerator", 0.39734181799999996, "USD"),
-        "se.OT-SY-24.denominator": metric("se.OT-SY-24.denominator", 0.39794957919, "USD"),
+        "se.OT-SY-36": metric("se.OT-SY-36", 0.9984727683561392, "ratio"),
+        "se.OT-SY-36.numerator": metric("se.OT-SY-36.numerator", 0.39734181799999996, "USD"),
+        "se.OT-SY-36.denominator": metric("se.OT-SY-36.denominator", 0.39794957919, "USD"),
         "cost.history": metric("cost.history", ",".join(months), "series"),
         "cost.currency": metric("cost.currency", "USD", "currency"),
     }
     for month in months[:-1]:
         extra[f"cost.month.{month}.total"] = metric(f"cost.month.{month}.total", None, "USD")
     extra["cost.month.202611.total"] = metric("cost.month.202611.total", 0.39794957919, "USD")
-    return synthetic({**FULL, "OT-SY-24": (399, 400)}, collection=catalog_collection(), extra=extra)
+    return synthetic({**FULL, "OT-SY-36": (399, 400)}, collection=catalog_collection(), extra=extra)
 
 
 def test_amount_measurements_are_shown_as_currency_everywhere_never_as_raw_counts() -> None:
     data = amount_deck()
-    assert data.currency("OT-SY-24") == "USD" and data.currency("DS-SY-02") is None
-    assert data.fraction("OT-SY-24") == "$0.40/$0.40" and data.percent("OT-SY-24") == "99.8%"
-    assert data.fact("OT-SY-24") == "비용 청구 $0.40 중 $0.40 직접 귀속"
+    assert data.currency("OT-SY-36") == "USD" and data.currency("DS-SY-05") is None
+    assert data.fraction("OT-SY-36") == "$0.40/$0.40" and data.percent("OT-SY-36") == "99.8%"
+    assert data.fact("OT-SY-36") == "비용 청구 $0.40 중 $0.40 직접 귀속"
     assert story.ops_rows(data)[3][1] == "비용 청구 $0.40 중 $0.40 직접 귀속(99.8%)"
     assert any("$0.40/$0.40 (99.8%)" in row for row in story.matrix_rows(data))
     assert "$0.40" in story.insights(data)[0] and "건" not in story.insights(data)[0]
@@ -580,10 +581,10 @@ def test_amount_measurements_are_shown_as_currency_everywhere_never_as_raw_count
 
 def test_large_and_won_amounts_keep_readable_units_and_small_amount_note_disappears() -> None:
     data = amount_deck()
-    data.metrics["se.OT-SY-24.numerator"] = metric("se.OT-SY-24.numerator", 90000.0, "KRW")
-    data.metrics["se.OT-SY-24.denominator"] = metric("se.OT-SY-24.denominator", 100000.0, "KRW")
-    assert data.fraction("OT-SY-24") == "90,000원/100,000원" and not story.cost_note(data)
-    assert "원" in data.fact("OT-SY-24") and not re.search(r"\d\.\d{3,}", data.fact("OT-SY-24", short=False))
+    data.metrics["se.OT-SY-36.numerator"] = metric("se.OT-SY-36.numerator", 90000.0, "KRW")
+    data.metrics["se.OT-SY-36.denominator"] = metric("se.OT-SY-36.denominator", 100000.0, "KRW")
+    assert data.fraction("OT-SY-36") == "90,000원/100,000원" and not story.cost_note(data)
+    assert "원" in data.fact("OT-SY-36") and not re.search(r"\d\.\d{3,}", data.fact("OT-SY-36", short=False))
 
 
 MISLEADING = re.compile(
@@ -612,9 +613,9 @@ def test_labels_follow_what_each_indicator_really_measures(measures: dict) -> No
     assert not MISLEADING.search(text)
     assert data.fact("DM-SY-01") == ("역할 할당 확인 환경 확인 중" if measures.get("DM-SY-01") is None
                                      else "역할 할당이 확인된 환경 3곳 중 3곳")
-    assert data.label("BI-SY-09") == "플랫폼별 완료 평가 기록"
-    assert "에이전트 ID 청사진에 연결되지 않음" in data.long_fact("DP-SY-15") or measures["DP-SY-15"] == (3, 3)
-    assert "모델 구성" in data.fact("DS-SY-04")
+    assert data.label("BI-SY-13") == "플랫폼별 완료 평가 기록"
+    assert "에이전트 ID 청사진에 연결되지 않음" in data.long_fact("DP-SY-20") or measures["DP-SY-20"] == (3, 3)
+    assert "모델 구성" in data.fact("DS-SY-07")
 
 
 def test_agent_365_monthly_figures_are_packages_including_store_apps_not_agents() -> None:
@@ -648,31 +649,31 @@ def test_months_are_cut_in_kst_not_utc() -> None:
 
 def test_one_verdict_drives_summary_key_findings_and_control_box() -> None:
     data = synthetic(FULL, collection=catalog_collection())
-    state, code = story.control_state(data, ("DS-SY-03", "DP-SY-15", "OE-SY-16"))
-    assert (state, code) == ("partial", "DP-SY-15")
+    state, code = story.control_state(data, ("DS-SY-06", "DP-SY-20", "OE-SY-24"))
+    assert (state, code) == ("partial", "DP-SY-20")
     summary = story.summary(data)[43694]
     assert "목표(L3) 충족" in summary and "나머지 보완 필요" in summary and "청사진에 연결되지 않은 에이전트 2개" in summary
     rows = story.key_rows(data)
     assert rows[2][0].endswith("목표 충족 · 보완 필요") and rows[2][2] == "목표(80%) 충족, 나머지는 보완 필요"
     assert "L3 충족 · 청사진 연결 에이전트 8/10" in story.gap_box(data)
     healthy = synthetic(HEALTHY, collection=catalog_collection())
-    assert story.row_status(healthy, ("DS-SY-03", "DP-SY-15", "OE-SY-16")) == "양호"
+    assert story.row_status(healthy, ("DS-SY-06", "DP-SY-20", "OE-SY-24")) == "양호"
     assert "체계 확보" not in "".join(cell for row in story.key_rows(healthy) for cell in row)
 
 
 def test_security_advisory_wait_is_explained_per_subscription_in_both_cases() -> None:
-    waiting = synthetic({**FULL, "BI-SY-10": None}, collection=advisory_collection(1, 2))
-    assert waiting.pending_note("BI-SY-10") == "보안 권고 1개 구독 확인, 2개 구독 반영 대기"
-    assert waiting.pending_reason("BI-SY-10") == "Defender 보안 권고 반영 대기"
+    waiting = synthetic({**FULL, "BI-SY-14": None}, collection=advisory_collection(1, 2))
+    assert waiting.pending_note("BI-SY-14") == "보안 권고 1개 구독 확인, 2개 구독 반영 대기"
+    assert waiting.pending_reason("BI-SY-14") == "Defender 보안 권고 반영 대기"
     text = slide_text(build_all(waiting))
     assert "보안 권고 1개 구독 확인, 2개 구독 반영 대기(Defender 평가 반영 후 판정)" in text
     assert "활성화 후 판정" not in text and "Defender 보안 권고 반영 대기 후 판정" in text
-    judged = synthetic({**FULL, "BI-SY-10": (3, 3)}, collection=advisory_collection(3, 0))
+    judged = synthetic({**FULL, "BI-SY-14": (3, 3)}, collection=advisory_collection(3, 0))
     assert not judged.pending and story.security_notes(judged) == ""
     judged_text = slide_text(build_all(judged))
     assert "반영 대기" not in judged_text and "Defender 평가 반영" not in judged_text
-    unknown = synthetic({**FULL, "BI-SY-10": None}, collection=catalog_collection())
-    assert "반영 대기" in unknown.pending_note("BI-SY-10")
+    unknown = synthetic({**FULL, "BI-SY-14": None}, collection=catalog_collection())
+    assert "반영 대기" in unknown.pending_note("BI-SY-14")
 
 
 def test_cost_chart_says_no_billing_and_states_what_the_month_amount_covers() -> None:
@@ -707,7 +708,7 @@ def test_report_only_evidence_replaces_catalog_fallbacks_when_it_is_observed() -
     shapes = {s.shape_id: s for s in slide[6].shapes}
     assert [shapes[i].text_frame.text for i in (29337, 29542)] == ["4", "6"]
     assert shapes[29092].text_frame.text == "승인 매칭" and shapes[29376].text_frame.text == "2026.11"
-    assert story.security_cards(data)[0] == "BI-SY-29"
+    assert story.security_cards(data)[0] == "BI-SY-19"
     assert {s.shape_id: s for s in slide[8].shapes}[36182].text_frame.text == "50%"
 
 
@@ -737,8 +738,8 @@ def test_footnotes_explain_only_terms_used_on_the_slide_with_readable_size(measu
 
 def test_levels_and_template_labels_are_written_as_in_the_template() -> None:
     data = synthetic(FULL, collection=catalog_collection())
-    assert data.overall_label == "L3.0" and data.level("DS-SY-02") == "L1"
-    assert synthetic(PARTIAL).level("OT-SY-24") == "확인 중"
+    assert data.overall_label == "L3.0" and data.level("DS-SY-05") == "L1"
+    assert synthetic(PARTIAL).level("OT-SY-36") == "확인 중"
     text = slide_text(build_all(data))
     assert not re.search(r"\d\s?단계", text)
     for phrase in ("L1 Initial", "L2 Managed", "L3 Defined (목표)", "L4 Governed", "L5 Optimized"):

@@ -182,7 +182,7 @@ def test_monthly_matching_requires_exact_observed_cost_rows_not_historical_assum
         costs=[CostRecord(subscription_id="sub", resource_id="/sites/host", amount=2.0,
                           currency="USD", usage_date="20261120")],
         report_evidence=[CostHistoryEvidence(
-            kind="cost_history", code="OT-SY-34", source_kind="official_admin_read",
+            kind="cost_history", code="OT-SY-41", source_kind="official_admin_read",
             source_ref="azure-costmanagement-2023-03-01", scope="observed AI cost",
             observed_at=NOW, period_start=datetime(2026, 6, 1, tzinfo=UTC), period_end=NOW,
             complete=True, population_complete=True, reason=None,
@@ -214,9 +214,9 @@ def test_host_scope_removes_exclusive_evidence_but_preserves_shared_foundry_reso
         logs=[LogSetting(subscription_id="sub", resource_id="/host", enabled=True)],
         resources=[{"id": "/host", "tags": {"agent-type": "custom-agent"}}, {"id": "/shared"}],
         proposal_observations=[
-            ProposalObservation(code="BI-SY-12", subject="/host", kind="agent_host"),
-            ProposalObservation(code="BI-SY-14", subject="/host", kind="policy_resource"),
-            ProposalObservation(code="DS-SY-05", subject="/account", kind="ai_account"),
+            ProposalObservation(code="BI-SY-16", subject="/host", kind="agent_host"),
+            ProposalObservation(code="BI-SY-18", subject="/host", kind="policy_resource"),
+            ProposalObservation(code="DS-SY-08", subject="/account", kind="ai_account"),
         ],
         report_evidence=[CostHistoryEvidence(
             kind="cost_history", source_kind="official_admin_read", source_ref="cost",

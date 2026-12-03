@@ -19,57 +19,57 @@ report_options:
     security.exposure: 0.9
 # 추가 보고서 지표입니다. 36·37은 각 플랫폼 구성 요소로 26개 항목에도 반영합니다.
 report_items:
-  DM-SY-27:
+  DM-SY-02:
     title: 생성·승인 요청의 시간·ID 대사
     metric: approval.match
     limit: 별도 승인 워크플로의 전체 생성 코호트. 패키지 게시 승인·배포 --apply와 다름
-  DP-SY-28:
+  DP-SY-21:
     title: 독립 등록부와 관측 Agent ID 대사
     metric: registry.match
     limit: 승인된 조직 등록부와 명시적 ID 대조. 서비스 카탈로그 자체를 독립 등록부로 간주하지 않음
-  BI-SY-29:
+  BI-SY-19:
     title: 동일 버전의 배포 전 완료 평가 기록
     metric: evaluation.predeploy
     limit: 실제 완료 시각·배포 시각·버전 연결 필요. 프로젝트 평가 존재·생성 시각으로 대체하지 않음
-  OE-SY-30:
+  OE-SY-31:
     title: 조건부 접근의 명시적 Agent ID 대상 구성
     metric: identity.conditional_access
     limit: enabled 정책의 명시적 대상 구성만 확인. 미확인 All·속성 필터는 보류하며 실제 토큰 집행을 증명하지 않음
-  OE-SY-31:
+  OE-SY-32:
     title: 사용자 지정 감사 보존 정책 구성
     metric: audit.retention
     unit: months
     limit: 사용자 지정 정책의 최소 기간 구성. 기본·최종 유효 보존기간이나 실제 보존·수집을 뜻하지 않음
-  OT-SY-32:
+  OT-SY-39:
     title: Agent별 90일 전체 관측과 미사용 현황
     metric: usage.inactive90
     limit: 전체 관측 구간·호출 수가 확인된 Agent 단위 이력만 사용. 호스트·사용자 활동을 대신 사용하지 않음
-  OT-SY-33:
+  OT-SY-40:
     title: 고위험 민감 데이터 노출의 명시적 조치 상태
     metric: security.exposure
     limit: 승인된 실제 발견·조치 내보내기. 경보 닫힘·Defender 플랜 구성을 조치 완료로 추론하지 않음
-  OT-SY-34:
+  OT-SY-41:
     title: 월별 실제 비용·귀속 금액 기록
     metric: cost.history
     unit: series
     limit: 동일 통화·기간·범위의 청구 기록. 미관측 월·귀속 금액은 null. 환급·음수 순비용은 별도 검토
-  DP-SY-35:
+  DP-SY-22:
     title: Copilot 인벤토리 게시 시각 보유
     metric: copilot.published
     limit: API가 반환한 게시 시각 보유 비율. 배포 승인·현재 채널 응답·업무 품질을 뜻하지 않음
-  DS-SY-36:
+  DS-SY-11:
     title: Copilot 인벤토리 인증 방식 구성
     metric: copilot.authentication
-    limit: 명시적 인증 방식 구성. OE-SY-19의 Copilot 부분 지표이며 실제 로그인·토큰 검증·권한 적정성은 별도 확인
-  OE-SY-37:
+    limit: 명시적 인증 방식 구성. OE-SY-27의 Copilot 부분 지표이며 실제 로그인·토큰 검증·권한 적정성은 별도 확인
+  OE-SY-33:
     title: Copilot 인벤토리 소유자 존재
     metric: copilot.owner_presence
-    limit: ownerId 존재 관측만 확인. BI-SY-13의 Copilot 부분 지표이며 재직·스폰서 지정·업무 책임 승인은 추론하지 않음
-  DP-SY-38:
+    limit: ownerId 존재 관측만 확인. BI-SY-17의 Copilot 부분 지표이며 재직·스폰서 지정·업무 책임 승인은 추론하지 않음
+  DP-SY-23:
     title: 카탈로그 패키지의 게시 요청 승인 상태
     metric: catalog.publish_request_approval
     limit: 반환된 requestType=publish 요청의 상태. Agent 생성 업무 승인이나 전체 승인 이력이 아님
-  OE-SY-39:
+  OE-SY-34:
     title: 별도 인사 원천과 Agent 소유자 퇴사 대사
     metric: identity.departed
     limit: 승인된 인사 대사 원천 필요. 계정 비활성·로그인 없음으로 퇴사를 추론하지 않음
@@ -77,19 +77,19 @@ report_items:
 report_groups:
   T1:
     label: 설정·정책
-    codes: [DM-SY-01, DS-SY-02, DS-SY-04, DS-SY-05, DS-SY-06, DS-SY-07, BI-SY-08, BI-SY-11, BI-SY-12, BI-SY-14, OE-SY-19]
+    codes: [DM-SY-01, DS-SY-05, DS-SY-07, DS-SY-08, DS-SY-09, DS-SY-10, BI-SY-12, BI-SY-15, BI-SY-16, BI-SY-18, OE-SY-27]
   T2:
     label: 자산 메타데이터
-    codes: [BI-SY-13]
+    codes: [BI-SY-17]
   T3:
     label: 신원·권한
-    codes: [DS-SY-03, DP-SY-15, OE-SY-16, OE-SY-17]
+    codes: [DS-SY-06, DP-SY-20, OE-SY-24, OE-SY-25]
   T4:
     label: 품질·보안
-    codes: [BI-SY-09, BI-SY-10, OT-SY-25]
+    codes: [BI-SY-13, BI-SY-14, OT-SY-37]
   T5:
     label: 관측·비용
-    codes: [OE-SY-18, OE-SY-20, OE-SY-21, OE-SY-22, OT-SY-23, OT-SY-24, OT-SY-26]
+    codes: [OE-SY-26, OE-SY-28, OE-SY-29, OE-SY-30, OT-SY-35, OT-SY-36, OT-SY-38]
 workspace_retention_target_days: 90
 version_upgrade_options:
 - NoAutoUpgrade
@@ -144,7 +144,7 @@ items:
       when:
         coverage:
           eq: 0
-  DS-SY-02:
+  DS-SY-05:
     title: 데이터 정책(DLP) 적용 환경
     scope: partial
     metric: data_policy_environment_ratio
@@ -164,7 +164,7 @@ items:
       L4: 데이터 정책이 적용되는 환경 비율 90% 이상~100% 미만
       L5: 데이터 정책이 적용되는 환경 비율 100%
     rules: *coverage_rules
-  DS-SY-03:
+  DS-SY-06:
     title: Agent ID의 Blueprint 연결
     scope: in_scope
     metric: blueprint_link_ratio
@@ -211,7 +211,7 @@ items:
         coverage:
           eq: 0
     requires: entra
-  DS-SY-04:
+  DS-SY-07:
     title: 플랫폼별 모델·오케스트레이션 구성
     scope: partial
     metric: deployment_configuration_ratio
@@ -258,7 +258,7 @@ items:
       when:
         coverage:
           eq: 0
-  DS-SY-05:
+  DS-SY-08:
     connected_inventory_check: access_record
     title: 플랫폼별 접근 범위 구성
     scope: partial
@@ -269,7 +269,7 @@ items:
     limit: 외부 플랫폼은 Agent 365 접근·차단 구성 기록의 유효 값 보유만 평가하며 원본 IAM 인증·최소 권한·격리·공유 승인을 뜻하지 않음. Copilot은 인증 사용·전체 테넌트 공유 제한만 확인. 플랫폼별 서로 다른 통제·단위를 원천에 표시
     copilot_inventory_check: access
     collectors:
-    - proposal_DS-SY-05
+    - proposal_DS-SY-08
     - copilot_inventory
     complete_flags: [copilot_inventory_complete]
     complete_subscriptions:
@@ -304,7 +304,7 @@ items:
       when:
         coverage:
           eq: 0
-  DS-SY-06:
+  DS-SY-09:
     title: 도구 승인·사용자 동의 구성
     scope: partial
     metric: mcp_approval_ratio
@@ -350,7 +350,7 @@ items:
         coverage:
           eq: 0
     agent_denominator: true
-  DS-SY-07:
+  DS-SY-10:
     title: 외부 도구·Agent HTTPS 연결 구성
     scope: partial
     metric: https_endpoint_ratio
@@ -395,7 +395,7 @@ items:
         coverage:
           eq: 0
     agent_denominator: true
-  BI-SY-08:
+  BI-SY-12:
     title: 관리형 환경 적용
     scope: partial
     metric: managed_environment_ratio
@@ -415,7 +415,7 @@ items:
       L4: 관리형 환경 비율 90% 이상~100% 미만
       L5: 관리형 환경 비율 100%
     rules: *coverage_rules
-  BI-SY-09:
+  BI-SY-13:
     title: 플랫폼별 완료 평가 실행 기록
     scope: partial
     metric: evaluation_project_ratio
@@ -461,7 +461,7 @@ items:
       when:
         coverage:
           eq: 0
-  BI-SY-10:
+  BI-SY-14:
     title: 플랫폼별 보안 점검 상태
     scope: partial
     metric: healthy_recommendation_ratio
@@ -506,7 +506,7 @@ items:
       when:
         coverage:
           eq: 0
-  BI-SY-11:
+  BI-SY-15:
     title: 콘텐츠 필터 정책 연결
     scope: partial
     metric: filter_connection_ratio
@@ -515,7 +515,7 @@ items:
     evidence: deployments.raiPolicyName과 accounts/raiPolicies의 name·contentFilters.enabled 대조
     limit: 필터 실제 차단 효과·강도 승인을 뜻하지 않음
     collectors:
-    - proposal_BI-SY-11
+    - proposal_BI-SY-15
     - model_deployments
     complete_flags:
     - deployment_inventory_complete
@@ -551,7 +551,7 @@ items:
       when:
         coverage:
           eq: 0
-  BI-SY-12:
+  BI-SY-16:
     connected_inventory_check: version_record
     title: 플랫폼별 Agent 버전·게시 기록
     scope: partial
@@ -562,7 +562,7 @@ items:
     limit: 외부 패키지 version은 등록부 기록이며 원본 Agent의 코드·모델 버전·운영 배포·평가와 대사하지 않음. Copilot 초안의 게시 기록 없음은 관측된 부재. 게시 시각은 버전 고정·승인·롤백을 뜻하지 않음
     copilot_inventory_check: publishing
     collectors:
-    - proposal_DS-SY-05
+    - proposal_DS-SY-08
     - foundry_agents
     - copilot_inventory
     complete_flags: [copilot_inventory_complete]
@@ -599,7 +599,7 @@ items:
         coverage:
           eq: 0
     agent_denominator: true
-  BI-SY-13:
+  BI-SY-17:
     connected_inventory_check: owner_record
     title: 플랫폼별 Agent 책임·자산 메타데이터
     scope: partial
@@ -646,7 +646,7 @@ items:
         coverage:
           eq: 0
     agent_denominator: true
-  BI-SY-14:
+  BI-SY-18:
     title: AI 리소스 정책 평가 준수
     scope: partial
     metric: policy_compliance_ratio
@@ -655,7 +655,7 @@ items:
     evidence: PolicyResources policyStates의 resourceId·complianceState. 리소스별 모든 평가를 대조
     limit: Exempt·Unknown·평가 없음은 Compliant로 간주하지 않음
     collectors:
-    - proposal_BI-SY-14
+    - proposal_BI-SY-18
     complete_flags: []
     complete_subscriptions:
     - proposal_policy_subscriptions
@@ -689,7 +689,7 @@ items:
       when:
         coverage:
           eq: 0
-  DP-SY-15:
+  DP-SY-20:
     title: 플랫폼별 Agent ID·청사진·원본 연결
     scope: partial
     metric: agent_identity_link_ratio
@@ -740,7 +740,7 @@ items:
         coverage:
           eq: 0
     agent_denominator: true
-  OE-SY-16:
+  OE-SY-24:
     title: Agent ID 소유자·스폰서 연결
     scope: in_scope
     metric: ownership_ratio
@@ -784,7 +784,7 @@ items:
         coverage:
           eq: 0
     requires: entra
-  OE-SY-17:
+  OE-SY-25:
     title: Agent ID 앱 역할 읽기 범위
     scope: in_scope
     metric: nonprivileged_role_ratio
@@ -828,7 +828,7 @@ items:
         coverage:
           eq: 0
     requires: entra
-  OE-SY-18:
+  OE-SY-26:
     title: Agent 리소스 실행 로그 연결
     scope: partial
     metric: diagnostic_connection_ratio
@@ -871,7 +871,7 @@ items:
       when:
         coverage:
           eq: 0
-  OE-SY-19:
+  OE-SY-27:
     title: 플랫폼별 인증·권한 구성
     scope: partial
     metric: identity_configuration_ratio
@@ -881,7 +881,7 @@ items:
     limit: Azure와 Copilot의 확인 조건과 대상 단위가 다름. 타 구독·상속·데이터 평면 역할, 실제 인증 사용·로그인 성공은 포함하지 않음
     copilot_inventory_check: authentication
     collectors:
-    - proposal_OE-SY-19
+    - proposal_OE-SY-27
     - copilot_inventory
     complete_flags: [copilot_inventory_complete]
     complete_subscriptions:
@@ -916,7 +916,7 @@ items:
       when:
         coverage:
           eq: 0
-  OE-SY-20:
+  OE-SY-28:
     title: AI 리소스 활성 경보 범위
     scope: partial
     metric: alert_target_ratio
@@ -925,7 +925,7 @@ items:
     evidence: metricAlerts·scheduledQueryRules·activityLogAlerts의 enabled와 scopes를 실제 AI 리소스 ID에 대조
     limit: 경보 발생·SLO 충족·trace 유입을 뜻하지 않음
     collectors:
-    - proposal_OE-SY-20
+    - proposal_OE-SY-28
     complete_flags: []
     complete_subscriptions:
     - proposal_monitoring_complete
@@ -959,7 +959,7 @@ items:
       when:
         coverage:
           eq: 0
-  OE-SY-21:
+  OE-SY-29:
     title: AI 경보의 작업 그룹·수신자 연결
     scope: partial
     metric: action_group_ratio
@@ -968,7 +968,7 @@ items:
     evidence: 경보 actionGroupId·actionGroups와 email·SMS·webhook·armRole·Function·LogicApp·ITSM receivers
     limit: 실제 전달 성공·온콜 대응 시간·복구 시험을 뜻하지 않음
     collectors:
-    - proposal_OE-SY-20
+    - proposal_OE-SY-28
     complete_flags: []
     complete_subscriptions:
     - proposal_monitoring_complete
@@ -1002,7 +1002,7 @@ items:
       when:
         coverage:
           eq: 0
-  OE-SY-22:
+  OE-SY-30:
     title: 플랫폼별 지역·보존 구성 정보
     scope: partial
     metric: location_retention_ratio
@@ -1048,7 +1048,7 @@ items:
       when:
         coverage:
           eq: 0
-  OT-SY-23:
+  OT-SY-35:
     title: AI 리소스 사용량 관측 범위
     scope: partial
     metric: metric_observation_ratio
@@ -1091,7 +1091,7 @@ items:
       when:
         coverage:
           eq: 0
-  OT-SY-24:
+  OT-SY-36:
     title: AI 비용의 단일 Agent 귀속
     scope: partial
     metric: cost_attribution_ratio
@@ -1135,7 +1135,7 @@ items:
         coverage:
           eq: 0
     agent_denominator: true
-  OT-SY-25:
+  OT-SY-37:
     title: AI 민감 데이터 노출 점검 구성
     scope: partial
     metric: sensitive_data_protection_ratio
@@ -1179,7 +1179,7 @@ items:
       when:
         coverage:
           eq: 0
-  OT-SY-26:
+  OT-SY-38:
     title: 구독 예산·실제·예측 경보 구성
     scope: partial
     metric: budget_configuration_ratio

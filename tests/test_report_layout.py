@@ -5,6 +5,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from lxml import etree
 from openpyxl import Workbook, load_workbook
 from openpyxl.comments import Comment
+from openpyxl.styles import Border, Side
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from easm_agent.models import Collection
@@ -72,6 +73,30 @@ def test_platform_columns_move_values_comments_validations_and_formulas():
     assert moved["other"]["A1"].value == "=SUM('1a_플랫폼 기준'!G5:G11)"
     assert moved["other"]["A2"].value == "1a_플랫폼 기준!I14"
     assert "A1:Q1" in {str(area) for area in sheet.merged_cells.ranges}
+
+
+def test_platform_validation_merged_rows_keep_borders_after_column_move():
+    book = Workbook()
+    sheet = book.active
+    sheet.title = PLATFORM_SHEET
+    side = Side(style="thin")
+    for row in range(17, 22):
+        sheet[f"D{row}"].border = Border(left=side, right=side, top=side, bottom=side)
+        sheet.merge_cells(f"D{row}:I{row}")
+    stream = BytesIO()
+    book.save(stream)
+    with ZipFile(stream) as archive:
+        parts = {name: archive.read(name) for name in archive.namelist()}
+
+    reorder_platform_parts(parts)
+
+    main = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    root = etree.fromstring(parts["xl/worksheets/sheet1.xml"])
+    for row in range(17, 22):
+        expected = root.find(f".//{main}c[@r='E{row}']").get("s")
+        for column in "GHJ":
+            cell = root.find(f".//{main}c[@r='{column}{row}']")
+            assert cell is not None and cell.get("s") == expected
 
 
 def test_report_names_share_actual_kst_collection_date():

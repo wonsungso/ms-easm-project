@@ -14,10 +14,16 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from openpyxl import load_workbook
-
+from easm_agent.assessment_codes import CURRENT_TO_LEGACY, LEGACY_TO_CURRENT
 from easm_agent.models import load_criteria
 from easm_agent.proposals import DOMAINS, PRODUCTS
+from easm_agent.report_integrated import (
+    grade_is_metric_only,
+    prepare_assessment_template,
+    save_integrated_package,
+    system_rows,
+)
+from easm_agent.report_system_layout import canonical_workbook
 from easm_agent.report_template import format_assessment_workbook
 from scripts.assessment_descriptions import ITEM_DETAILS
 
@@ -72,20 +78,29 @@ def merge_assessment(source: Path, output: Path) -> dict[str, str | int]:
     if source.resolve() == output.resolve():
         raise ValueError("원본 덮어쓰기는 허용하지 않습니다.")
     raw = source.read_bytes()
-    book = load_workbook(BytesIO(raw), read_only=True)
+    book = canonical_workbook(raw, keep_links=False, rich_text=True)
     if "3_SE 판정" in book.sheetnames:
         sheet = book["3_SE 판정"]
-        criteria = load_criteria()["items"]
-        rows = {sheet.cell(row, 1).value: row for row in range(5, 31)}
-        if rows.keys() != criteria.keys() or any(
-            [sheet.cell(rows[code], column).value for column in range(16, 21)]
-            != list(config["levels"].values()) for code, config in criteria.items()
+        criteria = load_criteria()
+        definitions = criteria["items"]
+        rows = system_rows(book)
+        if rows.keys() not in (definitions.keys(), ITEM_DETAILS.keys()) or any(
+            (not grade_is_metric_only(book, row) if definition.get("classification") == "metric_only" else
+             [sheet.cell(row, column).value for column in range(16, 21)] != list(definition["levels"].values()))
+            for code, row in rows.items()
+            for definition in (definitions[code],)
         ):
-            raise ValueError("통합 템플릿의 SY 26개 코드·등급 기준이 현재 criteria.yaml과 다릅니다.")
-        book.close()
+            book.close()
+            raise ValueError("통합 템플릿의 System Evidence 코드·등급 기준이 criteria.yaml과 다릅니다.")
         output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_bytes(raw)
-        return {"merged_proposals": len(criteria), "source_sha256": hashlib.sha256(raw).hexdigest()}
+        if rows.keys() == definitions.keys():
+            output.write_bytes(raw)
+        else:
+            prepare_assessment_template(book, criteria)
+            book.save(output)
+            save_integrated_package(output, raw, reorder_platform=False)
+        book.close()
+        return {"merged_proposals": len(definitions), "source_sha256": hashlib.sha256(raw).hexdigest()}
     book.close()
     with ZipFile(BytesIO(raw)) as archive:
         if SOURCE_SHEET not in archive.read("xl/workbook.xml").decode("utf-8"):
@@ -146,7 +161,11 @@ def review_parts(archive: ZipFile, patched: dict[str, bytes]) -> dict[str, bytes
     root = ET.fromstring(raw)
     data = root.find(f"{Q}sheetData")
 
-    criteria = load_criteria()["items"]
+    definitions = load_criteria()["items"]
+    criteria = {legacy: definitions[current] for legacy, current in LEGACY_TO_CURRENT.items() if current in ITEM_DETAILS}
+
+    def legacy_text(value: str) -> str:
+        return re.sub(r"[A-Z]{2}-SY-\d{2}", lambda match: CURRENT_TO_LEGACY.get(match[0], match[0]), value)
     groups: dict[tuple[str, str], list[int]] = {}
     seen = set()
     for row in data.findall(f"{Q}row"):
@@ -157,17 +176,18 @@ def review_parts(archive: ZipFile, patched: dict[str, bytes]) -> dict[str, bytes
             perspective = value(row.find(f"{Q}c[@r='E{number}']"))
             groups.setdefault((domain, perspective), []).append(number)
             if code in criteria:
-                if code not in ITEM_DETAILS:
+                current = LEGACY_TO_CURRENT[code]
+                if current not in ITEM_DETAILS:
                     raise ValueError(f"수집 항목 설명이 없습니다: {code}")
-                replace_question(row, criteria[code]["title"], ITEM_DETAILS[code])
+                replace_question(row, criteria[code]["title"], legacy_text(ITEM_DETAILS[current]))
         if code not in criteria:
             continue
         seen.add(code)
-        replace_text(row, "L", criteria[code]["evidence"])
+        replace_text(row, "L", legacy_text(criteria[code]["evidence"]))
         for column, text in zip("GHIJK", criteria[code]["levels"].values(), strict=True):
             replace_text(row, column, text)
-        if code in DOMAINS:
-            replace_text(row, "L", criteria[code]["evidence"])
+        if LEGACY_TO_CURRENT[code] in DOMAINS:
+            replace_text(row, "L", legacy_text(criteria[code]["evidence"]))
             memo = row.find(f"{Q}c[@r='N{number}']")
             if value(memo) == "초안 - 점수 산정 제외":
                 replace_text(row, "N", "")
@@ -218,7 +238,7 @@ def review_parts(archive: ZipFile, patched: dict[str, bytes]) -> dict[str, bytes
             number = row.get("r")
             code = value(row.find(f"{Q}c[@r='B{number}']"))
             if code in criteria and value(row.find(f"{Q}c[@r='C{number}']")) == domain:
-                product = PRODUCTS.get(code) or criteria[code].get("product") or (
+                product = PRODUCTS.get(LEGACY_TO_CURRENT[code]) or criteria[code].get("product") or (
                     "Microsoft Entra Agent ID" if criteria[code].get("requires") else "Azure API"
                 )
                 summaries.append(f"▸ {code} {criteria[code]['title']}\n  [{product}]")

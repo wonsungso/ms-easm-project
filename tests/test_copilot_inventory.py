@@ -665,7 +665,7 @@ def test_agent365_registry_is_opt_in_minimized_and_preserves_failures(
         failure = next(row for row in result.issues if row.collector == "agent365_registry")
         assert failure.reason == reason
         assert next(row for row in result.agent365_crosschecks
-                    if row.se_code == "DS-SY-03").reason == reason
+                    if row.se_code == "DS-SY-06").reason == reason
         refs = failure.evidence_refs
     assert refs
     text = Path(refs[0]).read_text(encoding="utf-8")
@@ -802,7 +802,7 @@ def test_copilot_only_reports_without_azure_authentication_or_subscriptions(
     assert len(data.copilot_agents) == 2
     assert "inventory_complete" not in data.facts and "agent_inventory_complete" not in data.facts
     assert "entra_requested" not in data.facts
-    assert len(findings) == 26 and all(row.metric_value is None for row in findings)
+    assert len(findings) == 41 and all(row.metric_value is None for row in findings)
     assert all(row.measurement.denominator is None for row in findings)
     assert data.evidence_sources
     assert Path(data.facts["evidence_directory"]).is_dir()

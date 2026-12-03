@@ -11,6 +11,7 @@ from openpyxl import load_workbook
 from openpyxl.cell.rich_text import CellRichText, TextBlock
 
 from easm_agent.models import load_criteria
+from easm_agent.report_system_layout import canonical_workbook
 from scripts.assessment_descriptions import ITEM_DETAILS
 from scripts.merge_assessment import (
     ROOT,
@@ -72,12 +73,14 @@ def test_delivered_workbook_preserves_user_formatting_and_is_idempotent(tmp_path
 
 
 def test_delivered_criteria_and_scoring_include_every_system_evidence() -> None:
-    book = load_workbook(LEGACY_TEMPLATE)
+    book = canonical_workbook(LEGACY_TEMPLATE)
     sheet = book[SOURCE_SHEET]
     rows = {row[1].value: row for row in sheet if "-SY-" in str(row[1].value)}
     assert len(rows) == 26
-    for code, config in load_criteria()["items"].items():
-        assert [rows[code][i].value for i in range(6, 11)] == list(config["levels"].values())
+    criteria = load_criteria()["items"]
+    for code, row in rows.items():
+        config = criteria[code]
+        assert [row[i].value for i in range(6, 11)] == list(config["levels"].values())
     formulas = [cell.value for row in book.worksheets[4].iter_rows(min_row=64, max_row=69) for cell in row if cell.data_type == "f"]
     for row in rows.values():
         assert sum(f"'{SOURCE_SHEET}'!M{row[1].row}" in formula for formula in formulas) == 1
@@ -92,19 +95,19 @@ def test_delivered_criteria_and_scoring_include_every_system_evidence() -> None:
         }
     assert str(sheet.data_validations.dataValidation[0].sqref) == "M5:M84"
     assert "N/A" in sheet.data_validations.dataValidation[0].formula1
-    assert rows.keys() == load_criteria()["items"].keys()
-    assert "실행 로그" in rows["OE-SY-18"][5].value
-    assert "관리 ID" in rows["OE-SY-19"][5].value
+    assert rows.keys() == ITEM_DETAILS.keys()
+    assert "실행 로그" in rows["OE-SY-26"][5].value
+    assert "관리 ID" in rows["OE-SY-27"][5].value
     assert "조건부 접근" not in str(book.worksheets[1]["H8"].value)
 
 
 def test_only_implemented_evidence_has_bold_titles_and_bullet_descriptions() -> None:
-    book = load_workbook(LEGACY_TEMPLATE, rich_text=True)
+    book = canonical_workbook(LEGACY_TEMPLATE, rich_text=True)
     sheet = book[SOURCE_SHEET]
     rows = {row[1].value: row for row in sheet.iter_rows(min_row=5) if row[1].value}
     assert len(rows) == 80
     assert len(ITEM_DETAILS) == 26
-    assert ITEM_DETAILS.keys() == load_criteria()["items"].keys()
+    assert ITEM_DETAILS.keys() <= load_criteria()["items"].keys()
     for code, row in rows.items():
         content = row[5].value
         if code not in ITEM_DETAILS:
@@ -128,5 +131,5 @@ def test_integrated_template_is_validated_without_reformatting(tmp_path: Path) -
     source = ROOT / "docs" / "assessment-result-template.xlsx"
     target = tmp_path / "integrated.xlsx"
     result = merge_assessment(source, target)
-    assert result["merged_proposals"] == 26
+    assert result["merged_proposals"] == 41
     assert source.read_bytes() == target.read_bytes()
