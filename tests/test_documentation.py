@@ -234,7 +234,9 @@ def test_consolidated_document_links_and_collapsed_demo_are_preserved() -> None:
     for path in entry_points:
         assert "docs/pptx-skill.md)" in path.read_text(encoding="utf-8")
     readme = (root / "README.md").read_text(encoding="utf-8")
-    assert readme.count("<details>") == 3
+    assert readme.count("<details>") == readme.count("</details>")
+    assert "<details>\n<summary>개발용 데모 실행</summary>" in readme
+    assert re.search(r"<details>\s*<summary>41개 점검 항목[^<]*</summary>\s*\| 코드 \|", readme)
     assert "<details open" not in readme
     assert "수집은 나중에 수동 실행" in readme
     assert "raw-data-<타임스탬프>.json" in readme

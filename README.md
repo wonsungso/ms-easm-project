@@ -393,9 +393,13 @@ bash setup.sh cleanup-apply  # 진단 앱·SP·해당 역할 할당 삭제, 미�
 기준은 [criteria.yaml](config/criteria.yaml), 계산·한계는 [점검표](docs/checklist.md)를 따릅니다. 앱·도구·미귀속 패키지는 Agent로 채점하지 않습니다.
 
 - 단계별 번호: Demand `01~04`, Design `05~11`, Build `12~19`, Deploy `20~23`, Operate `24~34`, Optimize `35~41`. 단계 평균에는 판정된 항목만 반영하며 판정 수와 전체 문항 수를 나란히 표시합니다.
-- 충족률: 0% L1, 0% 초과~80% 미만 L2, 80~90% 미만 L3, 90~100% 미만 L4, 100% L5. ✅는 구현 여부이며 미조회·빈 분모는 `null`입니다.
+- 충족률: **L1** 0%, **L2** 0% 초과 및 80% 미만, **L3** 80% 이상 및 90% 미만, **L4** 90% 이상 및 100% 미만, **L5** 100%.
+- ✅는 수집 구현 여부입니다. 미조회·빈 분모는 `null`이며 점수 평균에서 제외합니다.
 - OE-SY-26은 동일 테넌트의 완료된 두 스냅샷을 비교합니다. 최초에는 목록을 두 번 읽고, 기준은 `evidence_dir` 상위 `registry-snapshots`에 보존합니다. 불완전 목록은 기존 기준을 덮어쓰지 않습니다.
 - DLP·환경은 별도 관리자 신원으로 읽습니다. 통합 명령은 자동 내보내며, 일반 `collect`에는 증적 파일을 전달합니다.
+
+<details>
+<summary>41개 점검 항목과 수집 방법 펼치기</summary>
 
 | 코드 | 영역 | 점검 내용 | 수집 방법 | 수집 |
 | --- | --- | --- | --- | --- |
@@ -441,44 +445,28 @@ bash setup.sh cleanup-apply  # 진단 앱·SP·해당 역할 할당 삭제, 미�
 | [OT-SY-40](docs/checklist.md#ot-sy-40) | 6. Optimize | 등록 Agent 30일 예외 지표 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
 | [OT-SY-41](docs/checklist.md#ot-sy-41) | 6. Optimize | 등록 Agent 30일 실행 시간 집계 기록 | Agent 365 → Registry → Agent 상세·API 스냅샷 | ✅ |
 
-41개 모두 API 구성·기록의 자동 수집 판정 대상입니다. Bedrock·Snowflake 전용 항목은 해당 플랫폼의 등록 패키지만 분모로 사용합니다. 미제공 필드·조회 실패·빈 분모는 `null`과 사유로 남기고, 판정 평균에서 제외합니다. 별도 첨부 자료는 [참고 분석](docs/api-notes.md#추가-보고서-증적)에만 사용합니다.
+</details>
+
+41개 모두 API 구성·기록의 자동 수집 판정 대상입니다. Bedrock·Snowflake 전용 항목은 해당 플랫폼의 등록 패키지만 분모로 사용합니다. 미확인 값은 사유와 함께 기록합니다. 별도 첨부 자료는 [참고 분석](docs/api-notes.md#추가-보고서-증적)에만 사용합니다.
 
 ## Agent 365 수집 항목
 
-**Agent 365의 Graph 조회 필드**입니다. 프로젝트 전체 수집 범위와는 다르며, 필드가 제공되지 않으면 `null`입니다. 예시값은 가상 값입니다.
+Graph에서 조회 가능한 **등록 패키지**가 대상입니다. 미제공 필드는 `null`로 기록하며, 미등록 Agent 발견을 보장하지 않습니다. Foundry·Azure·Power Platform·Entra의 별도 API 범위는 [지원 플랫폼](#지원-agent-플랫폼)을 참고하세요.
 
-| 수집 경로 | 대상·범위 |
-| --- | --- |
-| Agent 365 등록부 공통 조회 | MS·이기종 등록 패키지의 공통 필드. 플랫폼별 제공 여부는 다름 |
-| Agent 365 연결 정의 추가 추출 | Bedrock·Snowflake 연결 메타데이터만 선별. 원본 서비스 전체 설정은 아님 |
-| MS 플랫폼별 별도 API 수집 | Foundry·Azure·Power Platform·Entra의 모델·도구·평가·인증·운영 구성. 아래 표에서는 제외 |
+### 등록부 공통 필드
 
-**이기종 전용 필드는 응답 구조의 차이이며, MS보다 더 많은 정보를 수집한다는 뜻이 아닙니다.** 전체 범위는 [지원 플랫폼](#지원-agent-플랫폼)을 참고하세요.
+- **식별·버전:** 패키지·Entra Agent·매니페스트·앱 ID, 이름, 플랫폼, 패키지 유형·버전, 생성·수정 시각
+- **관리·배포:** 소유자 수, 허용·배포·공유 대상 수, 차단 상태, 요청 유형·상태, 거버넌스 유형
+- **분류·설명:** 지원 호스트, 요소·MCP·Skill 유형, 업무 분류, 민감도, 짧은 설명 존재 여부
+- **활동·증적:** 30일 사용자·세션·실행 시간·예외 지표, 마지막 사용 시각, 조회 상태·원천·누락 사유
 
-| 적용 대상 | 정보 구분 | 수집하도록 구현된 항목 | 예시값 |
-| --- | --- | --- | --- |
-| Agent 365 등록부 공통 조회 | 기본 식별 | 패키지·Entra Agent·매니페스트·앱 ID, 이름, 플랫폼 | `<package-id>`, `고객지원 Agent`, `Copilot Studio` |
-| Agent 365 등록부 공통 조회 | 유형·버전 | 패키지 유형, 패키지 버전, 매니페스트 버전 | `custom`, `1.2.3`, `2.0` |
-| Agent 365 등록부 공통 조회 | 생성·변경 | 생성 시각, 마지막 수정 시각 | `2026-01-15T00:00:00Z`, `2026-02-01T03:00:00Z` |
-| Agent 365 등록부 공통 조회 | 접근·배포 | `availableTo`, `deployedTo`, `isBlocked` | `allowedForSome`, `acquiredForSome`, `false` |
-| Agent 365 등록부 공통 조회 | 요청·관리 상태 | 요청 유형, 요청 상태, 거버넌스 유형 | `publish`, `pending`, `Unmanaged` |
-| Agent 365 등록부 공통 조회 | 소유자 | 소유자 수 | `owner_count=2` |
-| Agent 365 등록부 공통 조회 | 허용·배포·공유 대상 | 각 대상 목록의 전체·사용자·그룹 수 | 전체 `3`, 사용자 `2`, 그룹 `1` |
-| Agent 365 등록부 공통 조회 | 호스트·요소 분류 | 지원 호스트, 요소 유형, MCP/Skill 유형 | 별도 예: `teams`, `AgentMetadatas`, `AgentConnectors`, `AgentSkills` |
-| Agent 365 등록부 공통 조회 | 분류·민감도 | 분류 목록·개수, 민감도 문자열·존재 여부 | `["Development"]`, `1`, `general`, `true` |
-| Agent 365 등록부 공통 조회 | 설명 | 짧은 설명 존재 여부 | `description_present=true` |
-| Agent 365 등록부 공통 조회 | 활동 관련 응답 필드 | 30일 사용자·세션·실행 시간·예외, 마지막 사용 시각 | 사용자 `12`, 세션 `40`, 실행 `1.5`시간, 예외 `2` |
-| Agent 365 등록부 공통 조회 | 필드 제공 현황 | 존재·빈 값·미제공·제외 상태 | `present`, `empty`, `not_found`, `content_excluded`, `projected_only` |
-| Agent 365 등록부 공통 조회 | 수집 신뢰도·증적 | 완료·완전성, 원천, 증적 참조, 누락·오류 사유 | 완료 `true`, 원천 `detail`, `evidence:<sha256>`, `permission_denied` |
-| 연결 정의 추가 추출(Bedrock,Snowflake) | 원본 연결 식별 | 원본 Agent ID·연결 ID의 SHA256 | `<64자리 SHA256>` |
-| 연결 정의 추가 추출(Bedrock,Snowflake) | 원본 구성 | 모델 식별자, 지역, Agent 하위 유형 | Bedrock 예: `amazon.nova-lite-v1:0`, `ap-northeast-1`, `AWS.AgentCore.Harness` |
-| 연결 정의 추가 추출(Bedrock,Snowflake) | 원본 수명주기 | 게시·원본 상태, 버전, 생성·수정 시각 | `Published`, `Active`, `2`, `2026-02-01T03:00:00Z` |
-| 연결 정의 추가 추출(Bedrock,Snowflake) | 등록 경로 | 등록 유형·공급자·원본 저장소 | `ConnectedPlatform`, `AWSBedrock` / `SnowflakeAI` |
-| 연결 정의 추가 추출(Bedrock,Snowflake) | 원본 식별자 집합 | Agent·Runtime·Engine·Project·Database·Schema 식별자의 SHA256 | `identifiers_sha256["mac.agentRuntimeId"]="<SHA256>"` |
-| 연결 정의 추가 추출(Bedrock,Snowflake) | 내용 존재 여부 | 원본 ID·관리 주체·지침·설명·위치·URL의 존재 여부 | `Instructions_present=true`, `ManagedBy_present=null` |
-| 연결 정의 추가 추출(Bedrock,Snowflake) | 엔드포인트 | 엔드포인트별 HTTPS 사용 및 URL 내 인증정보 부재 여부 | `endpoint_https=[true, false]` |
+### Bedrock·Snowflake 연결 정의
 
-조회 가능한 등록 패키지만 대상이며, 미등록 Agent 발견·모든 필드 제공을 보장하지 않습니다. 상세 한계는 [API 참고](docs/api-notes.md#이기종-agent)를 따릅니다.
+- **원본 대조:** Agent·연결·런타임·엔진·프로젝트·DB·스키마 식별자는 제공되는 경우 SHA256으로 보존합니다.
+- **구성·상태:** 모델·리전·하위 유형, 원본 게시·버전·생성·수정 정보, 등록 경로를 확인합니다.
+- **내용·연결:** 지침·설명·관리 주체·위치·URL의 존재 여부, HTTPS 사용 여부만 선별합니다. 지침이나 URL 원문은 보존하지 않습니다.
+
+연결 정의는 **원본 서비스 전체 설정이 아닙니다**. 플랫폼별 필드와 수집 한계는 [API 참고](docs/api-notes.md#이기종-agent)에 정리했습니다.
 
 ## 개발 참고
 
