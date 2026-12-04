@@ -100,7 +100,7 @@ def test_default_template_preserves_manual_structure_without_publishing_live_res
     grades = system_rows(book)
     assert list(grades) == expected
     assert [book[RAW].cell(row, 1).value for row in range(5, 46)] == expected
-    assert all(book[RAW].cell(row, column).value is None for row in range(5, 46) for column in (6, 12))
+    assert all(book[RAW].cell(row, column).value is None for row in range(5, 46) for column in (6, 7))
     assert all(book[GRADES].cell(row, 21).value is None for row in grades.values())
     assert len([
         row for row in book[PROCESS] if re.fullmatch(r"[A-Z]{2}-(?:PR|PE|DA|TE)-\d+", str(row[2].value))
@@ -154,7 +154,11 @@ def test_current_workbook_preserves_reference_metrics_and_graded_totals(tmp_path
     assert cached[MATRIX]["D7"].value == "측정 대상"
     assert cached["8_수집결과 근거"]["D3"].value == "수집 항목"
     assert cached[RAW].max_row == 45
-    assert (cached[RAW]["F4"].value, cached[RAW]["L4"].value) == ("분자 값", "분모 값")
+    assert all(
+        book[RAW].cell(row, column).border.bottom.style == "thin"
+        for row in range(5, 46) for column in range(1, 13)
+    )
+    assert [cached[RAW][f"{column}4"].value for column in "EFGH"] == ["분자/분모 정의", "분자 값", "분모 값", "단위"]
     for index, (code, row) in enumerate(grades.items()):
         raw_row = row
         assert cached[RAW].cell(raw_row, 1).value == code
@@ -162,16 +166,17 @@ def test_current_workbook_preserves_reference_metrics_and_graded_totals(tmp_path
         assert name == cached[MATRIX].cell(row + 3, 2).value == cached[GRADES].cell(row, 4).value
         assert (scope.cell(57 + index, 2).value, scope.cell(57 + index, 3).value) == (code, name)
         if cached[GRADES].cell(row, 26).value != "metric_only":
-            assert f"분모: {cached[MATRIX].cell(row + 3, 4).value}" == cached[RAW].cell(raw_row, 13).value
-            assert cached[RAW].cell(raw_row, 5).value.startswith("분자: ")
-            assert cached[RAW].cell(raw_row, 11).value not in (None, name, "수집 전")
-    access = cached[RAW].cell(grades["DS-SY-08"], 8).value.splitlines()
+            numerator, denominator = cached[RAW].cell(raw_row, 5).value.splitlines()
+            assert numerator.startswith("분자: ")
+            assert denominator == f"분모: {cached[MATRIX].cell(row + 3, 4).value}"
+            assert cached[RAW].cell(raw_row, 12).value not in (None, name, "수집 전")
+    access = cached[RAW].cell(grades["DS-SY-08"], 9).value.splitlines()
     assert len(access) == 5
     assert access[0].startswith("Copilot Studio:") and "Authentication" in access[0]
     assert access[1].startswith("Agent Builder:") and "인벤토리 API" in access[1]
     assert "Networking" in access[2]
     assert all("Agent 365 Graph → 허용 대상·차단 여부" in line for line in access[3:])
-    assert "Agent 365" not in cached[RAW].cell(grades["OT-SY-36"], 8).value
+    assert "Agent 365" not in cached[RAW].cell(grades["OT-SY-36"], 9).value
     for name, first, last in ((RAW, 5, 45), (MATRIX, 8, 48), (GRADES, 5, 45), ("2a_월별 추이", 5, 10)):
         assert len({book[name].row_dimensions[row].height for row in range(first, last + 1)}) == 1
     for row, style in ((5, "thin"), (8, "medium"), (9, "thin"), (15, "medium")):
@@ -179,10 +184,10 @@ def test_current_workbook_preserves_reference_metrics_and_graded_totals(tmp_path
         assert book[MATRIX].cell(row + 3, 2).border.bottom.style == style
     assert not any(cached[MATRIX].cell(row, 1).value == "코드" for row in range(8, 80))
     grade, metric = grades["DM-SY-03"], grades["OE-SY-33"]
-    assert [cached[RAW][cell].value for cell in (f"F{grade}", f"L{grade}", f"F{metric}", f"L{metric}")] == [4, 5, 0, 1]
+    assert [cached[RAW][cell].value for cell in (f"F{grade}", f"G{grade}", f"F{metric}", f"G{metric}")] == [4, 5, 0, 1]
     assert cached[MATRIX][f"M{grade + 3}"].value == 5
     assert cached[MATRIX][f"N{grade + 3}"].value == 4
-    assert f"'{RAW}'!L{grade}" in book[MATRIX][f"M{grade + 3}"].value
+    assert f"'{RAW}'!G{grade}" in book[MATRIX][f"M{grade + 3}"].value
     assert f"'{RAW}'!F{grade}" in book[MATRIX][f"N{grade + 3}"].value
     assert cached[GRADES][f"K{grade}"].value == 3
     assert cached[GRADES][f"K{metric}"].value == METRIC_ONLY
@@ -197,13 +202,13 @@ def test_current_workbook_preserves_reference_metrics_and_graded_totals(tmp_path
     assert book["7_보고서 산출"]["C137"].value.startswith("OT-SY-41 ")
     assert cached["7a_보고서 산출(범위·신뢰도)"]["B97"].value == "OT-SY-41"
     canonical, layout = open_system_workbook(path)
-    assert layout == "single"
+    assert layout == "adjacent"
     table = build_report_values(canonical).export(layout=layout)["system_table"]
     assert len(table) == 41
     assert (table[20]["row"], table[20]["column"]) == (21, 0)
     assert (table[21]["row"], table[21]["column"]) == (1, 3)
     assert table[-1]["excel_refs"][0] == f"{GRADES}!A{grades['OT-SY-41']}"
-    assert table[-1]["measurement_refs"][-1] == f"{RAW}!L45"
+    assert table[-1]["measurement_refs"][-1] == f"{RAW}!G45"
 
 
 def test_manual_inputs_match_codes_across_legacy_and_current_templates(tmp_path: Path) -> None:
@@ -414,7 +419,9 @@ def test_observed_zero_and_unavailable_have_distinct_inputs_scores_and_audit(tmp
         sheet.title for sheet in book
         if any(view.tabSelected for view in sheet.views.sheetView)
     ] == [GUIDE]
-    source = load_workbook(assessment_template_path())
+    from easm_agent.report_system_layout import canonical_workbook
+
+    source = canonical_workbook(assessment_template_path())
     assert book[RAW]["F5"].value == 0 and book[RAW]["F6"].value == 2
     assert book[RAW]["F7"].value is None and book[RAW]["F8"].value is None
     assert book[RAW]["F7"].comment is None
@@ -1057,8 +1064,8 @@ def test_registry_summary_labels_and_source_notes_follow_saved_criteria(tmp_path
         measurement=AssessmentMeasurement(numerator=1, denominator=1, complete=True),
     )], path)
     book = load_workbook(path)
-    assert "관리 목록" in book[RAW]["K5"].value
-    assert book[RAW]["K5"].comment.text == "Agent 365 등록부 API 기준"
+    assert "관리 목록" in book[RAW]["L5"].value
+    assert book[RAW]["L5"].comment.text == "Agent 365 등록부 API 기준"
     assert "공통 등록부" in book["1_진단 개요"]["D29"].value
     assert "DM-SY-01" not in book["1_진단 개요"]["D24"].value
     assert "BI-SY-14" not in book["1_진단 개요"]["D27"].value

@@ -290,8 +290,7 @@ python3 -m scripts.collect_assessment --require-complete
 | 문서·인용 | `5_문서 실사`, `6_인터뷰 기록` |
 | 수집 증적 | 뒤에 추가되는 `8_수집결과 근거`, `8a_수집 Raw 데이터`, `8b_수집이슈 Raw 데이터`, `8c_필드누락사유` |
 
-- **API 원천:** `2_SE 원천데이터`는 항목당 1행입니다. 분자(E열 정의, F열 값)와 분모(L열 값, M열 정의)를 같은 행에 보존합니다. `2c_수집 매트릭스`의 M:N은 원천의 분모·분자를 참조합니다. K열은 항목 설명, 셀 메모는 수집 상태입니다.
-- **플랫폼별 확인 절차:** `2_SE 원천데이터` H열과 [점검 가이드](docs/checklist.md)에 Copilot Studio, Agent Builder, MS Foundry, Amazon Bedrock, Snowflake 경로를 각각 표시합니다. 해당 실행의 적용 여부는 수집 매트릭스를 확인하세요.
+- **플랫폼별 확인 절차:** `2_SE 원천데이터` I열과 [점검 가이드](docs/checklist.md)에 Copilot Studio, Agent Builder, MS Foundry, Amazon Bedrock, Snowflake 경로를 각각 표시합니다. 해당 실행의 적용 여부는 수집 매트릭스를 확인하세요.
 - **조회 실패:** `2c_수집 매트릭스` Q:R은 `X` 플랫폼과 원인만 표시합니다. `미대상`과 `△`는 플랫폼 열에서 확인합니다. [점검 항목별 확인 가이드](docs/checklist.md)에서 해당 코드의 클릭 경로와 화면을 확인하세요.
 
 1. 해당 실행의 Excel을 내려받아 로컬 Excel에서 엽니다.

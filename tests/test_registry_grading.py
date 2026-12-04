@@ -161,9 +161,9 @@ def test_report_uses_current_labels_api_time_and_real_platform_breakdown(tmp_pat
     write_workbook(data, findings, path)
     book = load_workbook(path)
     assert book[RAW]["D5"].value == config["items"]["DM-SY-01"]["title"]
-    assert book[RAW]["F5"].value == book[RAW]["L5"].value == 2
-    assert book[RAW]["I5"].value == NOW.replace(tzinfo=None) + timedelta(hours=9)
-    assert "Agent 365" in book[RAW]["H5"].value and "Power Platform" not in book[RAW]["H5"].value
+    assert book[RAW]["F5"].value == book[RAW]["G5"].value == 2
+    assert book[RAW]["J5"].value == NOW.replace(tzinfo=None) + timedelta(hours=9)
+    assert "Agent 365" in book[RAW]["I5"].value and "Power Platform" not in book[RAW]["I5"].value
     assert book[MATRIX]["E8"].value == "미대상" and book[MATRIX]["G8"].value == book[MATRIX]["I8"].value == "○"
     assert "환경 공통" not in book[MATRIX]["Q8"].value
     metrics = metrics_by_key(data, findings, "live")

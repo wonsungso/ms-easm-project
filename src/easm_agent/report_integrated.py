@@ -479,7 +479,7 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
         if raw[f"K{row}"].value == "not_found - 아직 수집하지 않음":
             raw[f"K{row}"] = "수집 전"
         raw[f"I{row}"].number_format = EXTRACTED_FORMAT
-        bottom = MEDIUM if offset == 1 else THIN
+        bottom = MEDIUM if offset == 1 and len(definitions) <= 26 else THIN
         for column in "ABCDEFGHIJK":
             cell = raw[f"{column}{row}"]
             cell.border = Border(

@@ -10,7 +10,7 @@
 - 승인된 읽기 권한으로 같은 모집단·기간을 확인합니다. 확인일(KST), 코드, 플랫폼, 대상 범위, 분자·분모와 근거를 기록합니다. 화면 미표시·권한 부족을 0으로 기록하지 않습니다.
 - 같은 판정 조건으로 확인하고 수동 반영을 승인받은 경우에만 매트릭스에 `△`, `3_SE 판정` J열에 승인된 점수를 입력합니다. API 원천은 수정하지 않습니다. 다른 제품의 유사 통제는 참고로만 기록하고 `미대상`을 유지합니다.
 - **화면 읽는 법:** 항목마다 전용 이미지 1장을 제공합니다. 빨간 네모는 해당 항목의 메뉴 또는 조회 위치만 표시합니다. 같은 포털 화면을 사용하더라도 필요한 부분만 잘라 표시했습니다. **진입 화면**이나 **참고 화면**은 필드값 자체를 보여주지 않으므로 해당 읽기 원천에서 별도로 확인합니다. 예시 화면은 현재 환경의 증적이 아닙니다. [공식 이미지 출처](portal/NOTICE.md).
-- **Excel과 대조:** 각 항목의 **확인 절차 (Excel H열)** 표는 `2_SE 원천데이터`의 다섯 플랫폼별 안내와 같습니다. 정적 확인 경로이므로 실행별 적용 여부·수집 결과는 `2c_수집 매트릭스`를 따릅니다. 스크린샷은 캡처한 플랫폼의 화면만 보여줍니다.
+- **Excel과 대조:** 각 항목의 **확인 절차 (Excel I열)** 표는 `2_SE 원천데이터`의 다섯 플랫폼별 안내와 같습니다. 정적 확인 경로이므로 실행별 적용 여부·수집 결과는 `2c_수집 매트릭스`를 따릅니다. 스크린샷은 캡처한 플랫폼의 화면만 보여줍니다.
 - **이기종 원본과 등록부 구분:** [Connected platforms](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform)의 동기화 목록과 [Bedrock·Snowflake 원본 상세](#dp-sy-20)를 대조합니다. 원본 설정과 관측값은 등록부의 상태·30일 집계나 Azure 구독 통제를 대신하지 않습니다.
 - 포털에서 조회만 합니다. 생성·게시·평가 실행·설정 저장은 하지 않습니다. 새 캡처에 클릭 위치를 표시하고 계정·테넌트·리소스 식별자, 비밀과 본문은 가립니다.
 - **ChatGPT Enterprise·Claude Enterprise:** 자동 수집 범위 밖입니다. ChatGPT의 **Workspace settings → [GPTs](https://help.openai.com/en/articles/8555535) / Analytics**, Claude의 [Analytics](https://support.claude.com/en/articles/12883420-view-usage-analytics-for-team-and-enterprise-plans)·[감사 로그](https://support.claude.com/en/articles/9970975-access-audit-logs)는 별도 참고로만 사용합니다.
@@ -20,7 +20,7 @@
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → ID·플랫폼·생성 시각 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → ID·플랫폼·생성 시각 |
@@ -44,7 +44,7 @@
 
 - **수집도구 메뉴:** Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | Copilot Studio | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | Agent Builder | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
@@ -70,7 +70,7 @@
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 업무 분류 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 업무 분류 |
@@ -94,7 +94,7 @@
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 표시 이름 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 표시 이름 |
@@ -118,7 +118,7 @@
 
 - **수집도구 메뉴:** Power Platform 관리 센터 → Manage → Environments / Security → Data and privacy → Data policy
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://admin.powerplatform.microsoft.com/) | Power Platform → Environments / Security → Data policy |
 | [Agent Builder](https://admin.powerplatform.microsoft.com/) | Power Platform → Environments / Security → Data policy |
@@ -142,7 +142,7 @@
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록 출처·유형 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록 출처·유형 |
@@ -166,7 +166,7 @@
 
 - **수집도구 메뉴:** Foundry → Models → Deployments / Copilot Studio → Settings / Agent 365 Graph → Bedrock 모델
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://copilotstudio.microsoft.com/) | Agents → 대상 → 모델·오케스트레이션 설정 |
 | [Agent Builder](https://m365.cloud.microsoft/chat) | Copilot 인벤토리 API → 모델·오케스트레이션 |
@@ -191,7 +191,7 @@
 
 - **수집도구 메뉴:** Azure Portal → AI 계정 → Networking / Copilot Studio → Settings / Agent 365 Graph → 연결 상세
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://copilotstudio.microsoft.com/) | Agents → 대상 → Settings → Security → Authentication / Share |
 | [Agent Builder](https://m365.cloud.microsoft/chat) | Microsoft 365 Copilot → 대상 → Share / 인증은 인벤토리 API |
@@ -218,7 +218,7 @@
 
 - **수집도구 메뉴:** Foundry·Copilot Studio → Agents → 대상 → Tools
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://copilotstudio.microsoft.com/) | Agents → 대상 → Tools → 활성 커넥터 사용자 동의 |
 | [Agent Builder](https://m365.cloud.microsoft/chat) | 인벤토리 API → 활성 커넥터가 있을 때만 사용자 동의 |
@@ -242,7 +242,7 @@
 
 - **수집도구 메뉴:** Foundry → Agents → 대상 → Tools / Agent 365 Graph → Snowflake endpoint
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | Copilot Studio | 미대상 - Foundry 도구·Snowflake endpoint 기준 |
 | Agent Builder | 미대상 - Foundry 도구·Snowflake endpoint 기준 |
@@ -266,7 +266,7 @@
 
 - **수집도구 메뉴:** Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | Copilot Studio | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | Agent Builder | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
@@ -290,7 +290,7 @@
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 배포 상태 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 배포 상태 |
@@ -314,7 +314,7 @@
 
 - **수집도구 메뉴:** Foundry → Evaluations / Copilot Studio → 기존 평가 기록
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://copilotstudio.microsoft.com/) | Agents → 대상 → 기존 Evaluations / 완료 상태 |
 | [Agent Builder](https://m365.cloud.microsoft/chat) | 평가 API 대상 하니스·승인 화면 증적만 확인 / 없으면 미대상 |
@@ -338,7 +338,7 @@
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 관리자 차단 여부 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 관리자 차단 여부 |
@@ -362,7 +362,7 @@
 
 - **수집도구 메뉴:** Foundry → Guardrails / Models → Deployments
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | Copilot Studio | 미대상 - Foundry 모델 배포 기준 |
 | Agent Builder | 미대상 - Foundry 모델 배포 기준 |
@@ -386,7 +386,7 @@
 
 - **수집도구 메뉴:** Foundry → Agent 버전 / Copilot Studio → 게시 기록 / Agent 365 Graph → 연결 버전
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://copilotstudio.microsoft.com/) | Agents → 대상 → 마지막 게시 기록 |
 | [Agent Builder](https://m365.cloud.microsoft/chat) | Copilot 인벤토리 API → 마지막 게시 기록 |
@@ -411,7 +411,7 @@
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 설명 기록 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 설명 기록 |
@@ -435,7 +435,7 @@
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 조직 배포 범위 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 조직 배포 범위 |
@@ -459,7 +459,7 @@
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 패키지 정의 상세 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 패키지 정의 상세 |
@@ -483,7 +483,7 @@
 
 - **수집도구 메뉴:** Entra → Agents → Agent identities / Agent blueprints / Agent 365 Graph → 원본 연결
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://copilotstudio.microsoft.com/) | 인벤토리 Agent ID → Entra → Agent identities·청사진 대조 |
 | Agent Builder | 미대상 - Agent Builder 제품 ID는 Entra Agent ID 아님 |
@@ -507,7 +507,7 @@
 
 - **수집도구 메뉴:** Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | Copilot Studio | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | Agent Builder | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
@@ -531,7 +531,7 @@
 
 - **수집도구 메뉴:** Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | Copilot Studio | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | Agent Builder | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
@@ -555,7 +555,7 @@
 
 - **수집도구 메뉴:** Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | Copilot Studio | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | Agent Builder | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
@@ -579,7 +579,7 @@
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록 소유자 수 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록 소유자 수 |
@@ -603,7 +603,7 @@
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 허용·배포·공유 대상 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 허용·배포·공유 대상 |
@@ -627,7 +627,7 @@
 
 - **수집도구 메뉴:** Agent 365 Graph → 동일 테넌트의 등록부 API 스냅샷 2개 비교
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 동일 테넌트 스냅샷 2개 비교 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 동일 테넌트 스냅샷 2개 비교 |
@@ -651,7 +651,7 @@
 
 - **수집도구 메뉴:** Azure Portal → AI 계정 → Identity / IAM / Copilot Studio → Settings → 인증
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://copilotstudio.microsoft.com/) | Agents → 대상 → Settings → Security → Authentication |
 | [Agent Builder](https://m365.cloud.microsoft/chat) | Copilot 인벤토리 API → 인증 유형 |
@@ -675,7 +675,7 @@
 
 - **수집도구 메뉴:** Azure Portal → Monitor → Alerts → Alert rules
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | Copilot Studio | 미대상 - Azure 리소스·구독 기준 |
 | Agent Builder | 미대상 - Azure 리소스·구독 기준 |
@@ -700,7 +700,7 @@
 
 - **수집도구 메뉴:** Azure Portal → Monitor → Alerts → 대상 규칙 → Actions / Action groups
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | Copilot Studio | 미대상 - Azure 리소스·구독 기준 |
 | Agent Builder | 미대상 - Azure 리소스·구독 기준 |
@@ -724,7 +724,7 @@
 
 - **수집도구 메뉴:** Azure Portal → AI 계정·Log Analytics / Power Platform → Manage → Environments / Agent 365 Graph → Bedrock 리전
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://admin.powerplatform.microsoft.com/) | Power Platform 관리 센터 → Manage → Environments → 지역 |
 | [Agent Builder](https://admin.powerplatform.microsoft.com/) | Power Platform 관리 센터 → Manage → Environments → 지역 |
@@ -749,7 +749,7 @@
 
 - **수집도구 메뉴:** Entra → Conditional Access → Policies → 대상 정책 → Assignments
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://entra.microsoft.com/) | Entra → 조건부 액세스 → 기존 정책의 개별 Agent ID |
 | Agent Builder | 미대상 - 개별 Entra Agent ID 없음 |
@@ -773,7 +773,7 @@
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 활성 사용자 집계 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 활성 사용자 집계 |
@@ -797,7 +797,7 @@
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 허용 대상 제한 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 허용 대상 제한 |
@@ -821,7 +821,7 @@
 
 - **수집도구 메뉴:** Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | Copilot Studio | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | Agent Builder | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
@@ -845,7 +845,7 @@
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록부 생성·갱신 시각 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록부 생성·갱신 시각 |
@@ -869,7 +869,7 @@
 
 - **수집도구 메뉴:** Azure Portal → Cost Management → Cost analysis
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | Copilot Studio | 미대상 - Azure 리소스·구독 기준 |
 | Agent Builder | 미대상 - Azure 리소스·구독 기준 |
@@ -893,7 +893,7 @@
 
 - **수집도구 메뉴:** Azure Portal → Defender for Cloud → Environment settings → Defender plans
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | Copilot Studio | 미대상 - Azure 리소스·구독 기준 |
 | Agent Builder | 미대상 - Azure 리소스·구독 기준 |
@@ -917,7 +917,7 @@
 
 - **수집도구 메뉴:** Azure Portal → Cost Management → Budgets
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | Copilot Studio | 미대상 - Azure 리소스·구독 기준 |
 | Agent Builder | 미대상 - Azure 리소스·구독 기준 |
@@ -941,7 +941,7 @@
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 집계 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 집계 |
@@ -965,7 +965,7 @@
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 예외 집계 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 예외 집계 |
@@ -989,7 +989,7 @@
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
-| 플랫폼 | 확인 절차 (Excel H열) |
+| 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 실행 시간 집계 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 실행 시간 집계 |
