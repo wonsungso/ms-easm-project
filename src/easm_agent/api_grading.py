@@ -387,6 +387,53 @@ def report_coverage(dataset: ReportEvidenceDataset | None, detail: str) -> Measu
     return result
 
 
+def foundry_version_evaluations(data: Collection) -> Measurement:
+    projects = sorted({project.lower() for project in data.facts.get("foundry_project_ids", [])})
+    complete = {project.lower() for project in data.facts.get("evaluation_complete_projects", [])}
+    entries = []
+    for project in projects:
+        agents = [agent for agent in data.agents
+                  if agent.platform == "foundry" and (agent.resource_id or "").lower() == project]
+        versions = {(agent.agent_id, agent.agent_version) for agent in agents if agent.agent_version}
+        runs = [run for run in data.evaluations if run.project_id.lower() == project]
+        completed = [run for run in runs if (run.status or "").lower() in ("completed", "succeeded")]
+        missing_versions = {agent.agent_id for agent in agents if not agent.agent_version}
+        linked = [run for run in completed if (run.agent_id, run.agent_version) in versions
+                  and run.completed_at is not None and run.completed_at <= data.collected_at]
+        if project not in complete or data.facts.get("agent_inventory_complete") is not True:
+            status, reason = "unknown", "Foundry 평가 또는 Agent 인벤토리 조회 미완료"
+        elif linked:
+            status, reason = "compliant", None
+        elif any(not run.status for run in runs) or (completed and (not versions or any(
+            not run.agent_id or run.agent_id in missing_versions or not run.agent_version
+            or not run.completed_at or run.completed_at > data.collected_at for run in completed
+        ))):
+            status, reason = "unknown", "평가의 Agent ID·버전·완료 시각 대조 불가"
+        else:
+            status, reason = "non_compliant", "현재 관측 버전과 일치하는 완료 평가 없음"
+        entries.append(TargetAssessment(
+            subject=project, status=status, reason=reason,
+            observed={"platform": "foundry", "linked_runs": [
+                {"run_id": run.run_id, "version": run.agent_version, "passed_items": run.passed_items,
+                 "failed_items": run.failed_items, "errored_items": run.errored_items}
+                for run in linked
+            ]},
+            evidence_refs=sorted(set(project_evaluation_refs(data, project) + row_refs(agents) + row_refs(runs))),
+        ))
+    reasons = {entry.subject: entry.reason for entry in entries if entry.reason}
+    result = measured(
+        [None if entry.status == "unknown" else entry.status == "compliant" for entry in entries],
+        "현재 Foundry Agent의 정확한 ID·버전에 연결된 완료 평가 기록", decisions=entries,
+    )
+    for entry in entries:
+        if entry.subject in reasons:
+            entry.reason = reasons[entry.subject]
+    unknown = {entry.reason for entry in entries if entry.status == "unknown" and entry.reason}
+    if unknown:
+        result.unavailable = "; ".join(sorted(unknown))
+    return result
+
+
 def measurements(
     data: Collection, criteria: dict[str, Any], tags: dict[str, Any],
 ) -> dict[str, Measurement]:
@@ -729,6 +776,8 @@ def measurements(
             subject=subject, reason="대상 구성 응답 미확보",
         ) for subject in sorted(expected - actual))
     for code, definition in criteria["items"].items():
+        if definition.get("evaluation_version_match") is True:
+            result[code] = foundry_version_evaluations(data)
         check = definition.get("copilot_inventory_check")
         if check is not None:
             result[code] = add_copilot_inventory_checks(result[code], data, check, criteria)
@@ -748,7 +797,12 @@ def measurements(
             )
             continue
         if definition.get("requires") == "report_evidence":
-            result[code] = report_coverage(datasets.get(code), definition["title"])
+            dataset = datasets.get(code)
+            if definition.get("governance_review") is True and (
+                dataset is None or dataset.kind != "governance_review"
+            ):
+                dataset = None
+            result[code] = report_coverage(dataset, definition["title"])
             continue
         if definition.get("registry_check"):
             entries = registry_targets(data, code, criteria)

@@ -825,12 +825,11 @@ def card_texts(d: DeckData, code: str) -> dict[str, str]:
     pair = d.counts(code)
     ratio = d.ratio(code)
     detail = pattern.format(n=f"{pair[0]:g}", d=f"{pair[1]:g}") if pair else d.level(code)
-    if code == "BI-SY-13" and d.collection and d.collection.evaluations and pair:
-        runs = d.collection.evaluations
-        passed = sum(r.passed_items or 0 for r in runs)
-        total = sum(r.total_items or 0 for r in runs)
-        if total:
-            detail = f"평가 실행 {pair[0]:g}/{pair[1]:g}개 · 항목 통과 {passed}/{total}"
+    if code == "BI-SY-13" and d.collection and d.collection.assessment_provenance and pair:
+        definition = d.collection.assessment_provenance.criteria_snapshot.get("items", {}).get(code, {})
+        if definition.get("evaluation_version_match"):
+            title = f"Foundry 버전 연결 평가 ({code})"
+            detail = f"현재 버전과 연결된 평가 보유 프로젝트 {pair[0]:g}/{pair[1]:g}개"
     return {
         "title": title, "value": pct(ratio) if ratio is not None else d.level(code), "detail": detail,
         "good": f"{good} {pair[0]:g}" if pair else "", "bad": f"{bad} {pair[1] - pair[0]:g}" if pair else "",

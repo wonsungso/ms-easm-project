@@ -825,6 +825,18 @@ def platform_scope(
     """Separate failed reads (X) from explicitly excluded or absent populations (미대상)."""
     if finding and finding.scope == "out_of_scope":
         return dict.fromkeys(PLATFORM_CODES, "미대상")
+    if config and config.get("governance_review"):
+        result = dict.fromkeys(PLATFORM_CODES, "미대상")
+        platforms = dict(zip(("P1", "P2", "P3", "P5", "P6"),
+                             ("CopilotStudio", "AgentBuilder", "Foundry", "AmazonBedrock", "SnowflakeAI"), strict=True))
+        targets = finding.measurement.targets if finding and finding.measurement else []
+        for column, platform in platforms.items():
+            if code == "DP-SY-22" and column not in ("P5", "P6"):
+                continue
+            observed = [target for target in targets if target.observed.get("platform") == platform]
+            if observed or not ready:
+                result[column] = "○" if observed and ready else "X"
+        return result
     if config and config.get("registry_check"):
         from easm_agent.agent365_grading import EXTERNAL_REGISTRY_CHECKS
 
@@ -1251,7 +1263,9 @@ def configure_system_rows(book: Workbook, criteria: dict[str, Any]) -> None:
             grades[f"N{row}"], grades[f"O{row}"] = conditions["L3"]["gte"], conditions["L4"]["gte"]
             grades[f"M{row}"] = grades[f"M{row}"].value or "수집 전"
             if extended:
-                raw[f"K{raw_row}"] = SYSTEM_ITEM_PURPOSES.get(code, title)
+                refreshed = (definition.get("governance_review") or definition.get("evaluation_version_match")
+                             or definition.get("registry_check") == "telemetry_coverage")
+                raw[f"K{raw_row}"] = definition["limit"] if refreshed else SYSTEM_ITEM_PURPOSES.get(code, title)
                 raw[f"K{raw_row+1}"] = None
                 raw[f"K{raw_row}"].comment = raw[f"K{raw_row+1}"].comment = None
         matrix[f"S{matrix_row}"] = matrix[f"S{matrix_row}"].value or "미확인"
@@ -1642,7 +1656,8 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
             sum(target.status == "unknown" for target in measured.targets) if measured else None
         ))
         scope_map = (
-            dict.fromkeys(PLATFORM_CODES, "미대상") if row >= FIRST_EXTRA_GRADE and not config.get("registry_check") else
+            dict.fromkeys(PLATFORM_CODES, "미대상")
+            if row >= FIRST_EXTRA_GRADE and not (config.get("registry_check") or config.get("governance_review")) else
             platform_scope(code, ready, config, finding, data)
         )
         if code == "OE-SY-31" and measured:

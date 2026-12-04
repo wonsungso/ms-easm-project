@@ -6,6 +6,7 @@ from easm_agent.agent365_grading import (
     AUTOMATIC_REGISTRY_CHECKS,
     REGISTRY_CHECKS,
     REGISTRY_PROFILES,
+    is_automatic_registry_check,
 )
 from easm_agent.api_grading import PROFILE, Measurement, measurements
 from easm_agent.models import AssessmentMeasurement, Collection, Finding
@@ -77,7 +78,7 @@ def evaluate(
         raise ValueError("공통 등록부 항목의 grading_profile이 올바르지 않습니다.")
     if profile in REGISTRY_PROFILES and any(
         config.get("registry_check") is not None
-        and (config["registry_check"] != AUTOMATIC_REGISTRY_CHECKS[code]
+        and (not is_automatic_registry_check(code, config["registry_check"])
              or config.get("classification", "graded") != "graded" or config.get("requires") != "tenant")
         for code, config in criteria["items"].items() if code in AUTOMATIC_REGISTRY_CHECKS
     ):

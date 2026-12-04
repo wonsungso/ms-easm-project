@@ -59,9 +59,13 @@ PROVIDERS = {
 }
 
 
+def is_automatic_registry_check(code: str, check: str) -> bool:
+    return (code == "OE-SY-32" and check == "telemetry_coverage") or check == AUTOMATIC_REGISTRY_CHECKS.get(code)
+
+
 def registry_targets(data: Collection, code: str, criteria: dict[str, Any]) -> list[TargetAssessment]:
     check = criteria["items"][code]["registry_check"]
-    if code in AUTOMATIC_REGISTRY_CHECKS and check == AUTOMATIC_REGISTRY_CHECKS[code]:
+    if is_automatic_registry_check(code, check):
         return _automatic_registry_targets(data, check, criteria)
     if check != REGISTRY_CHECKS.get(code):
         raise ValueError(f"{code}: 지원하지 않는 공통 등록부 점검 {check}")
@@ -229,7 +233,8 @@ def _automatic_registry_targets(
             ))
             continue
         detail_needed = (
-            external_only or check in _TELEMETRY_FIELDS or check in ("category_record", "definition_detail")
+            external_only or check in _TELEMETRY_FIELDS
+            or check in ("category_record", "definition_detail", "telemetry_coverage")
             or package.metadata_field_sources.get("element_types") == "detail"
         )
         if detail_needed:
@@ -267,6 +272,18 @@ def _automatic_registry_value(
 ) -> tuple[bool | None, str]:
     metadata = package.connected_metadata
     missing = "등록부 항목의 필수 API 필드 미확인"
+    if check == "telemetry_coverage":
+        fields = tuple(_TELEMETRY_FIELDS.values())
+        observed.update({field: getattr(package, field) for field in fields})
+        unavailable = [field for field in fields if getattr(package, field) is None or field in package.field_status]
+        if unavailable:
+            observed["missing_telemetry_fields"] = unavailable
+            for field in unavailable:
+                if status := package.field_status.get(field):
+                    observed["field_reason"] = status.reason
+                    break
+            return None, "30일 운영 지표의 필수 집계값 미확인"
+        return True, ""
     if check in ("source_created_at", "source_modified_at"):
         field = "created_at" if check == "source_created_at" else "modified_at"
         value = try_timestamp(getattr(metadata, field))

@@ -1,18 +1,25 @@
+import json
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
+from zipfile import ZipFile
 
 import pytest
 from openpyxl import load_workbook
 
 from easm_agent.agent365_grading import REGISTRY_CHECKS, registry_targets
 from easm_agent.agent365_insights import catalog_changes
+from easm_agent.api_grading import foundry_version_evaluations
+from easm_agent.cli import main
 from easm_agent.collect_agent365 import crosscheck_agent365
 from easm_agent.deck_model import read_assessment
 from easm_agent.evaluation import evaluate
 from easm_agent.models import (
     Agent365Package,
+    AgentEvidence,
     Collection,
     ConnectedAgentMetadata,
+    EvaluationRun,
+    GovernanceReviewEvidence,
     Issue,
     load_criteria,
 )
@@ -118,6 +125,73 @@ def test_timestamps_are_metadata_evidence_not_runtime_usage():
     assert registry_targets(data, "OT-SY-35", config)[0].status == "unknown"
     data.agent365_packages[0].last_modified_at = NOW + timedelta(hours=1)
     assert registry_targets(data, "OT-SY-35", config)[0].status == "non_compliant"
+
+
+def test_governance_controls_through_collect_and_saved_reports(tmp_path):
+    data = collection()
+    project = "/fixture/foundry-project"
+    data.facts.update(inventory_complete=True, agent_inventory_complete=True, foundry_project_ids=[project],
+                      evaluation_complete_projects=[project])
+    data.agents = [AgentEvidence(
+        collected_at=NOW, platform="foundry", agent_id="agent-1", agent_name="Fixture Agent",
+        agent_version="2", resource_id=project, evidence_refs=["fixture://agent"], detection_confidence="manual",
+    )]
+    data.evaluations = [EvaluationRun(
+        subscription_id="fixture", project_id=project, run_id="run-1", status="completed",
+        agent_id="agent-1", agent_version="1", completed_at=NOW, evidence_refs=["fixture://run"],
+    )]
+    for package in data.agent365_packages:
+        package.active_users_30d = package.total_sessions_30d = package.exception_count_30d = 0
+        package.total_run_time_hours_30d = 0
+    data.report_evidence = [GovernanceReviewEvidence.model_validate(dict(
+        kind="governance_review", code="DP-SY-22", source_kind="governance_review",
+        scope="fixture", source_ref="fixture-export", observed_at=NOW, complete=True, population_complete=True,
+        reason=None, evidence_refs=["fixture://approval"], records=[
+            dict(subject="external", platform="AmazonBedrock", evidence_ids=["review-1"], checks={},
+                 expected_publication="Draft", observed_publication="Draft"),
+            dict(subject="external-2", platform="SnowflakeAI", evidence_ids=["review-2"], checks={},
+                 expected_publication="Published", observed_publication="Draft"),
+        ]))]
+    fixture = tmp_path / "collection.json"
+    fixture.write_text(data.model_dump_json(), encoding="utf-8")
+    output = tmp_path / "reports"
+    assert main(["collect", "--fixture", str(fixture), "--output-dir", str(output)]) == 0
+    run = next(output.iterdir())
+    raw = json.loads(next(run.glob("*.json")).read_bytes())
+    findings = {row["se_code"]: row for row in raw["findings"]}
+    assert len(findings) == 41
+    assert findings["DP-SY-22"]["metric_value"] == .5
+    assert findings["BI-SY-13"]["level"] == "L1"
+    assert findings["OE-SY-32"]["level"] == "L5"
+    for code in ("DM-SY-04", "OE-SY-33", "OT-SY-39", "OT-SY-40", "OT-SY-41"):
+        assert findings[code]["level"] == "N/A" and findings[code]["metric_value"] is None
+    book = load_workbook(next(run.glob("*.xlsx")), data_only=True)
+    review = next(row for row in book[RAW].values if row[0] == "DP-SY-22")
+    assert review[5:7] == (1, 2)
+    with ZipFile(next(run.glob("*.pptx"))) as deck:
+        assert len([name for name in deck.namelist() if name.startswith("ppt/slides/slide")]) == 27
+    book.close()
+
+
+def test_evaluation_version_link_does_not_infer_missing_metadata_or_success():
+    project = "/fixture/foundry-project"
+    data = Collection(
+        collected_at=NOW, facts={"agent_inventory_complete": True, "foundry_project_ids": [project],
+                                 "evaluation_complete_projects": [project]},
+        agents=[AgentEvidence(
+            collected_at=NOW, platform="foundry", agent_id="agent-1", agent_name="Fixture Agent",
+            agent_version="2", resource_id=project, detection_confidence="manual",
+        )],
+        evaluations=[EvaluationRun(
+            subscription_id="fixture", project_id=project, run_id="run-1", status="completed",
+            agent_id="agent-1", completed_at=NOW,
+        )],
+    )
+    assert foundry_version_evaluations(data).ratio is None
+    data.evaluations[0].agent_version = "2"
+    assert foundry_version_evaluations(data).ratio == 1
+    data.facts["evaluation_complete_projects"] = []
+    assert foundry_version_evaluations(data).ratio is None
 
 
 @pytest.mark.parametrize("reason", ["permission_denied", "license_missing"])

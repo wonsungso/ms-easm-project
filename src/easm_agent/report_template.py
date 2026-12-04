@@ -109,6 +109,10 @@ _COLLECTION_MENUS = {
 def collection_menu(code: str, definition: dict[str, Any] | None, *, current: bool) -> str:
     if not current or not definition or definition.get("classification") == "metric_only":
         return collection_method(code, definition)
+    if definition.get("governance_review"):
+        return "승인된 운영 기록 내보내기 → 원천 증적 대조"
+    if definition.get("evaluation_version_match"):
+        return "Foundry → Agents의 ID·버전 / Evaluations → 완료 실행"
     if definition.get("registry_check") == "changes":
         return "Agent 365 Graph → 동일 테넌트의 등록부 API 스냅샷 2개 비교"
     if definition.get("registry_check") in EXTERNAL_REGISTRY_CHECKS:

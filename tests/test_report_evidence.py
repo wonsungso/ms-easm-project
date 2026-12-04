@@ -120,6 +120,31 @@ def historical_evidence_criteria() -> dict:
     return criteria
 
 
+def test_approved_runtime_export_uses_verified_hours_and_never_guesses(tmp_path: Path) -> None:
+    payload = packet()
+    payload["datasets"] = [{
+        "kind": "governance_review", "source_kind": "governance_review", "code": "OT-SY-41",
+        "scope": "test-range", "source_ref": "approved-review", "observed_at": NOW.isoformat(),
+        "period_start": (NOW - timedelta(days=30)).isoformat(), "period_end": NOW.isoformat(),
+        "complete": True, "population_complete": True, "reason": None,
+        "records": [
+            {"subject": "agent-a", "platform": "AmazonBedrock", "evidence_ids": ["proof"], "checks": {},
+             "runtime_hours": 10, "approved_runtime_hours": 10},
+            {"subject": "agent-b", "platform": "SnowflakeAI", "evidence_ids": ["proof"], "checks": {},
+             "runtime_hours": 11, "approved_runtime_hours": 10},
+        ],
+    }]
+    path = tmp_path / "approved.json"
+    store = EvidenceStore(tmp_path, NOW)
+    for missing in (False, True):
+        if missing:
+            payload["datasets"][0]["records"][1]["evidence_ids"] = []
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        data = read_report_evidence(path, TENANT, NOW, store)
+        finding = next(row for row in evaluate(data, load_criteria(), {}) if row.se_code == "OT-SY-41")
+        assert finding.metric_value == (None if missing else .5)
+
+
 def test_scoped_report_evidence_computes_matching_history_and_never_changes_existing_grades(tmp_path: Path) -> None:
     path = tmp_path / "approved.json"
     path.write_text(json.dumps(packet()), encoding="utf-8")

@@ -277,18 +277,18 @@ items:
     rules: *coverage_rules
   DM-SY-04:
     classification: graded
-    title: 등록 Agent 표시 이름 기록
+    title: 업무 목적과 사용 대상 확인
     scope: partial
-    metric: registry_display_name_record_ratio
-    registry_check: display_name_record
-    numerator: 공백이 아닌 표시 이름이 기록된 Agent 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수
-    evidence: Agent 365 catalog 목록의 displayName
-    limit: 표시 이름 기록만 확인. 이름 규칙 준수나 업무 정의의 완전성을 뜻하지 않음
-    product: Microsoft Agent 365
-    requires: tenant
-    collectors: [agent365_registry]
-    complete_flags: [agent365_registry_complete]
+    metric: governance_business_purpose_ratio
+    governance_review: true
+    numerator: 업무 목적과 사용 대상이 모두 문서화된 Agent 수
+    denominator: 승인된 업무 검토 범위의 Agent 수
+    evidence: 승인된 업무 검토 기록의 목적·사용 대상 확인 결과
+    limit: 표시 이름이나 일반 설명만으로 목적과 대상이 확인됐다고 보지 않음
+    product: 승인된 운영 검토
+    requires: report_evidence
+    collectors: [report_evidence]
+    complete_flags: []
     levels: *registry_levels
     rules: *coverage_rules
   DS-SY-05:
@@ -556,27 +556,26 @@ items:
     rules: *coverage_rules
   BI-SY-13:
     classification: graded
-    title: 플랫폼별 완료 평가 실행 기록
+    title: Foundry Agent 버전과 완료 평가 연결
     scope: partial
-    metric: evaluation_project_ratio
-    numerator: 완료된 평가 실행을 보유한 대상 수
-    denominator: Foundry 프로젝트 및 평가 기록 확인 대상 Copilot Agent 수
-    evidence: Foundry 평가 완료 상태, Copilot 공식 기존 평가 GET의 Completed·endTime 또는 승인된 실제 검토 화면의 No evaluation run
-    limit: 문서상 Standard 하니스가 기본. 다른 하니스는 별도 승인 읽기 앱의 공식 동일 GET 응답 또는 실제 화면 증적이 있는 Agent만 포함. 성공한 빈 목록은 0건, 실패는 미확인. 게시 버전 평가·품질 통과·배포 전 평가 증명 아님. 새 평가 실행 없음
-    copilot_inventory_check: evaluation
+    metric: foundry_version_evaluation_ratio
+    numerator: 현재 관측한 Agent ID·버전과 연결된 완료 평가가 있는 프로젝트 수
+    denominator: 발견된 Foundry 프로젝트 수
+    evidence: Foundry 평가의 Agent ID·버전·완료 시각과 Agent 인벤토리 대조
+    limit: 배포 전 실행·운영 배포·품질 기준 통과를 뜻하지 않음. Copilot 평가 기록은 참고이며 분모 밖
+    evaluation_version_match: true
     collectors:
     - foundry_projects
+    - foundry_agents
     - foundry_evaluations
-    - copilot_inventory
-    - copilot_evaluations
-    complete_flags: [copilot_inventory_complete]
+    complete_flags: [agent_inventory_complete]
     complete_subscriptions: []
     levels:
-      L1: 완료 평가 실행 보유 비율 0%
-      L2: 완료 평가 실행 보유 비율 0% 초과~80% 미만
-      L3: 완료 평가 실행 보유 비율 80% 이상~90% 미만
-      L4: 완료 평가 실행 보유 비율 90% 이상~100% 미만
-      L5: 완료 평가 실행 보유 비율 100%
+      L1: 버전과 연결된 평가 보유 비율 0%
+      L2: 버전과 연결된 평가 보유 비율 0% 초과~80% 미만
+      L3: 버전과 연결된 평가 보유 비율 80% 이상~90% 미만
+      L4: 버전과 연결된 평가 보유 비율 90% 이상~100% 미만
+      L5: 버전과 연결된 평가 보유 비율 100%
     rules:
     - level: L5
       when:
@@ -839,18 +838,18 @@ items:
     rules: *coverage_rules
   DP-SY-22:
     classification: graded
-    title: 이기종 원본 게시 상태 기록
+    title: 이기종 원본 게시 상태의 승인 기준 일치
     scope: partial
-    metric: registry_source_published_ratio
-    registry_check: source_published
-    numerator: 연결 정의에 Published가 명시된 외부 연결 Agent 패키지 수
-    denominator: Agent 365에 등록된 Bedrock·Snowflake Agent 패키지 수
-    evidence: Agent 365 catalog 상세의 연결 정의 PublishedStatus
-    limit: Published만 충족, Draft·Unpublished는 미충족으로 집계. 게시 승인·실제 배포·실행을 뜻하지 않음
-    product: Microsoft Agent 365
-    requires: tenant
-    collectors: [agent365_registry]
-    complete_flags: [agent365_registry_complete]
+    metric: governance_publication_alignment_ratio
+    governance_review: true
+    numerator: 실제 게시 상태가 승인 상태와 일치한 외부 연결 Agent 수
+    denominator: 승인 상태 대조 대상 Bedrock·Snowflake Agent 수
+    evidence: 승인된 배포 상태와 확인된 원본 게시 상태의 대조 결과
+    limit: 승인된 초안은 감점하지 않음. 게시 상태만으로 승인이나 실행을 추정하지 않음
+    product: 승인된 운영 검토
+    requires: report_evidence
+    collectors: [report_evidence]
+    complete_flags: []
     levels: *registry_levels
     rules: *coverage_rules
   DP-SY-23:
@@ -1122,14 +1121,14 @@ items:
     rules: *coverage_rules
   OE-SY-32:
     classification: graded
-    title: 등록 Agent 30일 활성 사용자 집계 기록
+    title: 등록 Agent 30일 운영 지표 가용성
     scope: partial
-    metric: registry_active_users_coverage_ratio
-    registry_check: active_users_coverage
-    numerator: 30일 활성 사용자 집계값이 명시적으로 반환된 Agent 패키지 수
+    metric: registry_telemetry_coverage_ratio
+    registry_check: telemetry_coverage
+    numerator: 사용자·세션·예외·실행 시간 집계가 모두 확인된 Agent 패키지 수
     denominator: Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수
-    evidence: Agent 365 catalog 상세의 activeUsers
-    limit: 0을 포함해 집계값의 반환 여부만 확인. 실제 사용자 활동 수준이나 감사 보존 정책을 뜻하지 않음
+    evidence: Agent 365 catalog 상세의 activeUsers·totalSessions·exceptionRate·totalRunTimeInHours
+    limit: 0은 명시적 반환값으로 인정. 필드 누락은 보류하며 값의 존재만으로 활용도·안정성·성능을 판정하지 않음
     product: Microsoft Agent 365
     requires: tenant
     collectors: [agent365_registry]
@@ -1138,18 +1137,18 @@ items:
     rules: *coverage_rules
   OE-SY-33:
     classification: graded
-    title: 등록 Agent 허용 대상 제한 설정
+    title: Agent 접근 범위의 승인 기준 일치
     scope: partial
-    metric: registry_restricted_availability_ratio
-    registry_check: restricted_availability
-    numerator: 허용 대상이 allowedForSome 또는 allowedForNone인 Agent 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수
-    evidence: Agent 365 catalog 목록의 availableTo
-    limit: 반환된 허용 대상 제한 구성만 확인. 대상 적정성이나 실제 접근 차단을 뜻하지 않음
-    product: Microsoft Agent 365
-    requires: tenant
-    collectors: [agent365_registry]
-    complete_flags: [agent365_registry_complete]
+    metric: governance_access_alignment_ratio
+    governance_review: true
+    numerator: 실제 접근 범위가 승인된 대상과 일치한 Agent 수
+    denominator: 접근 범위 대조 대상 Agent 수
+    evidence: 승인된 허용 대상과 실제 허용 범위의 대조 결과
+    limit: 승인된 조직 전체 공유는 감점하지 않음. 실제 권한 집행은 별도 확인
+    product: 승인된 운영 검토
+    requires: report_evidence
+    collectors: [report_evidence]
+    complete_flags: []
     levels: *registry_levels
     rules: *coverage_rules
   OE-SY-34:
@@ -1323,49 +1322,49 @@ items:
           eq: 0
   OT-SY-39:
     classification: graded
-    title: 등록 Agent 30일 세션 집계 기록
+    title: 휴면 후보 검토 완료
     scope: partial
-    metric: registry_sessions_coverage_ratio
-    registry_check: sessions_coverage
-    numerator: 30일 세션 집계값이 명시적으로 반환된 Agent 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수
-    evidence: Agent 365 catalog 상세의 totalSessions
-    limit: 0을 포함해 집계값의 반환 여부만 확인. 세션 성과나 90일 전체 사용 이력을 뜻하지 않음
-    product: Microsoft Agent 365
-    requires: tenant
-    collectors: [agent365_registry]
-    complete_flags: [agent365_registry_complete]
+    metric: governance_dormancy_review_ratio
+    governance_review: true
+    numerator: 휴면 기준에 따라 검토가 완료된 Agent 수
+    denominator: 승인된 휴면 검토 대상 Agent 수
+    evidence: 승인된 기준과 사용 기록으로 선별한 휴면 후보의 검토 완료 기록
+    limit: 마지막 사용 시각 미확인만으로 미사용이나 폐기를 판정하지 않음
+    product: 승인된 운영 검토
+    requires: report_evidence
+    collectors: [report_evidence]
+    complete_flags: []
     levels: *registry_levels
     rules: *coverage_rules
   OT-SY-40:
     classification: graded
-    title: 등록 Agent 30일 예외 지표 기록
+    title: 반복 오류 원인·시정 조치 기록
     scope: partial
-    metric: registry_exception_coverage_ratio
-    registry_check: exception_coverage
-    numerator: 30일 예외 지표값이 명시적으로 반환된 Agent 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수
-    evidence: Agent 365 catalog 상세의 exceptionRate
-    limit: 0을 포함해 지표값의 반환 여부만 확인. 예외 건수·비율의 단위나 성능·조치 상태를 추론하지 않음
-    product: Microsoft Agent 365
-    requires: tenant
-    collectors: [agent365_registry]
-    complete_flags: [agent365_registry_complete]
+    metric: governance_recurring_error_review_ratio
+    governance_review: true
+    numerator: 반복 오류의 원인과 시정 조치가 모두 기록된 대상 수
+    denominator: 승인된 반복 오류 검토 범위의 대상 수
+    evidence: 승인된 운영 이슈 기록의 원인 분석과 시정 조치 기록
+    limit: 예외 집계만으로 반복 여부·원인·조치 효과를 추정하지 않음
+    product: 승인된 운영 검토
+    requires: report_evidence
+    collectors: [report_evidence]
+    complete_flags: []
     levels: *registry_levels
     rules: *coverage_rules
   OT-SY-41:
     classification: graded
-    title: 등록 Agent 30일 실행 시간 집계 기록
+    title: 실행 시간 운영 기준 준수
     scope: partial
-    metric: registry_run_time_coverage_ratio
-    registry_check: run_time_coverage
-    numerator: 30일 실행 시간 집계값이 명시적으로 반환된 Agent 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수
-    evidence: Agent 365 catalog 상세의 totalRunTimeInHours
-    limit: 0을 포함해 집계값의 반환 여부만 확인. 실행 성능이나 Azure 청구 비용과는 별도
-    product: Microsoft Agent 365
-    requires: tenant
-    collectors: [agent365_registry]
-    complete_flags: [agent365_registry_complete]
+    metric: governance_runtime_limit_ratio
+    governance_review: true
+    numerator: 승인된 실행 시간 한도 내인 대상 수
+    denominator: 승인된 실행 시간 한도와 실측치를 대조한 대상 수
+    evidence: 같은 기간·모집단·단위의 승인 한도와 실측치 대조 결과
+    limit: 누적 실행 시간만으로 지연 시간·성능·비용을 판단하지 않음
+    product: 승인된 운영 검토
+    requires: report_evidence
+    collectors: [report_evidence]
+    complete_flags: []
     levels: *registry_levels
     rules: *coverage_rules

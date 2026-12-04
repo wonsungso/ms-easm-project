@@ -20,6 +20,7 @@ _REGISTRY_FIELDS = {
     "changes": "동일 테넌트 스냅샷 2개 비교",
     "timestamps": "등록부 생성·갱신 시각",
     "active_users_coverage": "30일 활성 사용자 집계",
+    "telemetry_coverage": "30일 사용자·세션·예외·실행 시간 집계",
     "restricted_availability": "허용 대상 제한",
     "sessions_coverage": "30일 세션 집계",
     "exception_coverage": "30일 예외 집계",
@@ -125,7 +126,14 @@ def platform_menu_rows(code: str, definition: dict[str, Any]) -> tuple[tuple[str
     if definition.get("classification") == "metric_only":
         return ()
     check = definition.get("registry_check")
-    if check in EXTERNAL_REGISTRY_CHECKS:
+    if definition.get("governance_review"):
+        approved = "승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조"
+        routes = (("미대상 - 외부 연결 게시 상태 기준",) * 3 + (approved, approved)
+                  if code == "DP-SY-22" else (approved,) * len(MENU_PLATFORMS))
+    elif definition.get("evaluation_version_match"):
+        other = "미대상 - Foundry Agent ID·버전 대조 기준"
+        routes = (other, other, "Foundry → Agents의 ID·버전과 Evaluations 실행 기록 대조", other, other)
+    elif check in EXTERNAL_REGISTRY_CHECKS:
         missing = "미대상 - Bedrock·Snowflake 연결 패키지만 평가"
         bedrock, snowflake = _EXTERNAL_FIELDS[check]
         routes = (missing, missing, missing, f"Agent 365 Graph → {bedrock}", f"Agent 365 Graph → {snowflake}")

@@ -785,10 +785,54 @@ class IntakeRiskAssessmentEvidence(ReportDatasetBase):
     records: list[IntakeRiskAssessmentRecord]
 
 
+GOVERNANCE_REVIEW_FIELDS = {
+    "DM-SY-04": {"business_purpose_documented", "intended_audience_documented"},
+    "DP-SY-22": set(),
+    "OE-SY-33": {"access_matches_approved_audience"},
+    "OT-SY-39": {"dormancy_review_completed"},
+    "OT-SY-40": {"recurring_error_cause_recorded", "corrective_action_recorded"},
+    "OT-SY-41": set(),
+}
+
+
+class GovernanceReviewRecord(ReportTarget):
+    platform: Literal["CopilotStudio", "AgentBuilder", "Foundry", "AmazonBedrock", "SnowflakeAI"]
+    evidence_ids: list[Annotated[StrictStr, Field(min_length=1, max_length=160, pattern=r"^[A-Za-z0-9_:/.-]+$")]] = (
+        Field(default_factory=list)
+    )
+    checks: dict[StrictStr, StrictBool | None]
+    expected_publication: Literal["Published", "Draft", "Unpublished"] | None = None
+    observed_publication: Literal["Published", "Draft", "Unpublished"] | None = None
+    runtime_hours: float | None = Field(default=None, strict=True, ge=0, allow_inf_nan=False)
+    approved_runtime_hours: float | None = Field(default=None, strict=True, ge=0, allow_inf_nan=False)
+
+
+class GovernanceReviewEvidence(ReportDatasetBase):
+    kind: Literal["governance_review"]
+    code: Literal["DM-SY-04", "DP-SY-22", "OE-SY-33", "OT-SY-39", "OT-SY-40", "OT-SY-41"]
+    source_kind: Literal["governance_review"]
+    records: list[GovernanceReviewRecord]
+
+    @model_validator(mode="after")
+    def review_contract(self) -> GovernanceReviewEvidence:
+        for row in self.records:
+            if row.checks.keys() != GOVERNANCE_REVIEW_FIELDS[self.code]:
+                raise ValueError(f"{self.code}: 승인된 검토 기록의 확인 필드가 다릅니다.")
+            if self.code == "DP-SY-22" and row.platform not in ("AmazonBedrock", "SnowflakeAI"):
+                raise ValueError("원본 게시 대조는 Bedrock·Snowflake만 지원합니다.")
+            if self.code != "DP-SY-22" and (row.expected_publication is not None
+                                           or row.observed_publication is not None):
+                raise ValueError("게시 상태는 DP-SY-22에서만 허용됩니다.")
+            has_runtime = row.runtime_hours is not None or row.approved_runtime_hours is not None
+            if has_runtime and (self.code != "OT-SY-41" or self.period_start is None):
+                raise ValueError("실행 시간 비교에는 OT-SY-41 및 명시된 관측 기간이 필요합니다.")
+        return self
+
+
 ReportEvidenceDataset = Annotated[
     CreationEvidence | RegistryEvidence | PredeploymentEvidence | BooleanControlEvidence
     | AuditRetentionEvidence | UsageEvidence | ExposureEvidence | CostHistoryEvidence
-    | IntakeBusinessCaseEvidence | IntakeRiskAssessmentEvidence,
+    | IntakeBusinessCaseEvidence | IntakeRiskAssessmentEvidence | GovernanceReviewEvidence,
     Field(discriminator="kind"),
 ]
 

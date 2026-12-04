@@ -285,7 +285,23 @@ easm-agent package --output-dir output\<실행폴더> --tenant-id <테넌트-ID>
 
 ## 추가 보고서 증적
 
-41개 System Evidence의 기본 판정은 Agent 365·Azure·Copilot·승인된 Entra 위임 읽기에서 수집합니다. 아래 첨부 증적은 보조 분석과 저장 결과의 재현에 사용하며, 같은 코드로 표시되는 기본 자동 항목의 분자·분모를 대체하지 않습니다. 조건부 접근은 통합 명령이 수행한 Graph 위임 읽기를 사용합니다.
+41개 System Evidence의 API 항목은 Agent 365·Azure·Copilot·승인된 Entra 위임 읽기를 사용합니다. 아래 여섯 항목만 `governance_review` 판정 증적을 사용합니다. 같은 코드의 다른 증적 형식은 보조 분석용이며 판정을 대체하지 않습니다. 조건부 접근은 통합 명령이 수행한 Graph 위임 읽기를 사용합니다.
+
+### 승인된 운영 검토 증적
+
+- 기존 `--report-evidence-file` 봉투에 `kind`와 `source_kind`를 모두 `governance_review`로 지정한 데이터셋을 추가합니다. 대상마다 `subject`, `platform`, `evidence_ids`, `checks`를 기록합니다. `platform`은 `CopilotStudio`, `AgentBuilder`, `Foundry`, `AmazonBedrock`, `SnowflakeAI` 중 하나입니다.
+- `complete` 및 `population_complete`는 승인된 모집단과 그 전체 기록을 확인했을 때만 `true`입니다. `false`는 확인된 미충족, `null`은 미확인입니다. 대상이나 증적 ID가 없거나 필수 값이 미확인이면 판정을 보류합니다. 내보내기는 원천의 암호학적 서명이 아닙니다.
+- `BI-SY-13`은 Foundry에서 동일 프로젝트·Agent ID·버전·완료 시각을 대조합니다. 예전 버전의 성공이나 Copilot 평가 완료는 이 등급을 올리지 않습니다. 실제 배포 승인·합격 기준은 별도로 확인합니다.
+- `OE-SY-32`는 30일 사용자·세션·예외·실행 시간 집계를 한 번만 평가합니다. 네 값 모두 명시돼야 하며, `0`은 유효하지만 누락을 `0`으로 바꾸지 않습니다.
+
+| 코드 | `checks` 키 또는 별도 필드 |
+| --- | --- |
+| `DM-SY-04` | `business_purpose_documented`, `intended_audience_documented` |
+| `DP-SY-22` | `checks: {}`. Bedrock·Snowflake의 `expected_publication`, `observed_publication`을 비교합니다. 두 값은 `Published`, `Draft`, `Unpublished` 또는 `null`입니다. |
+| `OE-SY-33` | `access_matches_approved_audience`. 승인 대상과 실제 허용 범위를 대조한 결과입니다. |
+| `OT-SY-39` | `dormancy_review_completed`. 승인된 휴면 기준과 실제 관측에 따라 후보를 먼저 정합니다. 사용 기록 미확인을 휴면으로 추정하지 않습니다. |
+| `OT-SY-40` | `recurring_error_cause_recorded`, `corrective_action_recorded`. 반복 오류 대상은 승인된 이슈 기록에서 확인합니다. |
+| `OT-SY-41` | `checks: {}`. 같은 대상·기간의 `runtime_hours`, `approved_runtime_hours`와 데이터셋의 `period_start`, `period_end`가 필요합니다. |
 
 | 코드 | 처리 |
 | --- | --- |

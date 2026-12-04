@@ -28,6 +28,7 @@ from easm_agent.models import (
     CreationEvidence,
     EvidenceModel,
     ExposureEvidence,
+    GovernanceReviewEvidence,
     IntakeBusinessCaseEvidence,
     IntakeRiskAssessmentEvidence,
     Issue,
@@ -271,6 +272,22 @@ def coverage_targets(dataset: ReportEvidenceDataset) -> list[TargetAssessment] |
             )
             for row in dataset.records
         ]
+    if isinstance(dataset, GovernanceReviewEvidence):
+        entries = []
+        for row in dataset.records:
+            facts: dict[str, object] = dict(row.checks)
+            if dataset.code == "DP-SY-22":
+                facts.update(expected_publication=row.expected_publication, observed_publication=row.observed_publication)
+                value = (row.expected_publication == row.observed_publication
+                         if row.expected_publication is not None and row.observed_publication is not None else None)
+            elif dataset.code == "OT-SY-41":
+                facts.update(runtime_hours=row.runtime_hours, approved_runtime_hours=row.approved_runtime_hours)
+                value = (row.runtime_hours <= row.approved_runtime_hours
+                         if row.runtime_hours is not None and row.approved_runtime_hours is not None else None)
+            else:
+                value = None if None in row.checks.values() else all(row.checks.values())
+            entries.append(target(row.subject, value if row.evidence_ids else None, platform=row.platform, **facts))
+        return entries
     return None
 
 
