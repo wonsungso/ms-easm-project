@@ -15,6 +15,21 @@
 - 포털에서 조회만 합니다. 생성·게시·평가 실행·설정 저장은 하지 않습니다. 새 캡처에 클릭 위치를 표시하고 계정·테넌트·리소스 식별자, 비밀과 본문은 가립니다.
 - **ChatGPT Enterprise·Claude Enterprise:** 자동 수집 범위 밖입니다. ChatGPT의 **Workspace settings → [GPTs](https://help.openai.com/en/articles/8555535) / Analytics**, Claude의 [Analytics](https://support.claude.com/en/articles/12883420-view-usage-analytics-for-team-and-enterprise-plans)·[감사 로그](https://support.claude.com/en/articles/9970975-access-audit-logs)는 별도 참고로만 사용합니다.
 
+### 포털 바로가기와 Agent 상세 진입
+
+- **Snowflake:** [Snowsight 로그인](https://app.snowflake.com/) → 대상 계정과 승인된 역할 선택 → 왼쪽 **AI → Agent Studio → Agents** → 목록에서 Agent 이름 선택. 화면에 따라 왼쪽 메뉴가 **AI & ML → Agents**로 표시됩니다. 상세 화면에 들어온 뒤 상단에서 **Configuration**, **Evaluations**, **Observability** 등 항목에 필요한 탭을 선택합니다. [상세 화면 예시](portal/imgs/snowflake-agent-configuration.png) · [공식 조회 절차](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-manage)
+- **Amazon Bedrock Agents Classic:** [Amazon Bedrock 콘솔](https://console.aws.amazon.com/bedrock/) → 오른쪽 위에서 대상 리전 선택 → 왼쪽 **Build → Agents (classic)** 또는 **Agents** → 목록에서 Agent 이름 선택. 상세 화면에서 Agent 설정·버전·별칭을 조회합니다. [공식 조회 절차](https://docs.aws.amazon.com/bedrock/latest/userguide/agents-view.html)
+- **Amazon Bedrock AgentCore:** [AgentCore 콘솔](https://console.aws.amazon.com/bedrock-agentcore/) → 오른쪽 위에서 대상 리전 선택 → 왼쪽 **Agents** → 대상 Agent 선택. 설정은 **Configuration**, 기존 관측 기록은 **Observability**에서 봅니다. 클래식 Agent 목록과는 다른 화면입니다. [상세 화면 예시](portal/imgs/bedrock-agentcore-configuration.png)
+- **Agent 365:** [Microsoft 365 관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents**에서 대상을 찾습니다.
+- **Copilot Studio:** [Copilot Studio](https://copilotstudio.microsoft.com/) → 환경 선택 → **Agents**에서 대상을 찾습니다.
+- **Agent Builder:** [Microsoft 365 Copilot](https://m365.cloud.microsoft/chat) → **Agent Builder**에서 대상을 찾습니다.
+- **MS Foundry:** [MS Foundry](https://ai.azure.com/) → 프로젝트 선택 → **Agents**에서 대상을 찾습니다.
+- **Azure 리소스:** [Azure Portal](https://portal.azure.com/)에서 대상 리소스의 설정을 확인합니다.
+- **Power Platform 환경:** [Power Platform 관리 센터](https://admin.powerplatform.microsoft.com/)에서 환경과 데이터 정책을 확인합니다.
+- **Microsoft Entra:** [Microsoft Entra 관리 센터](https://entra.microsoft.com/)에서 Agent ID·청사진과 조건부 액세스 정책을 확인합니다.
+- **등록부와 원본은 별개:** 항목 표의 Bedrock·Snowflake 링크는 원본 포털을 엽니다. 확인 절차가 **Agent 365 Graph**로 표시된 항목은 [Microsoft 365 관리 센터의 연결 목록](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform)에서 대상을 찾고 [Graph 읽기 안내](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에 따라 등록부 값을 확인합니다. 원본 포털의 화면은 대조용입니다.
+- 목록에 대상이 없다면 계정·역할(Snowflake), 계정·리전·Agent 유형(AWS)부터 확인합니다. 조회를 위해 새 Agent를 만들거나 설정을 저장하지 않습니다.
+
 <a id="dm-sy-01"></a>
 ## DM-SY-01 Agent 관리 인벤토리 등록·기본정보 완전성
 
@@ -25,8 +40,8 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → ID·플랫폼·생성 시각 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → ID·플랫폼·생성 시각 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → ID·플랫폼·생성 시각 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → ID·플랫폼·생성 시각 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → ID·플랫폼·생성 시각 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → ID·플랫폼·생성 시각 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → ID·플랫폼·생성 시각 |
 
 - **확인:** [Microsoft 365 관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 Agent → Details**. 목록의 플랫폼과 상세의 생성 시각을 대조합니다. 중앙 등록 ID는 Graph 목록·상세에서 확인합니다. 원본 플랫폼 목록은 등록부를 대신하지 않습니다.
 
@@ -49,12 +64,17 @@
 | Copilot Studio | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | Agent Builder | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | MS Foundry | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 원본 생성 시각 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 원본 생성 시각 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 원본 생성 시각 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 원본 생성 시각 |
 
-- **Snowflake:** [Snowsight 조회 절차](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-manage) → **AI → Agent Studio → Agents → 대상 → Last updated 옆 정보 아이콘**에서 **Created on**을 확인합니다.
-- **Bedrock:** [AWS 상세](https://docs.aws.amazon.com/bedrock/latest/userguide/agents-view.html)에서 원본 Agent 생성 시각을 찾고, 없는 경우 승인된 `GetAgent` 또는 해당 원본 읽기 API를 확인합니다. **Version details → Created date**는 버전의 생성 시각입니다.
-- **대조:** 원본 시각을 Agent 365 연결 정의와 대조합니다.
+- **Snowflake**
+  1. [Snowsight](https://app.snowflake.com/)에 로그인한 뒤 **AI → Agent Studio → Agents**에서 해당 Cortex Agent 이름을 선택합니다.
+  2. 상세 화면에서 **Configuration** 탭을 열고, Agent 이름 아래의 **Last updated** 오른쪽 **ⓘ**에 마우스를 올립니다. [전체 화면에서 위치 보기](portal/imgs/snowflake-agent-configuration.png)
+  3. 도움말의 **Created on**을 확인합니다. 화면에 바로 보이는 **Last updated**는 [DP-SY-23](#dp-sy-23)의 수정 시각입니다.
+- **Amazon Bedrock**
+  1. 클래식 Agent는 [Bedrock 콘솔](https://console.aws.amazon.com/bedrock/) → 대상 리전 → **Agents (classic) → Agent 이름**을 선택합니다. 상세에 생성 시각이 표시되지 않으면 승인된 [GetAgent](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent_GetAgent.html) 조회에서 원본 시각을 확인합니다.
+  2. AgentCore는 [AgentCore 콘솔](https://console.aws.amazon.com/bedrock-agentcore/) → 대상 리전 → **Agents → 대상 Agent → Configuration**으로 들어갑니다. **Version details → Created date**는 선택한 버전의 생성 시각이므로 Agent 원본 생성 시각으로 기록하지 않습니다. 원본 시각이 화면에 없다면 해당 원본의 승인된 읽기 API를 확인합니다.
+- **대조:** 두 원본에서 찾은 생성 시각을 [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 연결 정의 `CreatedDateTime`과 대조합니다.
 
 ![DM-SY-02 전용 확인 화면](portal/imgs/checklist/DM-SY-02.png)
 
@@ -75,8 +95,8 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 업무 분류 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 업무 분류 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 업무 분류 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 업무 분류 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 업무 분류 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 업무 분류 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 업무 분류 |
 
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**. 분류가 화면에 없으면 [패키지 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 `categories`를 읽습니다. 미표시는 빈 배열이 아닙니다.
 
@@ -99,8 +119,8 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 표시 이름 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 표시 이름 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 표시 이름 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 표시 이름 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 표시 이름 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 표시 이름 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 표시 이름 |
 
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**. 목록·상세의 표시 이름을 등록 패키지 `displayName`과 대조합니다. 원본 제품 이름과 구분합니다.
 
@@ -147,8 +167,8 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록 출처·유형 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록 출처·유형 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록 출처·유형 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록 출처·유형·연결 정의 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록 출처·유형·연결 정의 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 등록 출처·유형·연결 정의 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 등록 출처·유형·연결 정의 |
 
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**. 표시된 호스트·등록 경로를 확인하고 [Graph 패키지 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 플랫폼·유형 및 연결 공급자·원본 저장소와 대조합니다. 이름만 보고 분류하지 않습니다.
 
@@ -175,7 +195,9 @@
 | Snowflake | 미대상 - Snowflake 모델은 이 항목 분모 밖 |
 
 - **Foundry:** [Foundry](https://ai.azure.com/) → 프로젝트 → **Models → Deployments**에서 모델·버전 확인.
-- **Copilot·Bedrock:** [Copilot Studio Settings](https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/settings-overview)에서 모델·오케스트레이션을 확인합니다. **AgentCore → Agents → 대상 → Configuration → Model**에서 원본 모델을 대조합니다. Snowflake 모델은 이 항목의 분모 밖입니다.
+- **Copilot Studio:** [Copilot Studio Settings](https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/settings-overview)에서 모델·오케스트레이션을 확인합니다.
+- **Amazon Bedrock:** [AgentCore 콘솔](https://console.aws.amazon.com/bedrock-agentcore/) → **Agents → 대상 → Configuration → Model**에서 원본 모델을 대조합니다.
+- **Snowflake:** 모델은 이 항목의 분모 밖입니다.
 
 ![DS-SY-07 전용 확인 화면](portal/imgs/checklist/DS-SY-07.png)
 
@@ -196,13 +218,14 @@
 | [Copilot Studio](https://copilotstudio.microsoft.com/) | Agents → 대상 → Settings → Security → Authentication / Share |
 | [Agent Builder](https://m365.cloud.microsoft/chat) | Microsoft 365 Copilot → 대상 → Share / 인증은 인벤토리 API |
 | [MS Foundry](https://portal.azure.com/) | Azure Portal → Foundry 계정 → Networking → 인바운드 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 허용 대상·차단 여부 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 허용 대상·차단 여부 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 허용 대상·차단 여부 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 허용 대상·차단 여부 |
 
 - **Copilot Studio:** [인증 설정](https://learn.microsoft.com/en-us/microsoft-copilot-studio/configuration-end-user-authentication)에서 인증 방식, **Share**에서 조직 전체 공유 여부를 확인합니다.
 - **Agent Builder:** [Agent Builder 공유 안내](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/agent-builder-share-manage-agents)를 따라 **Share**에서 대상 범위를 확인합니다. 인증 방식은 Copilot 인벤토리의 `authentication`, 전체 공유 여부는 `sharedWithViewers.entireTenant`를 대조합니다. Copilot Studio의 **Security → Authentication** 메뉴와 동일하다고 가정하지 않습니다.
 - **MS Foundry:** [Azure Portal](https://portal.azure.com/)의 대상 계정 **Networking**에서 공개 네트워크 액세스 및 인바운드 제한을 확인합니다. 아래 스크린샷은 이 경로만 보여줍니다.
-- **Amazon Bedrock·Snowflake:** [Graph 연결 패키지 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 플랫폼별 패키지의 `availableTo`와 `isBlocked`가 명시됐는지 확인합니다. AWS IAM이나 Snowsight의 역할 설정은 이 항목의 대체 근거가 아닙니다.
+- **Amazon Bedrock:** [Graph 연결 패키지 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 Bedrock 패키지의 `availableTo`와 `isBlocked`가 명시됐는지 확인합니다. AWS IAM 설정은 대체 근거가 아닙니다.
+- **Snowflake:** [Graph 연결 패키지 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 Snowflake 패키지의 두 필드를 확인합니다. Snowsight의 역할 설정은 대체 근거가 아닙니다.
 
 | 구분 | 내용 |
 | --- | --- |
@@ -226,7 +249,9 @@
 | Amazon Bedrock | 미대상 - Foundry MCP·Copilot 커넥터 기준 |
 | Snowflake | 미대상 - Foundry MCP·Copilot 커넥터 기준 |
 
-- **확인:** [Foundry](https://ai.azure.com/) → 프로젝트 → **Agents → 대상 → Tools**의 MCP 승인. [Copilot Studio](https://copilotstudio.microsoft.com/) → **Agents → 대상 → Tools**에서 활성 커넥터 작업의 사용자 동의를 확인합니다. 도구가 없는 경우 및 타 제품의 비슷한 제어는 별도로 기록합니다.
+- **MS Foundry:** [Foundry](https://ai.azure.com/) → 프로젝트 → **Agents → 대상 → Tools**에서 MCP 승인을 확인합니다.
+- **Copilot Studio:** [Copilot Studio](https://copilotstudio.microsoft.com/) → **Agents → 대상 → Tools**에서 활성 커넥터 작업의 사용자 동의를 확인합니다.
+- **기록 시 주의:** 도구가 없는 경우와 타 제품의 유사 제어는 별도로 기록합니다.
 
 | 구분 | 내용 |
 | --- | --- |
@@ -250,7 +275,9 @@
 | Amazon Bedrock | 미대상 - 이 항목의 연결 endpoint는 Snowflake만 포함 |
 | [Snowflake](https://app.snowflake.com/) | Snowsight → Agent Studio → 대상 → API endpoint / 연결 정의 대조 |
 
-- **확인:** [Foundry](https://ai.azure.com/) → **Agents → 대상 → Tools**에서 외부 주소를 확인합니다. [Snowsight](https://app.snowflake.com/) → **AI → Agent Studio → Agents → 대상 → API endpoint**에서 원본 주소를 확인하고 연결 정의와 대조합니다. URL은 촬영하지 말고 HTTPS·주소 내 인증정보 여부만 기록합니다.
+- **MS Foundry:** [Foundry](https://ai.azure.com/) → 프로젝트 → **Agents → 대상 → Tools**에서 외부 도구 주소를 확인합니다.
+- **Snowflake:** [Snowsight](https://app.snowflake.com/) → **AI → Agent Studio → Agents → 대상 → API endpoint**에서 원본 주소를 확인하고 Agent 365 연결 정의와 대조합니다.
+- **기록 시 주의:** URL은 촬영하지 말고 HTTPS 사용 여부와 주소 내 인증정보 포함 여부만 기록합니다.
 
 ![DS-SY-10 전용 확인 화면](portal/imgs/checklist/DS-SY-10.png)
 
@@ -271,10 +298,11 @@
 | Copilot Studio | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | Agent Builder | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | MS Foundry | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 원본 실행 유형 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 원본 엔진 ID |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 원본 실행 유형 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 원본 엔진 ID |
 
-- **확인:** [AgentCore](https://console.aws.amazon.com/bedrock-agentcore/) → 리전 → **Agents → 대상**의 **Type**을 확인합니다. Snowflake 엔진 식별자는 [Graph 연결 정의](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 확인하며 Snowsight 모델 이름으로 추정하지 않습니다.
+- **Amazon Bedrock:** [AgentCore](https://console.aws.amazon.com/bedrock-agentcore/) → 리전 → **Agents → 대상**의 **Type**을 확인합니다.
+- **Snowflake:** [Graph 연결 정의](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 엔진 식별자를 확인합니다. Snowsight 모델 이름으로 추정하지 않습니다.
 
 ![DS-SY-11 전용 확인 화면](portal/imgs/checklist/DS-SY-11.png)
 
@@ -295,8 +323,8 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 배포 상태 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 배포 상태 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 배포 상태 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 배포 상태·연결 정의 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 배포 상태·연결 정의 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 배포 상태·연결 정의 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 배포 상태·연결 정의 |
 
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**. 등록 여부, 배포 상태, 외부 원본 게시 상태를 구분합니다. 화면에 없는 상태는 [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 확인합니다.
 
@@ -322,7 +350,9 @@
 | Amazon Bedrock | 미대상 - Bedrock 자체 평가는 참고 |
 | Snowflake | 미대상 - Snowsight Evaluations는 참고 |
 
-- **확인:** [Foundry](https://ai.azure.com/) → 프로젝트 → **Evaluations**에서 기존 실행 상태를 확인합니다. [Copilot Studio](https://copilotstudio.microsoft.com/)의 평가 대상 Agent는 기존 평가 기록을 확인합니다. [Snowflake Evaluations](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-evaluations) 등 다른 제품의 평가는 별도 참고입니다.
+- **MS Foundry:** [Foundry](https://ai.azure.com/) → 프로젝트 → **Evaluations**에서 기존 실행 상태를 확인합니다.
+- **Copilot Studio:** [Copilot Studio](https://copilotstudio.microsoft.com/)에서 평가 대상 Agent의 기존 평가 기록을 확인합니다.
+- **Snowflake:** [Snowflake Evaluations](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-evaluations)는 별도 참고입니다.
 
 | 구분 | 내용 |
 | --- | --- |
@@ -343,8 +373,8 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 관리자 차단 여부 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 관리자 차단 여부 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 관리자 차단 여부 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 관리자 차단 여부 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 관리자 차단 여부 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 관리자 차단 여부 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 관리자 차단 여부 |
 
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상**에서 관리자 차단 상태를 조회합니다. 화면에 명시되지 않으면 [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 차단 필드를 확인합니다. **Block**을 누르거나 사용자 목록에서 숨겨졌다는 이유로 차단을 추정하지 않습니다.
 
@@ -391,11 +421,13 @@
 | [Copilot Studio](https://copilotstudio.microsoft.com/) | Agents → 대상 → 마지막 게시 기록 |
 | [Agent Builder](https://m365.cloud.microsoft/chat) | Copilot 인벤토리 API → 마지막 게시 기록 |
 | [MS Foundry](https://ai.azure.com/) | Foundry → Agents → 대상 → 버전 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록 버전 / AgentCore 버전은 참고 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록 버전 / Snowsight 버전 이력은 참고 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 등록 버전 / AgentCore 버전은 참고 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 등록 버전 / Snowsight 버전 이력은 참고 |
 
-- **확인:** [Foundry](https://ai.azure.com/)의 Agent 버전과 [Copilot Studio](https://copilotstudio.microsoft.com/)의 마지막 게시 기록을 확인합니다.
-- **이기종:** [AgentCore](https://console.aws.amazon.com/bedrock-agentcore/) → **Agents → 대상 → Configuration → Versioned configurations**. [Snowsight](https://app.snowflake.com/) → **AI → Agent Studio → Agents → 대상 → 오른쪽 위 버전 이력**. 버전 생성 시각과 Agent 생성 시각, 게시 요청 승인을 구분합니다.
+- **MS Foundry:** [Foundry](https://ai.azure.com/)에서 Agent 버전을 확인합니다.
+- **Copilot Studio:** [Copilot Studio](https://copilotstudio.microsoft.com/)에서 마지막 게시 기록을 확인합니다.
+- **Bedrock 원본 대조:** [AgentCore 콘솔](https://console.aws.amazon.com/bedrock-agentcore/)에서 대상 리전을 선택하고 **Agents → 대상 Agent → Configuration**을 엽니다. **Versioned configurations**의 버전 선택 목록과 **Version details**를 확인합니다. [클래식 콘솔](https://console.aws.amazon.com/bedrock/)에서는 **Agents (classic) → 대상 Agent**의 버전·별칭 목록을 봅니다.
+- **Snowflake 원본 대조:** [Snowsight](https://app.snowflake.com/)에서 **AI → Agent Studio → Agents → 대상 Agent**를 엽니다. 오른쪽 위의 **시계 모양 버전 이력** 아이콘을 선택해 버전을 확인합니다. 원본 버전은 Agent 365 등록 버전이나 게시 요청 승인을 대신하지 않습니다.
 
 ![BI-SY-16 전용 확인 화면](portal/imgs/checklist/BI-SY-16.png)
 
@@ -416,10 +448,12 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 설명 기록 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 설명 기록 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 설명 기록 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 설명 기록·연결 정의 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 설명 기록·연결 정의 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 설명 기록·연결 정의 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 설명 기록·연결 정의 |
 
-- **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**에서 설명을 확인합니다. [Snowsight](https://app.snowflake.com/) → **AI → Agent Studio → Agents → 대상 → Configuration → General / Instructions**를 원본과 대조합니다. 본문은 남기지 않고 존재 여부만 기록합니다.
+- **Agent 365:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**에서 설명을 확인합니다.
+- **Snowflake:** [Snowsight](https://app.snowflake.com/) → **AI → Agent Studio → Agents → 대상 → Configuration → General / Instructions**에서 원본을 대조합니다.
+- **기록 시 주의:** 본문은 남기지 않고 존재 여부만 기록합니다.
 
 ![BI-SY-17 전용 확인 화면](portal/imgs/checklist/BI-SY-17.png)
 
@@ -440,8 +474,8 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 조직 배포 범위 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 조직 배포 범위 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 조직 배포 범위 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 조직 배포 범위 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 조직 배포 범위 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 조직 배포 범위 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 조직 배포 범위 |
 
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상**에서 배포 상세를 확인합니다. 전체 또는 일부, 일부인 경우 대상 기록을 대조합니다. [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에만 나타나는 값은 포털 공유 목록으로 대체하지 않습니다.
 
@@ -464,8 +498,8 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 패키지 정의 상세 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 패키지 정의 상세 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 패키지 정의 상세 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 패키지 정의 상세 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 패키지 정의 상세 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 패키지 정의 상세 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 패키지 정의 상세 |
 
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**에서 이름·유형·버전을 확인합니다. 허용 범위와 조회 완료 여부는 [Graph 패키지 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 대조합니다.
 
@@ -488,10 +522,13 @@
 | [Copilot Studio](https://copilotstudio.microsoft.com/) | 인벤토리 Agent ID → Entra → Agent identities·청사진 대조 |
 | Agent Builder | 미대상 - Agent Builder 제품 ID는 Entra Agent ID 아님 |
 | [MS Foundry](https://entra.microsoft.com/) | Entra → Agent identities·청사진 / Foundry 태그 대조 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 연결 ID·Bedrock 원본 ID |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 연결 ID·Snowflake 원본 ID |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 연결 ID·Bedrock 원본 ID |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 연결 ID·Snowflake 원본 ID |
 
-- **확인:** [Entra 관리 센터](https://entra.microsoft.com/) → **Agents → Agent identities / Agent blueprints**에서 신원과 청사진을 대조합니다. [AgentCore](https://console.aws.amazon.com/bedrock-agentcore/)·[Snowsight](https://app.snowflake.com/)의 원본 ID는 연결 정의와 비교합니다. Agent Builder 제품 ID는 Entra Agent ID가 아닙니다.
+- **Microsoft Entra:** [Entra 관리 센터](https://entra.microsoft.com/) → **Agents → Agent identities / Agent blueprints**에서 해당 신원과 청사진을 대조합니다.
+- **Agent Builder:** 제품 ID는 Entra Agent ID가 아닙니다.
+- **Amazon Bedrock:** [AgentCore](https://console.aws.amazon.com/bedrock-agentcore/)에서 Bedrock 원본 ID를 확인하고 Agent 365 연결 정의와 비교합니다.
+- **Snowflake:** [Snowsight](https://app.snowflake.com/)에서 Snowflake 원본 ID를 확인하고 Agent 365 연결 정의와 비교합니다.
 
 ![DP-SY-20 전용 확인 화면](portal/imgs/checklist/DP-SY-20.png)
 
@@ -512,8 +549,8 @@
 | Copilot Studio | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | Agent Builder | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | MS Foundry | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 연결 ID·원본 ID 중복 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 연결 ID·원본 ID 중복 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 연결 ID·원본 ID 중복 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 연결 ID·원본 ID 중복 |
 
 - **확인:** [Connected platforms](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → 제공자 → 연결 상세에서 대조 범위를 확인합니다. [Graph 연결 레코드](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 제공자·연결 ID·원본 Agent ID 조합별로 셉니다. 같은 이름을 중복으로 판정하지 않습니다.
 
@@ -536,10 +573,13 @@
 | Copilot Studio | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | Agent Builder | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | MS Foundry | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 원본 Published 상태 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 원본 Published 상태 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 원본 Published 상태 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 원본 Published 상태 |
 
-- **확인:** [Connected platforms](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform)에서 연결 대상 확인 → [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 `Published` 확인. [Bedrock 버전·별칭](https://docs.aws.amazon.com/bedrock/latest/userguide/agents-view.html), [Snowsight 버전 이력](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-versioning)은 원본 대조용입니다. `DRAFT` 여부, AWS 활성 상태, **Publish** 버튼을 승인이나 등록부 `Published`로 해석하지 않습니다.
+- **확인:** [Connected platforms](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform)에서 연결 대상을 찾고 [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 연결 정의에서 `Published`를 확인합니다.
+- **Amazon Bedrock 원본 대조:** [Bedrock 콘솔](https://console.aws.amazon.com/bedrock/) → 대상 리전 → **Agents (classic) → 대상 Agent → 별칭·버전**.
+- **Snowflake 원본 대조:** [Snowsight](https://app.snowflake.com/) → **AI → Agent Studio → Agents → 대상 Agent → 오른쪽 위 시계 아이콘**.
+- **기록 시 주의:** 자세한 진입 순서는 [BI-SY-16](#bi-sy-16)을 참고합니다. `DRAFT` 여부, AWS 활성 상태, **Publish** 버튼을 승인이나 등록부 `Published`로 해석하지 않습니다.
 
 ![DP-SY-22 전용 확인 화면](portal/imgs/checklist/DP-SY-22.png)
 
@@ -560,10 +600,11 @@
 | Copilot Studio | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | Agent Builder | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | MS Foundry | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 원본 수정 시각 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 원본 수정 시각 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 원본 수정 시각 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 원본 수정 시각 |
 
-- **확인:** [Snowsight](https://app.snowflake.com/) → **AI → Agent Studio → Agents → 대상**의 **Last updated**. [AgentCore](https://console.aws.amazon.com/bedrock-agentcore/) → **Agents → 대상**의 **Last Updated**를 연결 정의와 대조합니다. 중앙 등록부 갱신·동기화 시각과 구분합니다.
+- **Snowflake:** [Snowsight](https://app.snowflake.com/) → **AI → Agent Studio → Agents → 대상 Agent → Configuration**. Agent 이름 아래의 **Last updated**를 읽습니다. 옆 **ⓘ**에 표시되는 **Created on**은 생성 시각입니다.
+- **Amazon Bedrock:** [AgentCore 콘솔](https://console.aws.amazon.com/bedrock-agentcore/) → 대상 리전 → **Agents → 대상 Agent → Configuration**. Agent 제목 아래 **Last Updated**를 연결 정의와 대조합니다. 선택한 버전의 생성 시각이나 Agent 365 동기화 시각과 구분합니다.
 
 ![DP-SY-23 전용 확인 화면](portal/imgs/checklist/DP-SY-23.png)
 
@@ -584,8 +625,8 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록 소유자 수 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록 소유자 수 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록 소유자 수 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록 소유자 수 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록 소유자 수 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 등록 소유자 수 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 등록 소유자 수 |
 
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**의 소유자 항목을 봅니다. [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 소유자 기록과 대조합니다. 작성자·외부 계정 관리자·IAM 역할로 대체하지 않습니다.
 
@@ -608,8 +649,8 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 허용·배포·공유 대상 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 허용·배포·공유 대상 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 허용·배포·공유 대상 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 허용·배포·공유 대상 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 허용·배포·공유 대상 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 허용·배포·공유 대상 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 허용·배포·공유 대상 |
 
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상**의 관리·권한 탭으로 이동합니다. [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 허용·배포·공유 대상과 사용자·그룹 집계를 각각 대조합니다.
 
@@ -632,8 +673,8 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 동일 테넌트 스냅샷 2개 비교 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 동일 테넌트 스냅샷 2개 비교 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 동일 테넌트 스냅샷 2개 비교 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 동일 테넌트 스냅샷 2개 비교 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 동일 테넌트 스냅샷 2개 비교 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 동일 테넌트 스냅샷 2개 비교 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 동일 테넌트 스냅샷 2개 비교 |
 
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents**로 범위를 확인한 뒤, 같은 테넌트의 완료된 두 등록부 API 스냅샷을 비교합니다. [평가 규칙](api-notes.md#평가-규칙). 단일 화면은 두 시점의 증거가 아닙니다.
 
@@ -659,7 +700,9 @@
 | Amazon Bedrock | 미대상 - AWS IAM은 참고 |
 | Snowflake | 미대상 - Snowflake 인증·역할은 참고 |
 
-- **확인:** [Azure Portal](https://portal.azure.com/) → AI 계정 → **Identity**·**Access control (IAM)** 및 키 사용 설정. [Copilot Studio 설정](https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/settings-overview)의 인증 방식을 대조합니다. 키 값은 열지 않습니다. 이기종 IAM 설정은 참고만 합니다.
+- **Azure:** [Azure Portal](https://portal.azure.com/) → AI 계정 → **Identity**·**Access control (IAM)** 및 키 사용 설정을 확인합니다. 키 값은 열지 않습니다.
+- **Copilot Studio:** [Copilot Studio 설정](https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/settings-overview)에서 인증 방식을 확인합니다.
+- **이기종 IAM:** 이 항목에서는 참고만 합니다.
 
 | 구분 | 내용 |
 | --- | --- |
@@ -683,7 +726,8 @@
 | Amazon Bedrock | 미대상 - Azure 리소스·구독 기준 |
 | Snowflake | 미대상 - Azure 리소스·구독 기준 |
 
-- **확인:** [Azure Portal](https://portal.azure.com/) → **Monitor → Alerts → Alert rules**. 승인 구독으로 필터링하고 활성 규칙의 범위에 포함된 AI 계정을 셉니다. AWS CloudWatch **Alarms**는 별도 참고입니다.
+- **Azure:** [Azure Portal](https://portal.azure.com/) → **Monitor → Alerts → Alert rules**. 승인 구독으로 필터링하고 활성 규칙의 범위에 포함된 AI 계정을 셉니다.
+- **Amazon Bedrock:** AWS CloudWatch **Alarms**는 별도 참고입니다.
 - **AWS 참고:** [CloudWatch 화면 예시](https://aws.amazon.com/blogs/mt/launching-amazon-cloudwatch-generative-ai-observability-preview/)와 [AgentCore 관측 절차](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-view.html)를 참고합니다.
 
 | 구분 | 내용 |
@@ -729,10 +773,11 @@
 | [Copilot Studio](https://admin.powerplatform.microsoft.com/) | Power Platform 관리 센터 → Manage → Environments → 지역 |
 | [Agent Builder](https://admin.powerplatform.microsoft.com/) | Power Platform 관리 센터 → Manage → Environments → 지역 |
 | [MS Foundry](https://portal.azure.com/) | Azure Portal → Foundry 지역 / Log Analytics 보존 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 연결 리전 / AgentCore 상단 리전 대조 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 연결 리전 / AgentCore 상단 리전 대조 |
 | Snowflake | 미대상 - Snowflake 리전·보존은 이 항목 분모 밖 |
 
-- **확인:** [Azure Portal](https://portal.azure.com/) → AI 계정 **Overview**와 연결된 Log Analytics 작업 영역에서 지역·보존을 확인합니다. [Power Platform 관리 센터](https://admin.powerplatform.microsoft.com/) → **Manage → Environments**에서 환경 지역을 확인합니다.
+- **Azure:** [Azure Portal](https://portal.azure.com/) → AI 계정 **Overview**와 연결된 Log Analytics 작업 영역에서 지역·보존을 확인합니다.
+- **Power Platform:** [Power Platform 관리 센터](https://admin.powerplatform.microsoft.com/) → **Manage → Environments**에서 환경 지역을 확인합니다.
 - **Bedrock:** [AgentCore](https://console.aws.amazon.com/bedrock-agentcore/)의 상단 리전을 연결 정의와 대조합니다. 콘솔 리전이 실제 모델 처리 지역이나 로그 보존 기간을 뜻하지 않습니다.
 
 ![OE-SY-30 전용 확인 화면](portal/imgs/checklist/OE-SY-30.png)
@@ -778,10 +823,12 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 활성 사용자 집계 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 활성 사용자 집계 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 활성 사용자 집계 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 활성 사용자 집계 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 활성 사용자 집계 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 30일 활성 사용자 집계 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 30일 활성 사용자 집계 |
 
-- **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**에서 대상을 확인한 뒤 [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 Agent별 30일 집계 존재를 확인합니다. [AgentCore Observability](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-view.html)와 [Snowsight Observability](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-monitor#view-cortex-agent-logs-in-snowsight)의 사용량은 참고만 합니다.
+- **Agent 365:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**에서 대상을 확인한 뒤 [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 Agent별 30일 집계 존재를 확인합니다.
+- **Amazon Bedrock:** [AgentCore Observability](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-view.html)의 사용량은 별도 참고입니다.
+- **Snowflake:** [Snowsight Observability](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-monitor#view-cortex-agent-logs-in-snowsight)의 사용량은 별도 참고입니다.
 
 ![OE-SY-32 전용 확인 화면](portal/imgs/checklist/OE-SY-32.png)
 
@@ -802,8 +849,8 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 허용 대상 제한 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 허용 대상 제한 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 허용 대상 제한 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 허용 대상 제한 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 허용 대상 제한 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 허용 대상 제한 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 허용 대상 제한 |
 
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상**의 관리 상세에서 허용 범위를 확인합니다. [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 `allowedForSome`·`allowedForNone`을 대조합니다. 배포 상태나 공유 범위로 대신하지 않습니다.
 
@@ -826,10 +873,11 @@
 | Copilot Studio | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | Agent Builder | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
 | MS Foundry | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 원본 런타임 ID |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 원본 DB·스키마 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 원본 런타임 ID |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 원본 DB·스키마 |
 
-- **확인:** [AgentCore](https://console.aws.amazon.com/bedrock-agentcore/) → 리전 → **Agents → 대상 → Configuration**에서 런타임인지 하네스인지 구분합니다. [Snowsight](https://app.snowflake.com/) → **AI → Agent Studio → Agents → 대상** 상단에서 DB·스키마를 확인해 연결 정의와 대조합니다. 하네스 ID와 런타임 ID는 다릅니다.
+- **Amazon Bedrock:** [AgentCore](https://console.aws.amazon.com/bedrock-agentcore/) → 리전 → **Agents → 대상 → Configuration**에서 런타임인지 하네스인지 구분합니다. 하네스 ID와 런타임 ID는 다릅니다.
+- **Snowflake:** [Snowsight](https://app.snowflake.com/) → **AI → Agent Studio → Agents → 대상** 상단에서 DB·스키마를 확인해 연결 정의와 대조합니다.
 
 ![OE-SY-34 전용 확인 화면](portal/imgs/checklist/OE-SY-34.png)
 
@@ -850,8 +898,8 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록부 생성·갱신 시각 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록부 생성·갱신 시각 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록부 생성·갱신 시각 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록부 생성·갱신 시각 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 등록부 생성·갱신 시각 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 등록부 생성·갱신 시각 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 등록부 생성·갱신 시각 |
 
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**의 **Created / Last updated**를 [Graph 등록부 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 대조합니다. 생성·수정·조회 시각의 순서를 확인하고 외부 원본 시각과 구분합니다.
 
@@ -946,10 +994,12 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 집계 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 집계 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 집계 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 집계 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 집계 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 30일 세션 집계 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 30일 세션 집계 |
 
-- **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**로 대상을 확인하고 [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 동일 30일 세션 집계를 봅니다. [AgentCore Sessions](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-view.html), [Snowsight 스레드](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-monitor)는 참고만 합니다.
+- **Agent 365:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**로 대상을 확인하고 [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 동일 30일 세션 집계를 봅니다.
+- **Amazon Bedrock:** [AgentCore Sessions](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-view.html)는 별도 참고입니다.
+- **Snowflake:** [Snowsight 스레드](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-monitor)는 별도 참고입니다.
 
 ![OT-SY-39 전용 확인 화면](portal/imgs/checklist/OT-SY-39.png)
 
@@ -970,8 +1020,8 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 예외 집계 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 예외 집계 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 예외 집계 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 예외 집계 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 예외 집계 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 30일 예외 집계 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 30일 예외 집계 |
 
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**로 대상을 확인한 뒤 [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 30일 예외 집계가 명시됐는지 확인합니다. AWS·Snowflake 로그 미표시를 예외 0으로 보지 않습니다.
 
@@ -994,8 +1044,8 @@
 | [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 실행 시간 집계 |
 | [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 실행 시간 집계 |
 | [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 실행 시간 집계 |
-| [Amazon Bedrock](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 실행 시간 집계 |
-| [Snowflake](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 실행 시간 집계 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 30일 실행 시간 집계 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 30일 실행 시간 집계 |
 
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**로 대상을 확인한 뒤 [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 30일 실행 시간과 단위를 확인합니다. 세션 길이·요청 지연 시간·가동률로 대체하지 않습니다.
 
