@@ -300,7 +300,7 @@ def normalize_system_row_heights(book: Workbook) -> None:
 
 def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | None = None) -> None:
     """Keep template structure and normalize colors within each input column."""
-    from easm_agent.report_template import COLLECTION_METHODS, collection_method
+    from easm_agent.report_template import COLLECTION_METHODS, collection_menu
 
     code_rows = system_rows(book)
     if definitions is None:
@@ -469,7 +469,7 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
         for column in ("M", "N"):
             raw[f"{column}{row}"].font = copy(value.font)
         if offset == 0 and (code in COLLECTION_METHODS or config):
-            raw[f"H{row}"] = collection_method(code, config)
+            raw[f"H{row}"] = collection_menu(code, config, current=len(definitions) > 26)
         if raw[f"K{row}"].value == "not_found - 아직 수집하지 않음":
             raw[f"K{row}"] = "수집 전"
         raw[f"I{row}"].number_format = EXTRACTED_FORMAT
@@ -1407,8 +1407,6 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
     from easm_agent.agent365_grading import CONNECTED_PLATFORMS
     from easm_agent.report_agent_inventory import agent_report_records, monthly_inventory_cost
     from easm_agent.report_excel import readable
-    from easm_agent.report_template import collection_method
-
     format_integrated_workbook(book, definitions)
     by_code = {finding.se_code: finding for finding in findings}
     report_metrics = {metric.key: metric for metric in supplemental_metrics(data, criteria)}
@@ -1600,12 +1598,8 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
                 put(RAW, f"K{number}", note)
             _raw_unit(book[RAW], number, unit, currency)
             if config:
-                method = collection_method(code, config)
-                if row <= LAST_LEGACY_GRADE and not config.get("registry_check") and any(
-                    package.platform in ("AmazonBedrock", "SnowflakeAI") for package in data.agent365_packages
-                ):
-                    method += "\n이기종: Agent 365 → Registry → Agent 상세에서 항목 필드 확인"
-                put(RAW, f"H{number}", method if offset == 0 else None)
+                if offset:
+                    put(RAW, f"H{number}", None)
                 if offset == 0:
                     book[RAW].row_dimensions[number].height = 34
                     summaries = [

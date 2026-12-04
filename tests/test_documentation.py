@@ -11,17 +11,25 @@ from zipfile import ZipFile
 
 def test_checklist_covers_current_items_with_portal_paths_and_screenshots() -> None:
     from easm_agent.models import load_criteria
+    from easm_agent.report_template import collection_menu
 
     docs = Path(__file__).parents[1] / "docs"
     text = (docs / "checklist.md").read_text(encoding="utf-8")
     sections = re.findall(r"^## ([A-Z]{2}-SY-\d{2}) [^\n]+\n(.*?)(?=^<a id=|\Z)", text, re.M | re.S)
-    assert [code for code, _ in sections] == list(load_criteria()["items"])
+    definitions = load_criteria()["items"]
+    assert [code for code, _ in sections] == list(definitions)
+    readme = (docs.parent / "README.md").read_text(encoding="utf-8")
+    summary_menus = {
+        row.split("]", 1)[0].removeprefix("| ["): row.split("|")[4].strip()
+        for row in readme.splitlines() if re.match(r"^\| \[[A-Z]{2}-SY-\d+\]", row)
+    }
     for code, body in sections:
+        assert f"- **수집도구 메뉴 (Excel H열):** {summary_menus[code]}\n" in body, code
+        assert summary_menus[code] == collection_menu(code, definitions[code], current=True), code
         assert re.search(r"^- \*\*[^\n]+\*\*:? .*\]\(https://", body, re.M), code
         images = re.findall(rf"^!\[{code} [^\]]+\]\(([^)]+\.png)\)$", body, re.M)
-        assert images, code
-        assert all(path.startswith("https://learn.microsoft.com/") or (docs / path).is_file()
-                   for path in images), code
+        assert images == [f"portal/imgs/checklist/{code}.png"], code
+        assert (docs / images[0]).is_file(), code
 
 
 def test_public_templates_do_not_publish_personal_author_metadata() -> None:

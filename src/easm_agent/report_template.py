@@ -15,7 +15,11 @@ from openpyxl import load_workbook
 from openpyxl.utils import range_boundaries
 from openpyxl.workbook.workbook import Workbook
 
-from easm_agent.agent365_grading import AUTOMATIC_REGISTRY_CHECKS, REGISTRY_CHECKS
+from easm_agent.agent365_grading import (
+    AUTOMATIC_REGISTRY_CHECKS,
+    EXTERNAL_REGISTRY_CHECKS,
+    REGISTRY_CHECKS,
+)
 
 TEMPLATE_NAME = "assessment-result-template.xlsx"
 CRITERIA_SHEET = "4. 질문별 평가 기준"
@@ -79,6 +83,39 @@ def collection_method(code: str, definition: dict[str, Any] | None) -> str:
         if definition and definition.get("registry_check")
         else _RESOURCE_COLLECTION_METHODS.get(code, "저장된 원천 증적 참조")
     )
+
+
+_COLLECTION_MENUS = {
+    "DS-SY-05": "Power Platform 관리 센터 → Manage → Environments / Security → Data and privacy → Data policy",
+    "DS-SY-07": "Foundry → Models → Deployments / Copilot Studio → Settings / Agent 365 Graph → Bedrock 모델",
+    "DS-SY-08": "Azure Portal → AI 계정 → Networking / Copilot Studio → Settings / Agent 365 Graph → 연결 상세",
+    "DS-SY-09": "Foundry·Copilot Studio → Agents → 대상 → Tools",
+    "DS-SY-10": "Foundry → Agents → 대상 → Tools / Agent 365 Graph → Snowflake endpoint",
+    "BI-SY-13": "Foundry → Evaluations / Copilot Studio → 기존 평가 기록",
+    "BI-SY-15": "Foundry → Guardrails / Models → Deployments",
+    "BI-SY-16": "Foundry → Agent 버전 / Copilot Studio → 게시 기록 / Agent 365 Graph → 연결 버전",
+    "DP-SY-20": "Entra → Agents → Agent identities / Agent blueprints / Agent 365 Graph → 원본 연결",
+    "OE-SY-27": "Azure Portal → AI 계정 → Identity / IAM / Copilot Studio → Settings → 인증",
+    "OE-SY-28": "Azure Portal → Monitor → Alerts → Alert rules",
+    "OE-SY-29": "Azure Portal → Monitor → Alerts → 대상 규칙 → Actions / Action groups",
+    "OE-SY-30": "Azure Portal → AI 계정·Log Analytics / Power Platform → Manage → Environments / Agent 365 Graph → Bedrock 리전",
+    "OE-SY-31": "Entra → Conditional Access → Policies → 대상 정책 → Assignments",
+    "OT-SY-36": "Azure Portal → Cost Management → Cost analysis",
+    "OT-SY-37": "Azure Portal → Defender for Cloud → Environment settings → Defender plans",
+    "OT-SY-38": "Azure Portal → Cost Management → Budgets",
+}
+
+
+def collection_menu(code: str, definition: dict[str, Any] | None, *, current: bool) -> str:
+    if not current or not definition or definition.get("classification") == "metric_only":
+        return collection_method(code, definition)
+    if definition.get("registry_check") == "changes":
+        return "Agent 365 Graph → 동일 테넌트의 등록부 API 스냅샷 2개 비교"
+    if definition.get("registry_check") in EXTERNAL_REGISTRY_CHECKS:
+        return "Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의"
+    if definition.get("registry_check"):
+        return "Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph"
+    return _COLLECTION_MENUS.get(code) or collection_method(code, definition)
 
 
 _MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"

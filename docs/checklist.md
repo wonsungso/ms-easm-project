@@ -9,7 +9,8 @@
 - `2c_수집 매트릭스`에서 항목 코드와 플랫폼을 찾습니다. `X`는 대상이지만 조회 못 함, `미대상`은 범위 밖 또는 적용 대상 없음, `○`는 자동 조회입니다. `○`가 충족을 뜻하지는 않습니다.
 - 승인된 읽기 권한으로 같은 모집단·기간을 확인합니다. 확인일(KST), 코드, 플랫폼, 대상 범위, 분자·분모와 근거를 기록합니다. 화면 미표시·권한 부족을 0으로 기록하지 않습니다.
 - 같은 판정 조건으로 확인하고 수동 반영을 승인받은 경우에만 매트릭스에 `△`, `3_SE 판정` J열에 승인된 점수를 입력합니다. API 원천은 수정하지 않습니다. 다른 제품의 유사 통제는 참고로만 기록하고 `미대상`을 유지합니다.
-- **화면 읽는 법:** 빨간 네모는 메뉴 또는 조회 위치입니다. **진입 화면**이나 **참고 화면**은 항목의 필드 자체를 보여주지 않습니다. 캡처에 없는 값은 해당 항목의 읽기 원천에서 확인합니다. 예시 화면은 현재 환경의 증적이 아닙니다.
+- **화면 읽는 법:** 항목마다 전용 이미지 1장을 제공합니다. 빨간 네모는 해당 항목의 메뉴 또는 조회 위치만 표시합니다. 같은 포털 화면을 사용하더라도 필요한 부분만 잘라 표시했습니다. **진입 화면**이나 **참고 화면**은 필드값 자체를 보여주지 않으므로 해당 읽기 원천에서 별도로 확인합니다. 예시 화면은 현재 환경의 증적이 아닙니다. [공식 이미지 출처](portal/NOTICE.md).
+- **Excel과 대조:** 각 항목의 **수집도구 메뉴 (Excel H열)**는 `2_SE 원천데이터`에 표시되는 요약입니다. 아래 확인 절차에는 포털 클릭 경로와 원본 대조 방법을 별도로 적었습니다. 원본 포털의 참고 확인은 자동 수집 범위를 뜻하지 않습니다.
 - **이기종 원본과 등록부 구분:** [Connected platforms](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform)의 동기화 목록과 [Bedrock·Snowflake 원본 상세](#dp-sy-20)를 대조합니다. 원본 설정과 관측값은 등록부의 상태·30일 집계나 Azure 구독 통제를 대신하지 않습니다.
 - 포털에서 조회만 합니다. 생성·게시·평가 실행·설정 저장은 하지 않습니다. 새 캡처에 클릭 위치를 표시하고 계정·테넌트·리소스 식별자, 비밀과 본문은 가립니다.
 - **ChatGPT Enterprise·Claude Enterprise:** 자동 수집 범위 밖입니다. ChatGPT의 **Workspace settings → [GPTs](https://help.openai.com/en/articles/8555535) / Analytics**, Claude의 [Analytics](https://support.claude.com/en/articles/12883420-view-usage-analytics-for-team-and-enterprise-plans)·[감사 로그](https://support.claude.com/en/articles/9970975-access-audit-logs)는 별도 참고로만 사용합니다.
@@ -17,9 +18,11 @@
 <a id="dm-sy-01"></a>
 ## DM-SY-01 Agent 관리 인벤토리 등록·기본정보 완전성
 
+- **수집도구 메뉴 (Excel H열):** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+
 - **확인:** [Microsoft 365 관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 Agent → Details**. 목록의 플랫폼과 상세의 생성 시각을 대조합니다. 중앙 등록 ID는 Graph 목록·상세에서 확인합니다. 원본 플랫폼 목록은 등록부를 대신하지 않습니다.
 
-![DM-SY-01 등록 플랫폼과 생성 시각 위치](portal/imgs/agent365-details-checks.png)
+![DM-SY-01 전용 확인 화면](portal/imgs/checklist/DM-SY-01.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -31,11 +34,13 @@
 <a id="dm-sy-02"></a>
 ## DM-SY-02 연결 원본 생성 시각 기록
 
+- **수집도구 메뉴 (Excel H열):** Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의
+
 - **Snowflake:** [Snowsight 조회 절차](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-manage) → **AI → Agent Studio → Agents → 대상 → Last updated 옆 정보 아이콘**에서 **Created on**을 확인합니다.
 - **Bedrock:** [AWS 상세](https://docs.aws.amazon.com/bedrock/latest/userguide/agents-view.html)에서 원본 Agent 생성 시각을 찾고, 없는 경우 승인된 `GetAgent` 또는 해당 원본 읽기 API를 확인합니다. **Version details → Created date**는 버전의 생성 시각입니다.
 - **대조:** 원본 시각을 Agent 365 연결 정의와 대조합니다.
 
-![DM-SY-02 Snowsight 생성 시각 정보 아이콘](portal/imgs/snowflake-agent-configuration.png)
+![DM-SY-02 전용 확인 화면](portal/imgs/checklist/DM-SY-02.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -47,9 +52,11 @@
 <a id="dm-sy-03"></a>
 ## DM-SY-03 등록 패키지 업무 분류 기록
 
+- **수집도구 메뉴 (Excel H열):** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**. 분류가 화면에 없으면 [패키지 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 `categories`를 읽습니다. 미표시는 빈 배열이 아닙니다.
 
-![DM-SY-03 등록 Agent Details 진입 위치 - categories는 API에서 확인](imgs/23-agent365-admin-details.png)
+![DM-SY-03 전용 확인 화면](portal/imgs/checklist/DM-SY-03.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -61,9 +68,11 @@
 <a id="dm-sy-04"></a>
 ## DM-SY-04 등록 Agent 표시 이름 기록
 
+- **수집도구 메뉴 (Excel H열):** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**. 목록·상세의 표시 이름을 등록 패키지 `displayName`과 대조합니다. 원본 제품 이름과 구분합니다.
 
-![DM-SY-04 등록 Agent 표시 이름 위치 - 값 마스킹](portal/imgs/agent365-details-checks.png)
+![DM-SY-04 전용 확인 화면](portal/imgs/checklist/DM-SY-04.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -75,9 +84,11 @@
 <a id="ds-sy-05"></a>
 ## DS-SY-05 데이터 정책(DLP) 적용 환경
 
+- **수집도구 메뉴 (Excel H열):** Power Platform 관리 센터 → Manage → Environments / Security → Data and privacy → Data policy
+
 - **확인:** [Power Platform 관리 센터](https://admin.powerplatform.microsoft.com/) → **Manage → Environments**에서 분모 확인. **Security → Data and privacy → Data policy**에서 **Applied to**를 보고, 일부 환경 정책은 포함·제외 목록을 대조합니다. 중복 환경은 한 번만 셉니다. [공식 환경 범위 절차](https://learn.microsoft.com/ko-kr/power-platform/admin/prevent-data-loss).
 
-![DS-SY-05 Power Platform 데이터 정책 목록과 Applied to - Microsoft Learn](https://learn.microsoft.com/en-us/power-platform/admin/media/dlp-policy-list-view-new.png)
+![DS-SY-05 전용 확인 화면](portal/imgs/checklist/DS-SY-05.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -89,9 +100,11 @@
 <a id="ds-sy-06"></a>
 ## DS-SY-06 Agent 등록 출처·플랫폼 유형 식별
 
+- **수집도구 메뉴 (Excel H열):** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**. 표시된 호스트·등록 경로를 확인하고 [Graph 패키지 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 플랫폼·유형 및 연결 공급자·원본 저장소와 대조합니다. 이름만 보고 분류하지 않습니다.
 
-![DS-SY-06 등록 Agent 호스트와 Details 진입 위치](imgs/23-agent365-admin-details.png)
+![DS-SY-06 전용 확인 화면](portal/imgs/checklist/DS-SY-06.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -103,10 +116,12 @@
 <a id="ds-sy-07"></a>
 ## DS-SY-07 플랫폼별 모델·오케스트레이션 구성
 
+- **수집도구 메뉴 (Excel H열):** Foundry → Models → Deployments / Copilot Studio → Settings / Agent 365 Graph → Bedrock 모델
+
 - **Foundry:** [Foundry](https://ai.azure.com/) → 프로젝트 → **Models → Deployments**에서 모델·버전 확인.
 - **Copilot·Bedrock:** [Copilot Studio Settings](https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/settings-overview)에서 모델·오케스트레이션을 확인합니다. **AgentCore → Agents → 대상 → Configuration → Model**에서 원본 모델을 대조합니다. Snowflake 모델은 이 항목의 분모 밖입니다.
 
-![DS-SY-07 AgentCore Versioned configurations의 Model 위치](portal/imgs/bedrock-agentcore-configuration.png)
+![DS-SY-07 전용 확인 화면](portal/imgs/checklist/DS-SY-07.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -115,10 +130,10 @@
 | 확인 근거 | Azure 모델 배포 구성·Copilot model/orchestration·Agent 365 Bedrock 정의 SourceIds.mac.modelInfo |
 | 한계 | Copilot은 모델 레이블·오케스트레이션, Bedrock은 Agent 365 정의의 mac.modelInfo만 확인. 실제 모델 버전·정책 승인·퇴역 대응 아님 |
 
-![DS-SY-07 확인 위치](portal/imgs/DS-SY-04.png)
-
 <a id="ds-sy-08"></a>
 ## DS-SY-08 플랫폼별 접근 범위 구성
+
+- **수집도구 메뉴 (Excel H열):** Azure Portal → AI 계정 → Networking / Copilot Studio → Settings / Agent 365 Graph → 연결 상세
 
 - **확인:** [Azure Portal](https://portal.azure.com/) → AI 계정 → **Networking**의 인바운드 설정. [Copilot Studio](https://copilotstudio.microsoft.com/) → 환경 → **Agents → 대상 → Settings**의 인증·공유 범위. 이기종은 [Graph 연결 패키지 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 접근 기록과 대조합니다. 원본 포털 인증·네트워크 설정만으로 차단 실효성을 판단하지 않습니다.
 
@@ -129,10 +144,12 @@
 | 확인 근거 | Azure 비공개 인바운드·접근 제한, Copilot authentication·sharedWithViewers.entireTenant, 외부 Agent 365 availableTo·isBlocked의 명시적 구성 기록 |
 | 한계 | Copilot 인증·전체 공유 제한, 이기종 접근·차단 기록을 각각 확인. 원본 IAM·격리·공유 승인 아님 |
 
-![DS-SY-08 확인 위치](portal/imgs/DS-SY-05.png)
+![DS-SY-08 전용 확인 화면](portal/imgs/checklist/DS-SY-08.png)
 
 <a id="ds-sy-09"></a>
 ## DS-SY-09 도구 승인·사용자 동의 구성
+
+- **수집도구 메뉴 (Excel H열):** Foundry·Copilot Studio → Agents → 대상 → Tools
 
 - **확인:** [Foundry](https://ai.azure.com/) → 프로젝트 → **Agents → 대상 → Tools**의 MCP 승인. [Copilot Studio](https://copilotstudio.microsoft.com/) → **Agents → 대상 → Tools**에서 활성 커넥터 작업의 사용자 동의를 확인합니다. 도구가 없는 경우 및 타 제품의 비슷한 제어는 별도로 기록합니다.
 
@@ -143,14 +160,16 @@
 | 확인 근거 | Azure MCP require_approval=always 및 Copilot 커넥터 requiresEndUserConsent |
 | 한계 | 사용자 동의는 실행별 사람 승인과 다름. 비활성·함수·내장 도구 제외. 200개 제한·건수 불일치는 보류 |
 
-![DS-SY-09 확인 위치](portal/imgs/DS-SY-06.png)
+![DS-SY-09 전용 확인 화면](portal/imgs/checklist/DS-SY-09.png)
 
 <a id="ds-sy-10"></a>
 ## DS-SY-10 외부 도구·Agent HTTPS 연결 구성
 
+- **수집도구 메뉴 (Excel H열):** Foundry → Agents → 대상 → Tools / Agent 365 Graph → Snowflake endpoint
+
 - **확인:** [Foundry](https://ai.azure.com/) → **Agents → 대상 → Tools**에서 외부 주소를 확인합니다. [Snowsight](https://app.snowflake.com/) → **AI → Agent Studio → Agents → 대상 → API endpoint**에서 원본 주소를 확인하고 연결 정의와 대조합니다. URL은 촬영하지 말고 HTTPS·주소 내 인증정보 여부만 기록합니다.
 
-![DS-SY-10 Snowsight Agent 상세의 API endpoint 진입 위치 - 주소 미노출](portal/imgs/snowflake-agent-configuration.png)
+![DS-SY-10 전용 확인 화면](portal/imgs/checklist/DS-SY-10.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -159,14 +178,14 @@
 | 확인 근거 | 도구 server_url·url 또는 Agent 365 정의의 AgentEndpoints.EndpointUrl. 경로·인증값·URL 원문 미저장 |
 | 한계 | 엔드포인트 업무 승인·상대 서버 신뢰·인증 성공을 뜻하지 않음 |
 
-![DS-SY-10 확인 위치](portal/imgs/DS-SY-07.png)
-
 <a id="ds-sy-11"></a>
 ## DS-SY-11 이기종 원본 실행 유형·엔진 식별
 
+- **수집도구 메뉴 (Excel H열):** Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의
+
 - **확인:** [AgentCore](https://console.aws.amazon.com/bedrock-agentcore/) → 리전 → **Agents → 대상**의 **Type**을 확인합니다. Snowflake 엔진 식별자는 [Graph 연결 정의](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 확인하며 Snowsight 모델 이름으로 추정하지 않습니다.
 
-![DS-SY-11 AgentCore 상세 상단 Type 확인 위치](portal/imgs/bedrock-agentcore-configuration.png)
+![DS-SY-11 전용 확인 화면](portal/imgs/checklist/DS-SY-11.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -178,9 +197,11 @@
 <a id="bi-sy-12"></a>
 ## BI-SY-12 Agent 등록·게시·배포 상태 기록
 
+- **수집도구 메뉴 (Excel H열):** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**. 등록 여부, 배포 상태, 외부 원본 게시 상태를 구분합니다. 화면에 없는 상태는 [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 확인합니다.
 
-![BI-SY-12 Agent 365 상세와 최근 게시 참고 위치](portal/imgs/agent365-details-checks.png)
+![BI-SY-12 전용 확인 화면](portal/imgs/checklist/BI-SY-12.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -192,6 +213,8 @@
 <a id="bi-sy-13"></a>
 ## BI-SY-13 플랫폼별 완료 평가 실행 기록
 
+- **수집도구 메뉴 (Excel H열):** Foundry → Evaluations / Copilot Studio → 기존 평가 기록
+
 - **확인:** [Foundry](https://ai.azure.com/) → 프로젝트 → **Evaluations**에서 기존 실행 상태를 확인합니다. [Copilot Studio](https://copilotstudio.microsoft.com/)의 평가 대상 Agent는 기존 평가 기록을 확인합니다. [Snowflake Evaluations](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-evaluations) 등 다른 제품의 평가는 별도 참고입니다.
 
 | 구분 | 내용 |
@@ -201,14 +224,16 @@
 | 확인 근거 | Foundry 평가 완료 상태, Copilot 공식 기존 평가 GET의 Completed·endTime 또는 승인된 실제 검토 화면의 No evaluation run |
 | 한계 | Standard 기본, 다른 하니스는 직접 증적 필요. 성공한 빈 목록은 0건·실패는 미확인. 새 평가 실행·품질 통과·배포 전 평가 증명 아님 |
 
-![BI-SY-13 확인 위치](portal/imgs/BI-SY-09.png)
+![BI-SY-13 전용 확인 화면](portal/imgs/checklist/BI-SY-13.png)
 
 <a id="bi-sy-14"></a>
 ## BI-SY-14 Agent 관리자 사용 차단 상태 기록
 
+- **수집도구 메뉴 (Excel H열):** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상**에서 관리자 차단 상태를 조회합니다. 화면에 명시되지 않으면 [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 차단 필드를 확인합니다. **Block**을 누르거나 사용자 목록에서 숨겨졌다는 이유로 차단을 추정하지 않습니다.
 
-![BI-SY-14 Agent 관리 위치 - Block 버튼은 상태 자체가 아님](imgs/23-agent365-admin-details.png)
+![BI-SY-14 전용 확인 화면](portal/imgs/checklist/BI-SY-14.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -220,6 +245,8 @@
 <a id="bi-sy-15"></a>
 ## BI-SY-15 콘텐츠 필터 정책 연결
 
+- **수집도구 메뉴 (Excel H열):** Foundry → Guardrails / Models → Deployments
+
 - **확인:** [Foundry](https://ai.azure.com/) → 프로젝트 → **Guardrails**에서 필터 정책을 찾고, 모델 **Deployments**에서 대상 배포에 활성 정책이 연결됐는지 대조합니다. 정책 목록만으로 연결 여부를 판단하지 않습니다.
 
 | 구분 | 내용 |
@@ -229,17 +256,17 @@
 | 확인 근거 | deployments.raiPolicyName과 accounts/raiPolicies의 name·contentFilters.enabled 대조 |
 | 한계 | 필터 실제 차단 효과·강도 승인을 뜻하지 않음 |
 
-![BI-SY-15 확인 위치](portal/imgs/BI-SY-11.png)
+![BI-SY-15 전용 확인 화면](portal/imgs/checklist/BI-SY-15.png)
 
 <a id="bi-sy-16"></a>
 ## BI-SY-16 플랫폼별 Agent 버전·게시 기록
 
+- **수집도구 메뉴 (Excel H열):** Foundry → Agent 버전 / Copilot Studio → 게시 기록 / Agent 365 Graph → 연결 버전
+
 - **확인:** [Foundry](https://ai.azure.com/)의 Agent 버전과 [Copilot Studio](https://copilotstudio.microsoft.com/)의 마지막 게시 기록을 확인합니다.
 - **이기종:** [AgentCore](https://console.aws.amazon.com/bedrock-agentcore/) → **Agents → 대상 → Configuration → Versioned configurations**. [Snowsight](https://app.snowflake.com/) → **AI → Agent Studio → Agents → 대상 → 오른쪽 위 버전 이력**. 버전 생성 시각과 Agent 생성 시각, 게시 요청 승인을 구분합니다.
 
-![BI-SY-16 Bedrock 버전 선택과 버전 생성 시각 위치](portal/imgs/bedrock-agentcore-configuration.png)
-
-![BI-SY-16 Snowsight 버전 이력 아이콘](portal/imgs/snowflake-agent-configuration.png)
+![BI-SY-16 전용 확인 화면](portal/imgs/checklist/BI-SY-16.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -248,13 +275,14 @@
 | 확인 근거 | Foundry Agent version, Copilot lastPublishedAt, 외부 Agent 365 패키지 version |
 | 한계 | 패키지 버전·Copilot 게시 시각의 존재만 확인. 원본 코드·모델 버전·운영 배포·승인·롤백 아님 |
 
-
 <a id="bi-sy-17"></a>
 ## BI-SY-17 Agent 설명·실행 지침 메타데이터 기록
 
+- **수집도구 메뉴 (Excel H열):** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**에서 설명을 확인합니다. [Snowsight](https://app.snowflake.com/) → **AI → Agent Studio → Agents → 대상 → Configuration → General / Instructions**를 원본과 대조합니다. 본문은 남기지 않고 존재 여부만 기록합니다.
 
-![BI-SY-17 Snowsight 구성 탭과 설명 입력 위치 - 본문 마스킹](portal/imgs/snowflake-agent-configuration.png)
+![BI-SY-17 전용 확인 화면](portal/imgs/checklist/BI-SY-17.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -266,9 +294,11 @@
 <a id="bi-sy-18"></a>
 ## BI-SY-18 Agent 조직 배포 범위 구성 기록
 
+- **수집도구 메뉴 (Excel H열):** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상**에서 배포 상세를 확인합니다. 전체 또는 일부, 일부인 경우 대상 기록을 대조합니다. [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에만 나타나는 값은 포털 공유 목록으로 대체하지 않습니다.
 
-![BI-SY-18 Agent 관리 탭 진입 화면 - 배포 상세 값은 별도 조회](portal/imgs/agent365-details-checks.png)
+![BI-SY-18 전용 확인 화면](portal/imgs/checklist/BI-SY-18.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -280,9 +310,11 @@
 <a id="bi-sy-19"></a>
 ## BI-SY-19 등록 Agent 정의 상세 조회 범위
 
+- **수집도구 메뉴 (Excel H열):** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**에서 이름·유형·버전을 확인합니다. 허용 범위와 조회 완료 여부는 [Graph 패키지 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 대조합니다.
 
-![BI-SY-19 Agent 표시 이름·버전 위치](portal/imgs/agent365-details-checks.png)
+![BI-SY-19 전용 확인 화면](portal/imgs/checklist/BI-SY-19.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -294,9 +326,11 @@
 <a id="dp-sy-20"></a>
 ## DP-SY-20 플랫폼별 Agent ID·청사진·원본 연결
 
+- **수집도구 메뉴 (Excel H열):** Entra → Agents → Agent identities / Agent blueprints / Agent 365 Graph → 원본 연결
+
 - **확인:** [Entra 관리 센터](https://entra.microsoft.com/) → **Agents → Agent identities / Agent blueprints**에서 신원과 청사진을 대조합니다. [AgentCore](https://console.aws.amazon.com/bedrock-agentcore/)·[Snowsight](https://app.snowflake.com/)의 원본 ID는 연결 정의와 비교합니다. Agent Builder 제품 ID는 Entra Agent ID가 아닙니다.
 
-![DP-SY-20 Entra 에이전트 ID 청사진 목록](portal/imgs/DS-SY-03.png)
+![DP-SY-20 전용 확인 화면](portal/imgs/checklist/DP-SY-20.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -305,14 +339,14 @@
 | 확인 근거 | Azure·Copilot의 실제 청사진 연결 또는 Agent 365 정의의 SourceAgentId·SourceIds.ConnectionId 연결 기록 |
 | 한계 | 외부 원본 연결은 Entra Agent ID·청사진·실행 인증 연결을 뜻하지 않음. Agent Builder 신원 필드 미적용은 제외 |
 
-![DP-SY-20 확인 위치](portal/imgs/DP-SY-15.png)
-
 <a id="dp-sy-21"></a>
 ## DP-SY-21 연결 내 원본 Agent 중복 방지
 
+- **수집도구 메뉴 (Excel H열):** Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의
+
 - **확인:** [Connected platforms](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → 제공자 → 연결 상세에서 대조 범위를 확인합니다. [Graph 연결 레코드](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 제공자·연결 ID·원본 Agent ID 조합별로 셉니다. 같은 이름을 중복으로 판정하지 않습니다.
 
-![DP-SY-21 Agent 365 목록 진입 참고 - 중복은 연결 레코드로 확인](imgs/23-agent365-admin-details.png)
+![DP-SY-21 전용 확인 화면](portal/imgs/checklist/DP-SY-21.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -324,9 +358,11 @@
 <a id="dp-sy-22"></a>
 ## DP-SY-22 이기종 원본 게시 상태 기록
 
+- **수집도구 메뉴 (Excel H열):** Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의
+
 - **확인:** [Connected platforms](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform)에서 연결 대상 확인 → [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 `Published` 확인. [Bedrock 버전·별칭](https://docs.aws.amazon.com/bedrock/latest/userguide/agents-view.html), [Snowsight 버전 이력](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-versioning)은 원본 대조용입니다. `DRAFT` 여부, AWS 활성 상태, **Publish** 버튼을 승인이나 등록부 `Published`로 해석하지 않습니다.
 
-![DP-SY-22 원본 대조용 Snowsight 버전 이력 - 등록부 Published 값은 미표시](portal/imgs/snowflake-agent-configuration.png)
+![DP-SY-22 전용 확인 화면](portal/imgs/checklist/DP-SY-22.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -338,9 +374,11 @@
 <a id="dp-sy-23"></a>
 ## DP-SY-23 연결 원본 수정 시각 기록
 
+- **수집도구 메뉴 (Excel H열):** Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의
+
 - **확인:** [Snowsight](https://app.snowflake.com/) → **AI → Agent Studio → Agents → 대상**의 **Last updated**. [AgentCore](https://console.aws.amazon.com/bedrock-agentcore/) → **Agents → 대상**의 **Last Updated**를 연결 정의와 대조합니다. 중앙 등록부 갱신·동기화 시각과 구분합니다.
 
-![DP-SY-23 Snowsight Last updated 위치](portal/imgs/snowflake-agent-configuration.png)
+![DP-SY-23 전용 확인 화면](portal/imgs/checklist/DP-SY-23.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -352,9 +390,11 @@
 <a id="oe-sy-24"></a>
 ## OE-SY-24 Agent 책임 주체 지정 기록
 
+- **수집도구 메뉴 (Excel H열):** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**의 소유자 항목을 봅니다. [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 소유자 기록과 대조합니다. 작성자·외부 계정 관리자·IAM 역할로 대체하지 않습니다.
 
-![OE-SY-24 Agent 365 Details의 소유자 위치](portal/imgs/agent365-details-checks.png)
+![OE-SY-24 전용 확인 화면](portal/imgs/checklist/OE-SY-24.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -366,9 +406,11 @@
 <a id="oe-sy-25"></a>
 ## OE-SY-25 Agent 허용·배포·공유 대상 구분
 
+- **수집도구 메뉴 (Excel H열):** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상**의 관리·권한 탭으로 이동합니다. [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 허용·배포·공유 대상과 사용자·그룹 집계를 각각 대조합니다.
 
-![OE-SY-25 Agent 관리 화면 진입 - 세 유형의 집계는 별도 확인](portal/imgs/agent365-details-checks.png)
+![OE-SY-25 전용 확인 화면](portal/imgs/checklist/OE-SY-25.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -380,9 +422,11 @@
 <a id="oe-sy-26"></a>
 ## OE-SY-26 Agent 중앙 등록부 변경 이력 추적
 
+- **수집도구 메뉴 (Excel H열):** Agent 365 Graph → 동일 테넌트의 등록부 API 스냅샷 2개 비교
+
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents**로 범위를 확인한 뒤, 같은 테넌트의 완료된 두 등록부 API 스냅샷을 비교합니다. [평가 규칙](api-notes.md#평가-규칙). 단일 화면은 두 시점의 증거가 아닙니다.
 
-![OE-SY-26 비교 대상인 중앙 등록부 진입 화면 - 이력 비교는 저장된 스냅샷 사용](imgs/23-agent365-admin-details.png)
+![OE-SY-26 전용 확인 화면](portal/imgs/checklist/OE-SY-26.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -394,6 +438,8 @@
 <a id="oe-sy-27"></a>
 ## OE-SY-27 플랫폼별 인증·권한 구성
 
+- **수집도구 메뉴 (Excel H열):** Azure Portal → AI 계정 → Identity / IAM / Copilot Studio → Settings → 인증
+
 - **확인:** [Azure Portal](https://portal.azure.com/) → AI 계정 → **Identity**·**Access control (IAM)** 및 키 사용 설정. [Copilot Studio 설정](https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/settings-overview)의 인증 방식을 대조합니다. 키 값은 열지 않습니다. 이기종 IAM 설정은 참고만 합니다.
 
 | 구분 | 내용 |
@@ -403,10 +449,12 @@
 | 확인 근거 | Azure 관리 ID(identity.principalId·type), 동일 구독 roleAssignments, disableLocalAuth 및 Copilot 인벤토리 authentication |
 | 한계 | 플랫폼별 조건·단위가 다름. 타 구독·상속·데이터 평면 역할·로그인 성공 제외 |
 
-![OE-SY-27 확인 위치](portal/imgs/OE-SY-19.png)
+![OE-SY-27 전용 확인 화면](portal/imgs/checklist/OE-SY-27.png)
 
 <a id="oe-sy-28"></a>
 ## OE-SY-28 AI 리소스 활성 경보 범위
+
+- **수집도구 메뉴 (Excel H열):** Azure Portal → Monitor → Alerts → Alert rules
 
 - **확인:** [Azure Portal](https://portal.azure.com/) → **Monitor → Alerts → Alert rules**. 승인 구독으로 필터링하고 활성 규칙의 범위에 포함된 AI 계정을 셉니다. AWS CloudWatch **Alarms**는 별도 참고입니다.
 - **AWS 참고:** [CloudWatch 화면 예시](https://aws.amazon.com/blogs/mt/launching-amazon-cloudwatch-generative-ai-observability-preview/)와 [AgentCore 관측 절차](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-view.html)를 참고합니다.
@@ -418,10 +466,12 @@
 | 확인 근거 | metricAlerts·scheduledQueryRules·activityLogAlerts의 enabled와 scopes를 실제 AI 리소스 ID에 대조 |
 | 한계 | 경보 발생·SLO 충족·trace 유입을 뜻하지 않음 |
 
-![OE-SY-28 확인 위치](portal/imgs/OE-SY-20.png)
+![OE-SY-28 전용 확인 화면](portal/imgs/checklist/OE-SY-28.png)
 
 <a id="oe-sy-29"></a>
 ## OE-SY-29 AI 경보의 작업 그룹·수신자 연결
+
+- **수집도구 메뉴 (Excel H열):** Azure Portal → Monitor → Alerts → 대상 규칙 → Actions / Action groups
 
 - **확인:** [Azure Portal](https://portal.azure.com/) → **Monitor → Alerts → Alert rules → 대상 규칙 → Actions**에서 작업 그룹을 확인합니다. **Action groups**에서 수신자 존재 여부를 확인하되 주소는 가립니다. 구성은 전송 성공의 증거가 아닙니다.
 
@@ -432,15 +482,17 @@
 | 확인 근거 | 경보 actionGroupId·actionGroups와 email·SMS·webhook·armRole·Function·LogicApp·ITSM receivers |
 | 한계 | 실제 전달 성공·온콜 대응 시간·복구 시험을 뜻하지 않음 |
 
-![OE-SY-29 확인 위치](portal/imgs/OE-SY-21.png)
+![OE-SY-29 전용 확인 화면](portal/imgs/checklist/OE-SY-29.png)
 
 <a id="oe-sy-30"></a>
 ## OE-SY-30 플랫폼별 지역·보존 구성 정보
 
+- **수집도구 메뉴 (Excel H열):** Azure Portal → AI 계정·Log Analytics / Power Platform → Manage → Environments / Agent 365 Graph → Bedrock 리전
+
 - **확인:** [Azure Portal](https://portal.azure.com/) → AI 계정 **Overview**와 연결된 Log Analytics 작업 영역에서 지역·보존을 확인합니다. [Power Platform 관리 센터](https://admin.powerplatform.microsoft.com/) → **Manage → Environments**에서 환경 지역을 확인합니다.
 - **Bedrock:** [AgentCore](https://console.aws.amazon.com/bedrock-agentcore/)의 상단 리전을 연결 정의와 대조합니다. 콘솔 리전이 실제 모델 처리 지역이나 로그 보존 기간을 뜻하지 않습니다.
 
-![OE-SY-30 Bedrock 상단 리전 선택 위치](portal/imgs/bedrock-agentcore-configuration.png)
+![OE-SY-30 전용 확인 화면](portal/imgs/checklist/OE-SY-30.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -449,14 +501,14 @@
 | 확인 근거 | Azure 지역·workspace 보존·Copilot 관리자 환경 azureRegion·Agent 365 Bedrock 정의 SourceIds.mac.region |
 | 한계 | Copilot은 관리 환경 지역, Bedrock은 Agent 365 정의의 mac.region만 확인. 실제 모델 처리 지역·로그 보존 준수·법적 삭제 아님 |
 
-![OE-SY-30 확인 위치](portal/imgs/OE-SY-22.png)
-
 <a id="oe-sy-31"></a>
 ## OE-SY-31 조건부 접근의 명시적 Agent ID 대상 구성
 
+- **수집도구 메뉴 (Excel H열):** Entra → Conditional Access → Policies → 대상 정책 → Assignments
+
 - **확인:** [Entra 관리 센터](https://entra.microsoft.com/) → **Entra ID → Conditional Access → Policies → 기존 정책 → Assignments**. [개별 Agent 선택 화면](https://learn.microsoft.com/en-us/entra/identity/conditional-access/howto-target-agent-identities#assignments)을 참고해 사용 상태와 개별 ID를 확인합니다. 전체 Agent·청사진 대상이나 보고 전용은 같은 조건이 아닙니다.
 
-![OE-SY-31 조건부 액세스의 Agents 및 개별 Agent 선택 위치 - Microsoft Learn](https://learn.microsoft.com/en-us/entra/identity/conditional-access/media/howto-target-agent-identities/agent-policy-select-agents.png)
+![OE-SY-31 전용 확인 화면](portal/imgs/checklist/OE-SY-31.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -468,9 +520,11 @@
 <a id="oe-sy-32"></a>
 ## OE-SY-32 등록 Agent 30일 활성 사용자 집계 기록
 
+- **수집도구 메뉴 (Excel H열):** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**에서 대상을 확인한 뒤 [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 Agent별 30일 집계 존재를 확인합니다. [AgentCore Observability](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-view.html)와 [Snowsight Observability](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-monitor#view-cortex-agent-logs-in-snowsight)의 사용량은 참고만 합니다.
 
-![OE-SY-32 집계 대상 Agent의 Details 진입 위치 - 30일 값은 API에서 확인](imgs/23-agent365-admin-details.png)
+![OE-SY-32 전용 확인 화면](portal/imgs/checklist/OE-SY-32.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -482,9 +536,11 @@
 <a id="oe-sy-33"></a>
 ## OE-SY-33 등록 Agent 허용 대상 제한 설정
 
+- **수집도구 메뉴 (Excel H열):** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상**의 관리 상세에서 허용 범위를 확인합니다. [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 `allowedForSome`·`allowedForNone`을 대조합니다. 배포 상태나 공유 범위로 대신하지 않습니다.
 
-![OE-SY-33 등록 Agent 관리 화면 진입 위치 - 허용 대상 값은 별도 확인](portal/imgs/agent365-details-checks.png)
+![OE-SY-33 전용 확인 화면](portal/imgs/checklist/OE-SY-33.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -496,11 +552,11 @@
 <a id="oe-sy-34"></a>
 ## OE-SY-34 연결 원본 런타임·DB 범위 식별
 
+- **수집도구 메뉴 (Excel H열):** Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의
+
 - **확인:** [AgentCore](https://console.aws.amazon.com/bedrock-agentcore/) → 리전 → **Agents → 대상 → Configuration**에서 런타임인지 하네스인지 구분합니다. [Snowsight](https://app.snowflake.com/) → **AI → Agent Studio → Agents → 대상** 상단에서 DB·스키마를 확인해 연결 정의와 대조합니다. 하네스 ID와 런타임 ID는 다릅니다.
 
-![OE-SY-34 Bedrock Agent 유형과 구성 진입 위치 - 하네스 예시](portal/imgs/bedrock-agentcore-configuration.png)
-
-![OE-SY-34 Snowsight Agent 헤더와 DB·스키마 영역 - 식별자는 마스킹](portal/imgs/snowflake-agent-configuration.png)
+![OE-SY-34 전용 확인 화면](portal/imgs/checklist/OE-SY-34.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -512,9 +568,11 @@
 <a id="ot-sy-35"></a>
 ## OT-SY-35 Agent 등록정보 생성·갱신 시각 관리
 
+- **수집도구 메뉴 (Excel H열):** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**의 **Created / Last updated**를 [Graph 등록부 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 대조합니다. 생성·수정·조회 시각의 순서를 확인하고 외부 원본 시각과 구분합니다.
 
-![OT-SY-35 중앙 등록 Agent Details의 Created·Last updated 위치](portal/imgs/agent365-details-checks.png)
+![OT-SY-35 전용 확인 화면](portal/imgs/checklist/OT-SY-35.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -526,6 +584,8 @@
 <a id="ot-sy-36"></a>
 ## OT-SY-36 AI 비용의 단일 Agent 귀속
 
+- **수집도구 메뉴 (Excel H열):** Azure Portal → Cost Management → Cost analysis
+
 - **확인:** [Azure Portal](https://portal.azure.com/) → 승인 구독 → **Cost Management → Cost analysis**. 같은 기간·통화의 비용을 선택하고 인벤토리와 대조해 단일 Agent에 귀속되는 금액만 분자로 씁니다. 공유 비용이나 이기종 청구는 합산하지 않습니다.
 
 | 구분 | 내용 |
@@ -535,16 +595,16 @@
 | 확인 근거 | Cost Management Daily query의 ResourceId·UsageDate·Cost·Currency와 Agent/모델 ID 대조 |
 | 한계 | 공유 모델 비용은 중복 배분하지 않으며 통화 혼재·음수 조정·분모 0은 산출하지 않음 |
 
-![OT-SY-36 확인 위치](portal/imgs/OT-SY-24.png)
+![OT-SY-36 전용 확인 화면](portal/imgs/checklist/OT-SY-36.png)
 
 <a id="ot-sy-37"></a>
 ## OT-SY-37 AI 민감 데이터 노출 점검 구성
 
+- **수집도구 메뉴 (Excel H열):** Azure Portal → Defender for Cloud → Environment settings → Defender plans
+
 - **확인:** [Azure Portal](https://portal.azure.com/) → **Microsoft Defender for Cloud → Environment settings → 승인 구독 → Defender plans**. [AI 서비스 플랜](https://learn.microsoft.com/en-us/azure/defender-for-cloud/ai-onboarding), [Defender CSPM](https://learn.microsoft.com/en-us/azure/defender-for-cloud/tutorial-enable-cspm-plan), CSPM **Settings → Sensitive data discovery**를 각각 확인합니다. 실행 결과가 아니라 구성 확인입니다.
 
-![OT-SY-37 Defender for Cloud 진입 및 AI 관련 기능 화면 - 플랜 목록은 Environment settings에서 확인](portal/imgs/BI-SY-10.png)
-
-![OT-SY-37 Defender CSPM 플랜의 Settings 위치 - Microsoft Learn](https://learn.microsoft.com/en-us/azure/defender-for-cloud/media/tutorial-enable-cspm-plan/cspm-settings.png)
+![OT-SY-37 전용 확인 화면](portal/imgs/checklist/OT-SY-37.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -556,6 +616,8 @@
 <a id="ot-sy-38"></a>
 ## OT-SY-38 구독 예산·실제·예측 경보 구성
 
+- **수집도구 메뉴 (Excel H열):** Azure Portal → Cost Management → Budgets
+
 - **확인:** [Azure Portal](https://portal.azure.com/) → 승인 구독 → **Cost Management → Budgets → 대상 예산**. 금액·기간과 실제 지출·예측 지출 알림을 각각 확인합니다. 예산 목록만으로 알림 충족을 판단하지 않습니다.
 
 | 구분 | 내용 |
@@ -565,14 +627,16 @@
 | 확인 근거 | budgets amount·category·timePeriod·filter와 활성 notifications의 thresholdType·threshold·수신자 존재 |
 | 한계 | Agent별 예산이나 통보 후 자동 조치·실제 전달 성공을 뜻하지 않음 |
 
-![OT-SY-38 확인 위치](portal/imgs/OT-SY-26.png)
+![OT-SY-38 전용 확인 화면](portal/imgs/checklist/OT-SY-38.png)
 
 <a id="ot-sy-39"></a>
 ## OT-SY-39 등록 Agent 30일 세션 집계 기록
 
+- **수집도구 메뉴 (Excel H열):** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**로 대상을 확인하고 [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 동일 30일 세션 집계를 봅니다. [AgentCore Sessions](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/observability-view.html), [Snowsight 스레드](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents-monitor)는 참고만 합니다.
 
-![OT-SY-39 집계 대상 Agent의 Details 진입 위치 - 세션 집계는 API에서 확인](imgs/23-agent365-admin-details.png)
+![OT-SY-39 전용 확인 화면](portal/imgs/checklist/OT-SY-39.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -584,9 +648,11 @@
 <a id="ot-sy-40"></a>
 ## OT-SY-40 등록 Agent 30일 예외 지표 기록
 
+- **수집도구 메뉴 (Excel H열):** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**로 대상을 확인한 뒤 [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 30일 예외 집계가 명시됐는지 확인합니다. AWS·Snowflake 로그 미표시를 예외 0으로 보지 않습니다.
 
-![OT-SY-40 집계 대상 Agent의 Details 진입 위치 - 예외 집계는 API에서 확인](imgs/23-agent365-admin-details.png)
+![OT-SY-40 전용 확인 화면](portal/imgs/checklist/OT-SY-40.png)
 
 | 구분 | 내용 |
 | --- | --- |
@@ -598,9 +664,11 @@
 <a id="ot-sy-41"></a>
 ## OT-SY-41 등록 Agent 30일 실행 시간 집계 기록
 
+- **수집도구 메뉴 (Excel H열):** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+
 - **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**로 대상을 확인한 뒤 [Graph 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 30일 실행 시간과 단위를 확인합니다. 세션 길이·요청 지연 시간·가동률로 대체하지 않습니다.
 
-![OT-SY-41 집계 대상 Agent의 Details 진입 위치 - 실행 시간 집계는 API에서 확인](imgs/23-agent365-admin-details.png)
+![OT-SY-41 전용 확인 화면](portal/imgs/checklist/OT-SY-41.png)
 
 | 구분 | 내용 |
 | --- | --- |

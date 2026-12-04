@@ -162,6 +162,10 @@ def test_current_workbook_preserves_reference_metrics_and_graded_totals(tmp_path
             assert f"분모: {cached[MATRIX].cell(row + 3, 4).value}" == cached[RAW].cell(raw_row + 1, 5).value
             assert cached[RAW].cell(raw_row, 5).value.startswith("분자: ")
             assert cached[RAW].cell(raw_row, 11).value not in (None, name, "수집 전")
+    assert "Security → Data and privacy → Data policy" in cached[RAW].cell(
+        raw_row_for_grade(grades["DS-SY-05"]), 8
+    ).value
+    assert "Agent 365" not in cached[RAW].cell(raw_row_for_grade(grades["OT-SY-36"]), 8).value
     for name, first, last in ((RAW, 5, 86), (MATRIX, 8, 48), (GRADES, 5, 45), ("2a_월별 추이", 5, 10)):
         assert len({book[name].row_dimensions[row].height for row in range(first, last + 1)}) == 1
     for row, style in ((5, "thin"), (8, "medium"), (9, "thin"), (15, "medium")):
