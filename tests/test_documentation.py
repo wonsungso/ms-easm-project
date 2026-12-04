@@ -9,15 +9,19 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 
-def test_manual_evidence_guide_covers_current_items_and_links_to_existing_screenshots() -> None:
+def test_checklist_covers_current_items_with_portal_paths_and_screenshots() -> None:
     from easm_agent.models import load_criteria
 
     docs = Path(__file__).parents[1] / "docs"
-    text = (docs / "manual-evidence-guide.md").read_text(encoding="utf-8")
-    codes = re.findall(r"^\| \[([A-Z]{2}-SY-\d{2})\]\(checklist\.md#[^)]+\)", text, re.M)
-    assert codes == list(load_criteria()["items"])
-    images = re.findall(r"!\[[^\]]+\]\(([^)]+\.png)\)", text)
-    assert images and all((docs / path).is_file() for path in images)
+    text = (docs / "checklist.md").read_text(encoding="utf-8")
+    sections = re.findall(r"^## ([A-Z]{2}-SY-\d{2}) [^\n]+\n(.*?)(?=^<a id=|\Z)", text, re.M | re.S)
+    assert [code for code, _ in sections] == list(load_criteria()["items"])
+    for code, body in sections:
+        assert re.search(r"^- \*\*[^\n]+\*\*:? .*\]\(https://", body, re.M), code
+        images = re.findall(rf"^!\[{code} [^\]]+\]\(([^)]+\.png)\)$", body, re.M)
+        assert images, code
+        assert all(path.startswith("https://learn.microsoft.com/") or (docs / path).is_file()
+                   for path in images), code
 
 
 def test_public_templates_do_not_publish_personal_author_metadata() -> None:
@@ -233,7 +237,7 @@ def test_consolidated_document_links_and_collapsed_demo_are_preserved() -> None:
     root = Path(__file__).parents[1]
     docs = root / "docs"
     assert {path.name for path in docs.glob("*.md")} == {
-        "api-notes.md", "checklist.md", "connected-platforms.md", "manual-evidence-guide.md", "pptx-skill.md",
+        "api-notes.md", "checklist.md", "connected-platforms.md", "pptx-skill.md",
     }
     entry_points = (root / "README.md", root / "AGENTS.md", root / ".github" / "copilot-instructions.md")
     for path in [*entry_points, *docs.glob("*.md"), *(root / "demo").glob("*.md")]:

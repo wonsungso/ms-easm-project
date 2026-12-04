@@ -2,8 +2,7 @@
 
 EASM(Enterprise Agent Service Management)은 **Agent 구성·기록을 읽기 전용으로 수집**해 Excel·PPT·JSON을 만듭니다. 진단 앱은 쓰기·삭제·비밀 조회를 하지 않습니다.
 
-- [**미대상·수집 불가 수동 확인 가이드**](docs/manual-evidence-guide.md): 41개 항목별 확인 방법과 Bedrock·Snowflake 원본 포털 스크린샷
-- [점검 항목 상세](docs/checklist.md): 항목별 계산 방법·한계
+- [**점검 항목별 확인 가이드**](docs/checklist.md): 41개 항목의 평가 기준, 수동 확인 절차, Bedrock·Snowflake 등 포털 스크린샷
 - [API 참고](docs/api-notes.md): API·권한·평가 기준
 - [PPTX 작성 지침](docs/pptx-skill.md): Excel 근거와 보고서 템플릿 규칙
 - [이기종 에이전트 설정](docs/connected-platforms.md): AWS·Snowflake 연결
@@ -292,7 +291,7 @@ python3 -m scripts.collect_assessment --require-complete
 | 수집 증적 | 뒤에 추가되는 `8_수집결과 근거`, `8a_수집 Raw 데이터`, `8b_수집이슈 Raw 데이터`, `8c_필드누락사유` |
 
 - **API 원천:** `2_SE 원천데이터`의 분자·분모 정의(E열)와 값(F열)은 수정하지 않습니다. K열은 항목 설명, 셀 메모는 수집 상태입니다.
-- **조회 실패:** `2c_수집 매트릭스` Q:R은 `X` 플랫폼과 원인만 표시합니다. `미대상`과 `△`는 플랫폼 열에서 확인합니다. [수동 확인 가이드](docs/manual-evidence-guide.md)에서 클릭 경로와 화면 예시를 확인하세요.
+- **조회 실패:** `2c_수집 매트릭스` Q:R은 `X` 플랫폼과 원인만 표시합니다. `미대상`과 `△`는 플랫폼 열에서 확인합니다. [점검 항목별 확인 가이드](docs/checklist.md)에서 해당 코드의 클릭 경로와 화면을 확인하세요.
 
 1. 해당 실행의 Excel을 내려받아 로컬 Excel에서 엽니다.
 2. `4_프로세스 점수`의 F열에 `1~5`, G/H/I열에 확인한 증적만 `Y`, M열에 근거를 입력합니다.
