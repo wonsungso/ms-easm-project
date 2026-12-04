@@ -366,7 +366,7 @@ bash setup.sh cleanup-apply  # 진단 앱·SP·해당 역할 할당 삭제, 미�
 | [DM-SY-01](docs/checklist.md#dm-sy-01) | 1. Demand | Agent 관리 인벤토리 등록·기본정보 완전성 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
 | [DM-SY-02](docs/checklist.md#dm-sy-02) | 1. Demand | 연결 원본 생성 시각 기록 | Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의 | ✅ |
 | [DM-SY-03](docs/checklist.md#dm-sy-03) | 1. Demand | 등록 패키지 업무 분류 기록 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
-| [DM-SY-04](docs/checklist.md#dm-sy-04) | 1. Demand | 업무 목적과 사용 대상 확인 | 승인된 운영 기록 내보내기 → 원천 증적 대조 | 증적 |
+| [DM-SY-04](docs/checklist.md#dm-sy-04) | 1. Demand | 등록 Agent 지원 호스트 확인 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
 | [DS-SY-05](docs/checklist.md#ds-sy-05) | 2. Design | 데이터 정책(DLP) 적용 환경 | Power Platform 관리 센터 → Manage → Environments / Security → Data and privacy → Data policy | ✅ |
 | [DS-SY-06](docs/checklist.md#ds-sy-06) | 2. Design | Agent 등록 출처·플랫폼 유형 식별 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
 | [DS-SY-07](docs/checklist.md#ds-sy-07) | 2. Design | 플랫폼별 모델·오케스트레이션 구성 | Foundry → Models → Deployments / Copilot Studio → Settings / Agent 365 Graph → Bedrock 모델 | ✅ |
@@ -384,7 +384,7 @@ bash setup.sh cleanup-apply  # 진단 앱·SP·해당 역할 할당 삭제, 미�
 | [BI-SY-19](docs/checklist.md#bi-sy-19) | 3. Build | 등록 Agent 정의 상세 조회 범위 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
 | [DP-SY-20](docs/checklist.md#dp-sy-20) | 4. Deploy | 플랫폼별 Agent ID·청사진·원본 연결 | Entra → Agents → Agent identities / Agent blueprints / Agent 365 Graph → 원본 연결 | ✅ |
 | [DP-SY-21](docs/checklist.md#dp-sy-21) | 4. Deploy | 연결 내 원본 Agent 중복 방지 | Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의 | ✅ |
-| [DP-SY-22](docs/checklist.md#dp-sy-22) | 4. Deploy | 이기종 원본 게시 상태의 승인 기준 일치 | 승인된 운영 기록 내보내기 → 원천 증적 대조 | 증적 |
+| [DP-SY-22](docs/checklist.md#dp-sy-22) | 4. Deploy | 이기종 원본 시각 순서 검증 | Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의 | ✅ |
 | [DP-SY-23](docs/checklist.md#dp-sy-23) | 4. Deploy | 연결 원본 수정 시각 기록 | Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의 | ✅ |
 | [OE-SY-24](docs/checklist.md#oe-sy-24) | 5. Operate | Agent 책임 주체 지정 기록 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
 | [OE-SY-25](docs/checklist.md#oe-sy-25) | 5. Operate | Agent 허용·배포·공유 대상 구분 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
@@ -395,18 +395,20 @@ bash setup.sh cleanup-apply  # 진단 앱·SP·해당 역할 할당 삭제, 미�
 | [OE-SY-30](docs/checklist.md#oe-sy-30) | 5. Operate | 플랫폼별 지역·보존 구성 정보 | Azure Portal → AI 계정·Log Analytics / Power Platform → Manage → Environments / Agent 365 Graph → Bedrock 리전 | ✅ |
 | [OE-SY-31](docs/checklist.md#oe-sy-31) | 5. Operate | 조건부 접근의 명시적 Agent ID 대상 구성 | Entra → Conditional Access → Policies → 대상 정책 → Assignments | ✅ |
 | [OE-SY-32](docs/checklist.md#oe-sy-32) | 5. Operate | 등록 Agent 30일 운영 지표 가용성 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
-| [OE-SY-33](docs/checklist.md#oe-sy-33) | 5. Operate | Agent 접근 범위의 승인 기준 일치 | 승인된 운영 기록 내보내기 → 원천 증적 대조 | 증적 |
+| [OE-SY-33](docs/checklist.md#oe-sy-33) | 5. Operate | 차단되지 않은 Agent의 전체 공개 범위 점검 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
 | [OE-SY-34](docs/checklist.md#oe-sy-34) | 5. Operate | 연결 원본 런타임·DB 범위 식별 | Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의 | ✅ |
 | [OT-SY-35](docs/checklist.md#ot-sy-35) | 6. Optimize | Agent 등록정보 생성·갱신 시각 관리 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
 | [OT-SY-36](docs/checklist.md#ot-sy-36) | 6. Optimize | AI 비용의 단일 Agent 귀속 | Azure Portal → Cost Management → Cost analysis | ✅ |
 | [OT-SY-37](docs/checklist.md#ot-sy-37) | 6. Optimize | AI 민감 데이터 노출 점검 구성 | Azure Portal → Defender for Cloud → Environment settings → Defender plans | ✅ |
 | [OT-SY-38](docs/checklist.md#ot-sy-38) | 6. Optimize | 구독 예산·실제·예측 경보 구성 | Azure Portal → Cost Management → Budgets | ✅ |
-| [OT-SY-39](docs/checklist.md#ot-sy-39) | 6. Optimize | 휴면 후보 검토 완료 | 승인된 운영 기록 내보내기 → 원천 증적 대조 | 증적 |
-| [OT-SY-40](docs/checklist.md#ot-sy-40) | 6. Optimize | 반복 오류 원인·시정 조치 기록 | 승인된 운영 기록 내보내기 → 원천 증적 대조 | 증적 |
-| [OT-SY-41](docs/checklist.md#ot-sy-41) | 6. Optimize | 실행 시간 운영 기준 준수 | 승인된 운영 기록 내보내기 → 원천 증적 대조 | 증적 |
+| [OT-SY-39](docs/checklist.md#ot-sy-39) | 6. Optimize | 최근 30일 세션 관측 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
+| [OT-SY-40](docs/checklist.md#ot-sy-40) | 6. Optimize | 세션 관측 Agent의 예외 지표 0 확인 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
+| [OT-SY-41](docs/checklist.md#ot-sy-41) | 6. Optimize | 세션·실행 시간 집계 일관성 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
 
 </details>
 
+
+41개 System Evidence는 모두 읽기 API로 판정합니다. `OE-SY-32`는 30일 운영 지표의 가용성을, `OT-SY-39~41`은 세션 관측·예외 0 여부·실행 시간 집계 일관성을 각각 확인합니다. 승인 문서·수동 내보내기는 기본 점수에 사용하지 않으며, 필수 값 미확인은 판정 보류입니다.
 
 ## Agent 365 수집 항목
 

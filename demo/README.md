@@ -157,6 +157,8 @@ easm-agent collect --fixture tests\fixtures\copilot_agents.json --output-dir out
 
 ## 데모 구성과 안전 경계
 
+- 기본 System Evidence 41개는 읽기 API로 판정합니다. 데모에서는 Agent 365 라이선스와 읽기 동의가 준비되면 로컬 설정에서 `agent365_registry: true`를 사용합니다. 승인 검토 계획·JSON은 기본 판정에 필요하지 않습니다.
+
 | 데모 항목 | 위치 | 결과가 갈리는 지점 |
 | --- | --- | --- |
 | 사용자 지정 콘텐츠 필터(RAI), 기반 `Microsoft.DefaultV2`, Hate 재정의 | [foundry.bicep](foundry.bicep) | 주 모델 배포만 사용자 지정 정책, 추가 배포는 기본 정책 |

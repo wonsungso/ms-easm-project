@@ -71,7 +71,7 @@ class ReportEvidenceExport(EvidenceModel):
             not self.tenant_verified and any(dataset.complete for dataset in self.datasets)
         ):
             raise ValueError("추가 System Evidence에는 승인·테넌트 확인·원천 데이터가 필요합니다.")
-        if len({dataset.code for dataset in self.datasets}) != len(self.datasets):
+        if len({(dataset.code, dataset.kind == "governance_review") for dataset in self.datasets}) != len(self.datasets):
             raise ValueError("추가 System Evidence 코드가 중복되었습니다.")
         for dataset in self.datasets:
             if dataset.observed_at > self.exported_at:
@@ -191,7 +191,8 @@ def read_report_evidence(
         if not dataset.complete:
             assert dataset.reason is not None
             result.issues.append(Issue(
-                collector="report_evidence", target=dataset.code, reason=dataset.reason,
+                collector="governance_review" if dataset.kind == "governance_review" else "report_evidence",
+                target=dataset.code, reason=dataset.reason,
                 detail="추가 보고서 증적 조회 미완료: " + dataset.source_ref, evidence_refs=[ref],
             ))
     return result
@@ -379,8 +380,9 @@ def supplemental_metrics(data: Collection, criteria: dict) -> list[EvidenceMetri
         or type(options.get("audit_required_months")) is not int or options["audit_required_months"] <= 0
     ):
         raise ValueError("추가 보고서 기준에는 1~12개월 이력·90일 사용·양수 감사 보존 개월 기준이 필요합니다.")
-    by_code = {dataset.code: dataset for dataset in data.report_evidence}
-    if len(by_code) != len(data.report_evidence):
+    supplemental = [dataset for dataset in data.report_evidence if dataset.kind != "governance_review"]
+    by_code = {dataset.code: dataset for dataset in supplemental}
+    if len(by_code) != len(supplemental):
         raise ValueError("추가 보고서 증적 코드가 중복되었습니다.")
     results: list[EvidenceMetric] = []
     for code, config in definitions.items():

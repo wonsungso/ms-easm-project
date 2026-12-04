@@ -285,23 +285,19 @@ easm-agent package --output-dir output\<실행폴더> --tenant-id <테넌트-ID>
 
 ## 추가 보고서 증적
 
-41개 System Evidence의 API 항목은 Agent 365·Azure·Copilot·승인된 Entra 위임 읽기를 사용합니다. 아래 여섯 항목만 `governance_review` 판정 증적을 사용합니다. 같은 코드의 다른 증적 형식은 보조 분석용이며 판정을 대체하지 않습니다. 조건부 접근은 통합 명령이 수행한 Graph 위임 읽기를 사용합니다.
+기본 System Evidence 41개는 모두 읽기 API로 판정합니다. 승인된 운영 검토·별도 첨부 자료는 기본 판정을 대체하지 않습니다. 조건부 액세스는 통합 명령의 Graph 위임 읽기를 사용합니다.
 
-### 승인된 운영 검토 증적
-
-- 기존 `--report-evidence-file` 봉투에 `kind`와 `source_kind`를 모두 `governance_review`로 지정한 데이터셋을 추가합니다. 대상마다 `subject`, `platform`, `evidence_ids`, `checks`를 기록합니다. `platform`은 `CopilotStudio`, `AgentBuilder`, `Foundry`, `AmazonBedrock`, `SnowflakeAI` 중 하나입니다.
-- `complete` 및 `population_complete`는 승인된 모집단과 그 전체 기록을 확인했을 때만 `true`입니다. `false`는 확인된 미충족, `null`은 미확인입니다. 대상이나 증적 ID가 없거나 필수 값이 미확인이면 판정을 보류합니다. 내보내기는 원천의 암호학적 서명이 아닙니다.
-- `BI-SY-13`은 Foundry에서 동일 프로젝트·Agent ID·버전·완료 시각을 대조합니다. 예전 버전의 성공이나 Copilot 평가 완료는 이 등급을 올리지 않습니다. 실제 배포 승인·합격 기준은 별도로 확인합니다.
-- `OE-SY-32`는 30일 사용자·세션·예외·실행 시간 집계를 한 번만 평가합니다. 네 값 모두 명시돼야 하며, `0`은 유효하지만 누락을 `0`으로 바꾸지 않습니다.
-
-| 코드 | `checks` 키 또는 별도 필드 |
+| 코드 | 자동 검증 원천 |
 | --- | --- |
-| `DM-SY-04` | `business_purpose_documented`, `intended_audience_documented` |
-| `DP-SY-22` | `checks: {}`. Bedrock·Snowflake의 `expected_publication`, `observed_publication`을 비교합니다. 두 값은 `Published`, `Draft`, `Unpublished` 또는 `null`입니다. |
-| `OE-SY-33` | `access_matches_approved_audience`. 승인 대상과 실제 허용 범위를 대조한 결과입니다. |
-| `OT-SY-39` | `dormancy_review_completed`. 승인된 휴면 기준과 실제 관측에 따라 후보를 먼저 정합니다. 사용 기록 미확인을 휴면으로 추정하지 않습니다. |
-| `OT-SY-40` | `recurring_error_cause_recorded`, `corrective_action_recorded`. 반복 오류 대상은 승인된 이슈 기록에서 확인합니다. |
-| `OT-SY-41` | `checks: {}`. 같은 대상·기간의 `runtime_hours`, `approved_runtime_hours`와 데이터셋의 `period_start`, `period_end`가 필요합니다. |
+| `DM-SY-04` | Agent 365 `supportedHosts`: 유효한 값 1개 이상. 빈 배열과 미제공을 구분. |
+| `DP-SY-22` | Bedrock·Snowflake 연결 정의의 원본 생성·수정 시각이 수집 시각까지 순서대로 기록됐는지 확인. |
+| `OE-SY-33` | Agent 365 `isBlocked=false` 대상의 `availableTo`: 전체 허용은 검토 후보. 승인 여부는 추정하지 않음. |
+| `OT-SY-39` | Agent 365 `totalSessions`: 최근 30일 세션 양수 여부. |
+| `OT-SY-40` | 동일 기간 세션 양수 대상의 `exceptionRate=0` 여부. 지표의 비율·단위는 추정하지 않음. |
+| `OT-SY-41` | `totalSessions`·`totalRunTimeInHours`의 0·양수 여부 일관성. 성능 지표 아님. |
+
+- `BI-SY-13`은 동일 프로젝트·Agent ID·버전과 조회된 완료 상태를 대조합니다. [Foundry 평가 실행 조회](https://learn.microsoft.com/en-us/azure/foundry/reference/rest/evals-get-eval-run)가 완료 시각을 반환하지 않으면 시각을 추정하지 않습니다.
+- `OE-SY-32`는 네 가지 30일 운영 집계의 **가용성**을 판정합니다. 값이나 추세는 운영 체크에서 구분합니다.
 
 | 코드 | 처리 |
 | --- | --- |

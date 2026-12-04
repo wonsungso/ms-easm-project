@@ -387,7 +387,7 @@ def report_coverage(dataset: ReportEvidenceDataset | None, detail: str) -> Measu
     return result
 
 
-def foundry_version_evaluations(data: Collection) -> Measurement:
+def foundry_version_evaluations(data: Collection, *, allow_observed_completion: bool = False) -> Measurement:
     projects = sorted({project.lower() for project in data.facts.get("foundry_project_ids", [])})
     complete = {project.lower() for project in data.facts.get("evaluation_complete_projects", [])}
     entries = []
@@ -398,24 +398,31 @@ def foundry_version_evaluations(data: Collection) -> Measurement:
         runs = [run for run in data.evaluations if run.project_id.lower() == project]
         completed = [run for run in runs if (run.status or "").lower() in ("completed", "succeeded")]
         missing_versions = {agent.agent_id for agent in agents if not agent.agent_version}
+        def completion_observed(run: Any) -> bool:
+            if run.completed_at is not None:
+                return run.completed_at <= data.collected_at
+            return allow_observed_completion and bool(run.evidence_refs)
+
         linked = [run for run in completed if (run.agent_id, run.agent_version) in versions
-                  and run.completed_at is not None and run.completed_at <= data.collected_at]
+                  and completion_observed(run)]
         if project not in complete or data.facts.get("agent_inventory_complete") is not True:
             status, reason = "unknown", "Foundry 평가 또는 Agent 인벤토리 조회 미완료"
         elif linked:
             status, reason = "compliant", None
         elif any(not run.status for run in runs) or (completed and (not versions or any(
             not run.agent_id or run.agent_id in missing_versions or not run.agent_version
-            or not run.completed_at or run.completed_at > data.collected_at for run in completed
+            or not completion_observed(run) for run in completed
         ))):
-            status, reason = "unknown", "평가의 Agent ID·버전·완료 시각 대조 불가"
+            status, reason = "unknown", "평가의 Agent ID·버전 또는 완료 증적 대조 불가"
         else:
             status, reason = "non_compliant", "현재 관측 버전과 일치하는 완료 평가 없음"
         entries.append(TargetAssessment(
             subject=project, status=status, reason=reason,
             observed={"platform": "foundry", "linked_runs": [
                 {"run_id": run.run_id, "version": run.agent_version, "passed_items": run.passed_items,
-                 "failed_items": run.failed_items, "errored_items": run.errored_items}
+                 "failed_items": run.failed_items, "errored_items": run.errored_items,
+                 "completed_at": run.completed_at.isoformat() if run.completed_at else None,
+                 "completion_basis": "completion_timestamp" if run.completed_at else "observed_status"}
                 for run in linked
             ]},
             evidence_refs=sorted(set(project_evaluation_refs(data, project) + row_refs(agents) + row_refs(runs))),
@@ -777,11 +784,13 @@ def measurements(
         ) for subject in sorted(expected - actual))
     for code, definition in criteria["items"].items():
         if definition.get("evaluation_version_match") is True:
-            result[code] = foundry_version_evaluations(data)
+            result[code] = foundry_version_evaluations(
+                data, allow_observed_completion=definition.get("evaluation_observed_completion") is True,
+            )
         check = definition.get("copilot_inventory_check")
         if check is not None:
             result[code] = add_copilot_inventory_checks(result[code], data, check, criteria)
-    datasets = {dataset.code: dataset for dataset in data.report_evidence}
+    datasets = {(dataset.code, dataset.kind == "governance_review"): dataset for dataset in data.report_evidence}
     if len(datasets) != len(data.report_evidence):
         raise ValueError("추가 System Evidence 증적 코드가 중복되었습니다.")
     metric_only = any(item.get("classification") == "metric_only" for item in criteria["items"].values())
@@ -797,11 +806,7 @@ def measurements(
             )
             continue
         if definition.get("requires") == "report_evidence":
-            dataset = datasets.get(code)
-            if definition.get("governance_review") is True and (
-                dataset is None or dataset.kind != "governance_review"
-            ):
-                dataset = None
+            dataset = datasets.get((code, definition.get("governance_review") is True))
             result[code] = report_coverage(dataset, definition["title"])
             continue
         if definition.get("registry_check"):

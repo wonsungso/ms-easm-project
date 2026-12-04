@@ -156,6 +156,8 @@ def test_azure_only_collection_exports_admin_evidence_without_saas_deployment(tm
 
     calls = []
     lab = {"project_id": "project", "project_endpoint": "endpoint", "model": "model", "model_version": "1"}
+    review = tmp_path / "approved-review.json"
+    review.write_text("{}", encoding="utf-8")
 
     def export(command, environment=None):
         calls.append(command)
@@ -166,7 +168,9 @@ def test_azure_only_collection_exports_admin_evidence_without_saas_deployment(tm
     with patch("demo.manage.ROOT", tmp_path), patch("demo.manage.child", side_effect=export), patch(
         "demo.manage.TemporaryCertificate", side_effect=RuntimeError("stop before authentication"),
     ), pytest.raises(RuntimeError, match="stop before authentication"):
-        collect_live(setup_values(), lab, Mock(), {"collect_admin_evidence": True})
+        collect_live(setup_values(), lab, Mock(), {
+            "collect_admin_evidence": True, "report_evidence_files": [str(review)],
+        })
     assert {Path(command[0]).name for command in calls} == {
         "export_copilot_inventory.py", "export_report_evidence.py",
         "export_admin_environments.py", "export_dlp_policies.py",
@@ -174,6 +178,9 @@ def test_azure_only_collection_exports_admin_evidence_without_saas_deployment(tm
     assert "--include-evaluations" in calls[0]
     settings = load_yaml(tmp_path / ".easm-agent" / "demo" / "lab-collection.yaml")
     assert len(settings["admin_evidence_files"]) == 2
+    assert len(settings["report_evidence_files"]) == 2
+    assert settings["report_evidence_files"][0] == str(review)
+    assert Path(settings["report_evidence_files"][1]).name == "export_report_evidence.json"
 
 
 def test_evaluation_submits_all_three_synthetic_samples(tmp_path: Path) -> None:

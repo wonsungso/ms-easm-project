@@ -1175,6 +1175,7 @@ SYSTEM_ITEM_PURPOSES = {
 
 def configure_system_rows(book: Workbook, criteria: dict[str, Any]) -> None:
     """Keep summary anchors stable; append a second grade/matrix item block as needed."""
+    from easm_agent.agent365_grading import SYSTEM_REGISTRY_CHECKS
     from easm_agent.report_template import collection_method
 
     definitions = criteria["items"]
@@ -1264,7 +1265,8 @@ def configure_system_rows(book: Workbook, criteria: dict[str, Any]) -> None:
             grades[f"M{row}"] = grades[f"M{row}"].value or "수집 전"
             if extended:
                 refreshed = (definition.get("governance_review") or definition.get("evaluation_version_match")
-                             or definition.get("registry_check") == "telemetry_coverage")
+                             or (code in SYSTEM_REGISTRY_CHECKS
+                                 and definition.get("registry_check") == SYSTEM_REGISTRY_CHECKS[code]))
                 raw[f"K{raw_row}"] = definition["limit"] if refreshed else SYSTEM_ITEM_PURPOSES.get(code, title)
                 raw[f"K{raw_row+1}"] = None
                 raw[f"K{raw_row}"].comment = raw[f"K{raw_row+1}"].comment = None
@@ -1430,7 +1432,7 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
     format_integrated_workbook(book, definitions)
     by_code = {finding.se_code: finding for finding in findings}
     report_metrics = {metric.key: metric for metric in supplemental_metrics(data, criteria)}
-    datasets = {dataset.code: dataset for dataset in data.report_evidence}
+    datasets = {(dataset.code, dataset.kind == "governance_review"): dataset for dataset in data.report_evidence}
     observed_records = agent_report_records(data)
     if definitions["DM-SY-01"].get("registry_check"):
         book[GUIDE]["A2"] = (
@@ -1493,7 +1495,7 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
         measured = finding.measurement if finding else None
         first = raw_row_for_grade(row)
         matrix_row = row + 3
-        dataset = datasets.get(code)
+        dataset = datasets.get((code, config.get("governance_review") is True))
         provider_status = {
             column: observed for provider, column in CONNECTED_PLATFORMS.items()
             if (observed := (
@@ -1797,7 +1799,7 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
     records = observed_records
     current_cost = monthly_inventory_cost(data)
     metrics = report_metrics
-    history = next((entry for entry in data.report_evidence if entry.code == "OT-SY-41"), None)
+    history = next((entry for entry in data.report_evidence if entry.kind == "cost_history"), None)
     months = _months(history.period_end if history and history.period_end else data.collected_at, 6)
     registry_ready = data.facts.get("agent365_registry_complete") is True
     for row, month in enumerate(months, 5):

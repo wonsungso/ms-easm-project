@@ -231,6 +231,11 @@ def collect_live(
         raise ValueError("admin_evidence_files는 승인된 내보내기 경로 목록이어야 합니다.")
     if admin_files:
         settings["admin_evidence_files"] = admin_files
+    review_files = options.get("report_evidence_files", [])
+    if not isinstance(review_files, list) or not all(isinstance(item, str) and item.strip() for item in review_files):
+        raise ValueError("report_evidence_files는 승인된 운영 검토 내보내기 경로 목록이어야 합니다.")
+    if missing := [path for path in review_files if not Path(path).is_file()]:
+        raise ValueError(f"운영 검토 증적 파일을 찾을 수 없습니다: {', '.join(missing)}")
     state = state_path(ROOT, "demo")
     state.mkdir(parents=True, exist_ok=True)
     collect_admin = options.get("collect_admin_evidence", "saas" in options)
@@ -244,6 +249,7 @@ def collect_live(
             evaluation_cli=Path(options["copilot_evaluation_cli"]) if options.get("copilot_evaluation_cli") else None,
             evaluation_project=Path(options["copilot_evaluation_project"]) if options.get("copilot_evaluation_project") else None,
         ))
+    settings["report_evidence_files"] = [*review_files, *settings.get("report_evidence_files", [])]
     config_path = state / "lab-collection.yaml"
     config_path.write_text(yaml.safe_dump(settings, allow_unicode=True), encoding="utf-8")
     projects_path = state / "lab-projects.json"

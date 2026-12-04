@@ -141,7 +141,11 @@ def test_approved_runtime_export_uses_verified_hours_and_never_guesses(tmp_path:
             payload["datasets"][0]["records"][1]["evidence_ids"] = []
         path.write_text(json.dumps(payload), encoding="utf-8")
         data = read_report_evidence(path, TENANT, NOW, store)
-        finding = next(row for row in evaluate(data, load_criteria(), {}) if row.se_code == "OT-SY-41")
+        criteria = load_criteria()
+        item = criteria["items"]["OT-SY-41"]
+        item.pop("registry_check")
+        item.update(requires="report_evidence", governance_review=True, collectors=["report_evidence"], complete_flags=[])
+        finding = next(row for row in evaluate(data, criteria, {}) if row.se_code == "OT-SY-41")
         assert finding.metric_value == (None if missing else .5)
 
 

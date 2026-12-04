@@ -15,6 +15,8 @@ auto_grant_needed_read_roles: true
 collect_all_subscriptions: true
 # Agent 365 라이선스와 별도 승인된 CopilotPackages.Read.All 동의가 있을 때만 활성화한다.
 agent365_registry: false
+# 선택 첨부 경로. 기본 41개 자동 판정에는 필요하지 않습니다.
+report_evidence_files: []
 # 새 테넌트 - 기존 인증 - Dataverse 환경을 준비한 후 명시적으로 입력한다.
 # E7 보유만으로 Studio 용량/Dataverse 준비를 추론하지 않는다.
 saas:

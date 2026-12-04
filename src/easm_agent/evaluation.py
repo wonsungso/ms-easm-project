@@ -95,9 +95,10 @@ def evaluate(
         classification = config.get("classification", "graded")
         measurement: Measurement = observed[code]
         uses_report_evidence = config.get("requires") == "report_evidence"
+        review_collector = "governance_review" if config.get("governance_review") is True else "report_evidence"
         issues = [
             row for row in data.issues if (
-                row.collector == "report_evidence" and row.target == code if uses_report_evidence else
+                row.collector == review_collector and row.target == code if uses_report_evidence else
                 row.collector == "collection_startup" or row.collector in config.get("collectors", [])
             )
         ]

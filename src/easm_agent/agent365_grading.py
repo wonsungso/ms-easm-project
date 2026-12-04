@@ -31,9 +31,18 @@ AUTOMATIC_REGISTRY_CHECKS = {
     "OT-SY-40": "exception_coverage",
     "OT-SY-41": "run_time_coverage",
 }
+SYSTEM_REGISTRY_CHECKS = {
+    "DM-SY-04": "supported_host_record",
+    "DP-SY-22": "source_time_order",
+    "OE-SY-32": "telemetry_coverage",
+    "OE-SY-33": "nonblocked_audience",
+    "OT-SY-39": "session_activity",
+    "OT-SY-40": "exception_free_sessions",
+    "OT-SY-41": "runtime_session_consistency",
+}
 EXTERNAL_REGISTRY_CHECKS = frozenset({
     "source_created_at", "source_execution_type", "source_identity_unique",
-    "source_published", "source_modified_at", "source_runtime_scope",
+    "source_published", "source_modified_at", "source_runtime_scope", "source_time_order",
 })
 _TELEMETRY_FIELDS = {
     "active_users_coverage": "active_users_30d",
@@ -60,7 +69,7 @@ PROVIDERS = {
 
 
 def is_automatic_registry_check(code: str, check: str) -> bool:
-    return (code == "OE-SY-32" and check == "telemetry_coverage") or check == AUTOMATIC_REGISTRY_CHECKS.get(code)
+    return check in (SYSTEM_REGISTRY_CHECKS.get(code), AUTOMATIC_REGISTRY_CHECKS.get(code))
 
 
 def registry_targets(data: Collection, code: str, criteria: dict[str, Any]) -> list[TargetAssessment]:
@@ -224,6 +233,11 @@ def _automatic_registry_targets(
             kind.casefold() in agent_types for kind in package.element_types
         ):
             exclusion = "명시적으로 확인된 비 Agent 패키지"
+        elif check == "nonblocked_audience" and package.is_blocked is True and "is_blocked" not in package.field_status:
+            exclusion = "관리자가 차단한 Agent는 사용 허용 범위 측정 대상 아님"
+        elif (check == "exception_free_sessions" and package.detail_read_completed and package.detail_evidence_refs
+              and package.total_sessions_30d == 0 and "total_sessions_30d" not in package.field_status):
+            exclusion = "최근 30일 세션 없는 Agent는 세션 대상 예외 측정에서 제외"
         else:
             exclusion = None
         if exclusion:
@@ -234,7 +248,9 @@ def _automatic_registry_targets(
             continue
         detail_needed = (
             external_only or check in _TELEMETRY_FIELDS
-            or check in ("category_record", "definition_detail", "telemetry_coverage")
+            or check in ("category_record", "definition_detail", "telemetry_coverage",
+                         "session_activity", "exception_free_sessions", "runtime_session_consistency")
+            or (check == "supported_host_record" and package.metadata_field_sources.get("supported_hosts") == "detail")
             or package.metadata_field_sources.get("element_types") == "detail"
         )
         if detail_needed:
@@ -256,7 +272,9 @@ def _automatic_registry_targets(
             if not package.detail_read_completed and status:
                 observed["field_reason"] = status.reason
         else:
-            value, reason = _automatic_registry_value(package, check, criteria, uniqueness_counts, observed)
+            value, reason = _automatic_registry_value(
+                package, check, criteria, uniqueness_counts, observed, data.facts.get("agent365_collected_at"),
+            )
         entries.append(TargetAssessment(
             subject=package.package_id, observed=observed,
             status="compliant" if value is True else "non_compliant" if value is False else "unknown",
@@ -268,12 +286,17 @@ def _automatic_registry_targets(
 
 def _automatic_registry_value(
     package: Agent365Package, check: str, criteria: dict[str, Any],
-    counts: Counter[tuple[str, str, str]], observed: dict[str, Any],
+    counts: Counter[tuple[str, str, str]], observed: dict[str, Any], collected_at: Any,
 ) -> tuple[bool | None, str]:
     metadata = package.connected_metadata
     missing = "등록부 항목의 필수 API 필드 미확인"
-    if check == "telemetry_coverage":
-        fields = tuple(_TELEMETRY_FIELDS.values())
+    if check in ("telemetry_coverage", "session_activity", "exception_free_sessions", "runtime_session_consistency"):
+        fields = {
+            "telemetry_coverage": tuple(_TELEMETRY_FIELDS.values()),
+            "session_activity": ("total_sessions_30d",),
+            "exception_free_sessions": ("total_sessions_30d", "exception_count_30d"),
+            "runtime_session_consistency": ("total_sessions_30d", "total_run_time_hours_30d"),
+        }[check]
         observed.update({field: getattr(package, field) for field in fields})
         unavailable = [field for field in fields if getattr(package, field) is None or field in package.field_status]
         if unavailable:
@@ -283,7 +306,39 @@ def _automatic_registry_value(
                     observed["field_reason"] = status.reason
                     break
             return None, "30일 운영 지표의 필수 집계값 미확인"
+        sessions = package.total_sessions_30d
+        runtime = package.total_run_time_hours_30d
+        if check == "session_activity":
+            assert sessions is not None
+            return sessions > 0, "최근 30일 세션 0건"
+        if check == "exception_free_sessions":
+            return package.exception_count_30d == 0, "세션이 관측된 Agent에서 예외 지표가 0이 아님"
+        if check == "runtime_session_consistency":
+            assert sessions is not None and runtime is not None
+            return (sessions > 0) == (runtime > 0), (
+                "세션과 실행 시간의 양수 여부가 일치하지 않음"
+            )
         return True, ""
+    if check == "supported_host_record":
+        hosts = package.supported_hosts
+        observed["supported_host_count"] = len(hosts) if hosts is not None else None
+        if hosts is None or "supported_hosts" in package.field_status:
+            return None, missing
+        return any(host.strip() for host in hosts), "지원 호스트 목록의 유효한 값 0개"
+    if check == "nonblocked_audience":
+        observed.update(is_blocked=package.is_blocked, available_to=package.available_to)
+        if package.is_blocked is not False or package.available_to not in criteria["registry_allow_statuses"] \
+                or {"available_to", "is_blocked"}.intersection(package.field_status):
+            return None, missing
+        return package.available_to != "allowedForAll", "차단되지 않은 Agent가 모든 대상에 허용됨"
+    if check == "source_time_order":
+        created, modified = metadata.created_at, metadata.modified_at
+        observed.update(source_created_at=created, source_modified_at=modified)
+        instant = try_timestamp(collected_at)
+        if created is None or modified is None or instant is None \
+                or {"created_at", "modified_at"}.intersection(metadata.field_status):
+            return None, missing
+        return created <= modified <= instant, "원본 생성·수정 시각 순서가 유효하지 않음"
     if check in ("source_created_at", "source_modified_at"):
         field = "created_at" if check == "source_created_at" else "modified_at"
         value = try_timestamp(getattr(metadata, field))

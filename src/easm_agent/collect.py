@@ -57,7 +57,8 @@ def merge(destination: Collection, source: Collection) -> None:
     ]
     if len(set(reviews)) != len(reviews):
         raise ValueError("같은 Agent의 Copilot 검토 화면을 중복 반영할 수 없습니다.")
-    codes = [row.code for row in [*destination.report_evidence, *source.report_evidence]]
+    codes = [(row.code, row.kind == "governance_review")
+             for row in [*destination.report_evidence, *source.report_evidence]]
     if len(set(codes)) != len(codes):
         raise ValueError("같은 추가 보고서 SY 원천을 중복 반영할 수 없습니다.")
     for field in (

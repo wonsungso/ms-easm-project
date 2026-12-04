@@ -19,7 +19,6 @@ from easm_agent.models import (
     Collection,
     ConnectedAgentMetadata,
     EvaluationRun,
-    GovernanceReviewEvidence,
     Issue,
     load_criteria,
 )
@@ -127,7 +126,7 @@ def test_timestamps_are_metadata_evidence_not_runtime_usage():
     assert registry_targets(data, "OT-SY-35", config)[0].status == "non_compliant"
 
 
-def test_governance_controls_through_collect_and_saved_reports(tmp_path):
+def test_automatic_controls_through_collect_and_saved_reports(tmp_path):
     data = collection()
     project = "/fixture/foundry-project"
     data.facts.update(inventory_complete=True, agent_inventory_complete=True, foundry_project_ids=[project],
@@ -143,15 +142,14 @@ def test_governance_controls_through_collect_and_saved_reports(tmp_path):
     for package in data.agent365_packages:
         package.active_users_30d = package.total_sessions_30d = package.exception_count_30d = 0
         package.total_run_time_hours_30d = 0
-    data.report_evidence = [GovernanceReviewEvidence.model_validate(dict(
-        kind="governance_review", code="DP-SY-22", source_kind="governance_review",
-        scope="fixture", source_ref="fixture-export", observed_at=NOW, complete=True, population_complete=True,
-        reason=None, evidence_refs=["fixture://approval"], records=[
-            dict(subject="external", platform="AmazonBedrock", evidence_ids=["review-1"], checks={},
-                 expected_publication="Draft", observed_publication="Draft"),
-            dict(subject="external-2", platform="SnowflakeAI", evidence_ids=["review-2"], checks={},
-                 expected_publication="Published", observed_publication="Draft"),
-        ]))]
+        package.supported_hosts = []
+        package.field_status.pop("supported_hosts", None)
+    external, microsoft = data.agent365_packages[:2]
+    external.supported_hosts = ["copilot"]
+    external.connected_metadata.created_at = NOW - timedelta(days=1)
+    external.connected_metadata.modified_at = NOW
+    external.total_sessions_30d = 2
+    microsoft.available_to = "allowedForSome"
     fixture = tmp_path / "collection.json"
     fixture.write_text(data.model_dump_json(), encoding="utf-8")
     output = tmp_path / "reports"
@@ -160,17 +158,30 @@ def test_governance_controls_through_collect_and_saved_reports(tmp_path):
     raw = json.loads(next(run.glob("*.json")).read_bytes())
     findings = {row["se_code"]: row for row in raw["findings"]}
     assert len(findings) == 41
-    assert findings["DP-SY-22"]["metric_value"] == .5
+    expected = {"DM-SY-04": .5, "DP-SY-22": 1, "OE-SY-33": .5,
+                "OT-SY-39": .5, "OT-SY-40": 1, "OT-SY-41": .5}
+    assert {code: findings[code]["metric_value"] for code in expected} == expected
     assert findings["BI-SY-13"]["level"] == "L1"
     assert findings["OE-SY-32"]["level"] == "L5"
-    for code in ("DM-SY-04", "OE-SY-33", "OT-SY-39", "OT-SY-40", "OT-SY-41"):
-        assert findings[code]["level"] == "N/A" and findings[code]["metric_value"] is None
     book = load_workbook(next(run.glob("*.xlsx")), data_only=True)
-    review = next(row for row in book[RAW].values if row[0] == "DP-SY-22")
-    assert review[5:7] == (1, 2)
+    rows = {row[0]: row for row in book[MATRIX].values}
+    assert all(rows[code][8] == "○" for code in expected)
+    assert rows["OT-SY-40"][6] == "미대상"
     with ZipFile(next(run.glob("*.pptx"))) as deck:
         assert len([name for name in deck.namelist() if name.startswith("ppt/slides/slide")]) == 27
     book.close()
+
+
+def test_session_and_runtime_missing_fields_are_not_treated_as_zero():
+    data = collection()
+    package = data.agent365_packages[0]
+    package.total_sessions_30d = 1
+    config = criteria()
+    assert registry_targets(data, "OT-SY-40", config)[0].status == "unknown"
+    assert registry_targets(data, "OT-SY-41", config)[0].status == "unknown"
+    package.total_sessions_30d = 0
+    assert registry_targets(data, "OT-SY-40", config)[0].status == "excluded"
+    assert registry_targets(data, "OT-SY-39", config)[0].status == "non_compliant"
 
 
 def test_evaluation_version_link_does_not_infer_missing_metadata_or_success():
@@ -190,8 +201,15 @@ def test_evaluation_version_link_does_not_infer_missing_metadata_or_success():
     assert foundry_version_evaluations(data).ratio is None
     data.evaluations[0].agent_version = "2"
     assert foundry_version_evaluations(data).ratio == 1
+    data.evaluations[0].completed_at = None
+    assert foundry_version_evaluations(data, allow_observed_completion=True).ratio is None
+    data.evaluations[0].evidence_refs = ["fixture://evaluation"]
+    result = foundry_version_evaluations(data, allow_observed_completion=True)
+    assert result.ratio == 1
+    linked = result.decisions[0].observed["linked_runs"][0]
+    assert linked["completed_at"] is None and linked["completion_basis"] == "observed_status"
     data.facts["evaluation_complete_projects"] = []
-    assert foundry_version_evaluations(data).ratio is None
+    assert foundry_version_evaluations(data, allow_observed_completion=True).ratio is None
 
 
 @pytest.mark.parametrize("reason", ["permission_denied", "license_missing"])
@@ -212,6 +230,8 @@ def test_default_assessment_surfaces_registry_access_failures(reason):
 def test_default_profile_is_self_contained_and_validates_common_checks():
     current = load_criteria()
     assert current["grading_profile"] == "agent365_registry" and "extends" not in current
+    assert {code for code, item in current["items"].items() if item.get("requires") == "report_evidence"} == {"OE-SY-31"}
+    assert not any(item.get("governance_review") for item in current["items"].values())
     metric_only = {code for code, config in current["items"].items() if config["classification"] == "metric_only"}
     assert not metric_only
     assert set(current["report_items"]) <= current["items"].keys()

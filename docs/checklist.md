@@ -110,29 +110,28 @@
 | 한계 | API가 반환한 분류 기록만 확인. 빈 배열은 0개이며 누락과 다름. 업무 목적·분류 적정성은 확인하지 않음 |
 
 <a id="dm-sy-04"></a>
-## DM-SY-04 업무 목적과 사용 대상 확인
+## DM-SY-04 등록 Agent 지원 호스트 확인
 
-- **수집도구 메뉴:** 승인된 운영 기록 내보내기 → 원천 증적 대조
+- **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
 | 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
-| [Copilot Studio](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [Agent Builder](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [MS Foundry](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [Amazon Bedrock](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [Snowflake](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
+| [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 지원 호스트 목록 |
+| [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 지원 호스트 목록 |
+| [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 지원 호스트 목록 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 지원 호스트 목록 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 지원 호스트 목록 |
 
-- **확인:** [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 대상을 식별하고, 승인된 도입·업무 검토 기록에 **업무 목적**과 **사용 대상**이 각각 명시됐는지 대조합니다. 표시 이름이나 일반 설명만으로 충족을 판단하지 않습니다.
-- **기록:** [운영 검토 증적 양식](api-notes.md#승인된-운영-검토-증적)의 `business_purpose_documented`, `intended_audience_documented`와 증적 ID를 남깁니다.
+- **확인:** [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) → 등록 패키지. 패키지 목록 또는 상세의 `supportedHosts`에서 유효한 지원 호스트가 하나 이상인지 확인합니다. 빈 목록과 미제공을 구분합니다.
 
-![DM-SY-04 합성 증적 예시 - 업무 목적과 사용 대상 문서화 확인](portal/imgs/checklist/DM-SY-04.png)
+![DM-SY-04 합성 API 확인 예시 - 등록 Agent 지원 호스트 확인](portal/imgs/checklist/DM-SY-04.png)
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 업무 목적과 사용 대상이 모두 문서화된 Agent 수 |
-| 측정 분모 | 승인된 업무 검토 범위의 Agent 수 |
-| 확인 근거 | 승인된 업무 검토 기록의 목적·사용 대상 확인 결과 |
-| 한계 | 표시 이름이나 일반 설명만으로 목적과 대상이 확인됐다고 보지 않음 |
+| 충족 분자 | 유효한 지원 호스트가 기록된 패키지 수 |
+| 측정 분모 | 플랫폼이 식별된 등록 Agent 패키지 수 |
+| 확인 근거 | Agent 365 패키지의 supportedHosts 목록 |
+| 한계 | 지원 클라이언트 기록이며 실제 배포·사용 성공을 뜻하지 않음 |
 
 <a id="ds-sy-05"></a>
 ## DS-SY-05 데이터 정책(DLP) 적용 환경
@@ -351,16 +350,16 @@
 | Amazon Bedrock | 미대상 - Foundry Agent ID·버전 대조 기준 |
 | Snowflake | 미대상 - Foundry Agent ID·버전 대조 기준 |
 
-- **MS Foundry:** [Foundry](https://ai.azure.com/) → 프로젝트 → **Agents**에서 관측 Agent ID·버전을 확인하고 **Evaluations**의 완료 실행과 대조합니다. Copilot의 완료 평가는 별도 참고입니다.
+- **MS Foundry:** [Foundry](https://ai.azure.com/) → 프로젝트 → **Agents**에서 관측 Agent ID·버전을 확인하고 **Evaluations**의 완료 실행과 대조합니다. API가 완료 시각을 반환하지 않으면 증적에 기록된 완료 상태만 인정하고 시각은 미확인으로 남깁니다. Copilot의 완료 평가는 별도 참고입니다.
 
-![BI-SY-13 Foundry 평가 화면과 합성 증적 예시 - 프로젝트, Agent ID, 버전, 완료 시각 대조](portal/imgs/checklist/BI-SY-13.png)
+![BI-SY-13 Foundry 평가 화면과 합성 증적 예시 - 프로젝트, Agent ID, 버전, 완료 상태 대조](portal/imgs/checklist/BI-SY-13.png)
 
 | 구분 | 내용 |
 | --- | --- |
 | 충족 분자 | 현재 관측한 Agent ID·버전과 연결된 완료 평가가 있는 프로젝트 수 |
 | 측정 분모 | 발견된 Foundry 프로젝트 수 |
-| 확인 근거 | Foundry 평가의 Agent ID·버전·완료 시각과 Agent 인벤토리 대조 |
-| 한계 | 배포 전 실행·운영 배포·품질 기준 통과를 뜻하지 않음. Copilot 평가 기록은 참고이며 분모 밖 |
+| 확인 근거 | Foundry 평가 조회의 완료 상태·증적과 동일 프로젝트의 Agent ID·버전 대조 |
+| 한계 | 완료 시각이 미제공이면 조회된 완료 상태만 인정. 배포 전 실행·운영 배포·품질 기준 통과를 뜻하지 않음. Copilot 평가는 참고 |
 
 <a id="bi-sy-14"></a>
 ## BI-SY-14 Agent 관리자 사용 차단 상태 기록
@@ -563,29 +562,28 @@
 | 한계 | 등록부에서 관측된 조합의 중복만 검사. 등록 차단 기능이나 원본 플랫폼 전체의 중복 방지를 증명하지 않음 |
 
 <a id="dp-sy-22"></a>
-## DP-SY-22 이기종 원본 게시 상태의 승인 기준 일치
+## DP-SY-22 이기종 원본 시각 순서 검증
 
-- **수집도구 메뉴:** 승인된 운영 기록 내보내기 → 원천 증적 대조
+- **수집도구 메뉴:** Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의
 
 | 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
-| Copilot Studio | 미대상 - 외부 연결 게시 상태 기준 |
-| Agent Builder | 미대상 - 외부 연결 게시 상태 기준 |
-| MS Foundry | 미대상 - 외부 연결 게시 상태 기준 |
-| [Amazon Bedrock](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [Snowflake](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
+| Copilot Studio | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
+| Agent Builder | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
+| MS Foundry | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 원본 생성·수정 시각 순서 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 원본 생성·수정 시각 순서 |
 
-- **Bedrock·Snowflake:** [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) → 연결 패키지 상세 → 원본 게시 상태를 조회합니다. [연결 대상 목록](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform)에서 제공자와 대상 Agent를 확인합니다.
-- **기록:** 승인된 배포 기록의 기대 상태와 조회한 상태를 각각 `expected_publication`, `observed_publication`에 기록합니다. 예를 들어 승인 상태와 관측 상태가 둘 다 `Draft`이면 일치입니다. [운영 검토 증적 양식](api-notes.md#승인된-운영-검토-증적)
+- **확인:** [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) → 등록 패키지. 연결 정의의 원본 생성·수정 시각을 수집 시각과 비교합니다. Snowflake **Created on / Last updated**는 원본 대조용이며, 버전 생성 시각으로 대체하지 않습니다.
 
-![DP-SY-22 합성 증적 예시 - 승인된 게시 상태와 관측한 원본 상태 비교](portal/imgs/checklist/DP-SY-22.png)
+![DP-SY-22 합성 API 확인 예시 - 이기종 원본 시각 순서 검증](portal/imgs/checklist/DP-SY-22.png)
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 실제 게시 상태가 승인 상태와 일치한 외부 연결 Agent 수 |
-| 측정 분모 | 승인 상태 대조 대상 Bedrock·Snowflake Agent 수 |
-| 확인 근거 | 승인된 배포 상태와 확인된 원본 게시 상태의 대조 결과 |
-| 한계 | 승인된 초안은 감점하지 않음. 게시 상태만으로 승인이나 실행을 추정하지 않음 |
+| 충족 분자 | 생성 → 수정 → 수집 시각 순서가 유효한 외부 연결 Agent 수 |
+| 측정 분모 | 등록된 Bedrock·Snowflake 연결 Agent 패키지 수 |
+| 확인 근거 | 연결 정의 CreatedDateTime·LastModifiedDateTime과 Agent 365 관측 시각 대조 |
+| 한계 | 원본 시각의 일관성만 확인. 게시 승인·실제 배포를 추정하지 않음 |
 
 <a id="dp-sy-23"></a>
 ## DP-SY-23 연결 원본 수정 시각 기록
@@ -836,29 +834,28 @@
 | 한계 | 0은 명시적 반환값으로 인정. 필드 누락은 보류하며 값의 존재만으로 활용도·안정성·성능을 판정하지 않음 |
 
 <a id="oe-sy-33"></a>
-## OE-SY-33 Agent 접근 범위의 승인 기준 일치
+## OE-SY-33 차단되지 않은 Agent의 전체 공개 범위 점검
 
-- **수집도구 메뉴:** 승인된 운영 기록 내보내기 → 원천 증적 대조
+- **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
 | 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
-| [Copilot Studio](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [Agent Builder](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [MS Foundry](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [Amazon Bedrock](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [Snowflake](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
+| [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 관리자 차단 여부·전체 사용 허용 범위 |
+| [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 관리자 차단 여부·전체 사용 허용 범위 |
+| [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 관리자 차단 여부·전체 사용 허용 범위 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 관리자 차단 여부·전체 사용 허용 범위 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 관리자 차단 여부·전체 사용 허용 범위 |
 
-- **확인:** [Microsoft 365 관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상**에서 접근 범위를 찾고 [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) 등 승인된 읽기 원천으로 확인합니다. 대상 Agent의 승인 기록과 실제 허용 대상의 범위가 일치하는지 대조합니다. 조직 전체 공유도 승인 기록과 일치하면 충족입니다.
-- **기록:** [운영 검토 증적 양식](api-notes.md#승인된-운영-검토-증적)의 `access_matches_approved_audience`와 승인·조회 증적 ID를 남깁니다.
+- **확인:** [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) → 등록 패키지. `isBlocked=false`인 패키지에서 `availableTo`를 확인합니다. `allowedForAll`은 전체 허용 검토 대상입니다. 차단된 Agent는 분모에서 제외하며 실제 접근 성공을 판정하지 않습니다.
 
-![OE-SY-33 합성 증적 예시 - 승인 대상과 실제 허용 범위 대조](portal/imgs/checklist/OE-SY-33.png)
+![OE-SY-33 합성 API 확인 예시 - 차단되지 않은 Agent의 전체 공개 범위 점검](portal/imgs/checklist/OE-SY-33.png)
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 실제 접근 범위가 승인된 대상과 일치한 Agent 수 |
-| 측정 분모 | 접근 범위 대조 대상 Agent 수 |
-| 확인 근거 | 승인된 허용 대상과 실제 허용 범위의 대조 결과 |
-| 한계 | 승인된 조직 전체 공유는 감점하지 않음. 실제 권한 집행은 별도 확인 |
+| 충족 분자 | 모든 대상 허용이 아닌 미차단 Agent 패키지 수 |
+| 측정 분모 | 관리자 차단이 아닌 등록 Agent 패키지 수 |
+| 확인 근거 | Agent 365 목록의 isBlocked와 availableTo |
+| 한계 | 승인 적합성·실제 접근 차단을 뜻하지 않음. 전체 허용은 검토 후보이며 정책 위반 단정 금지 |
 
 <a id="oe-sy-34"></a>
 ## OE-SY-34 연결 원본 런타임·DB 범위 식별
@@ -982,76 +979,73 @@
 ![OT-SY-38 Cost Management Budgets 목록 - 실제·예측 알림은 예산 상세에서 확인](portal/imgs/checklist/OT-SY-38.png)
 
 <a id="ot-sy-39"></a>
-## OT-SY-39 휴면 후보 검토 완료
+## OT-SY-39 최근 30일 세션 관측
 
-- **수집도구 메뉴:** 승인된 운영 기록 내보내기 → 원천 증적 대조
+- **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
 | 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
-| [Copilot Studio](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [Agent Builder](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [MS Foundry](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [Amazon Bedrock](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [Snowflake](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
+| [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 수 |
+| [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 수 |
+| [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 수 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 30일 세션 수 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 30일 세션 수 |
 
-- **확인:** [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 마지막 사용 시각이나 승인된 사용 기록을 휴면 기준과 대조합니다. 사용 기록이 없다는 이유만으로 휴면 후보로 분류하지 않습니다.
-- **기록:** 승인된 후보 목록에서 검토 완료 여부를 찾아 `dormancy_review_completed`와 증적 ID를 [운영 검토 증적 양식](api-notes.md#승인된-운영-검토-증적)에 남깁니다.
+- **확인:** [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) → 등록 패키지. 상세의 최근 30일 `totalSessions`가 양수인지 확인합니다. 명시적 0은 세션 없음이며 누락은 보류입니다.
 
-![OT-SY-39 합성 증적 예시 - 휴면 후보의 검토 완료 기록 확인](portal/imgs/checklist/OT-SY-39.png)
+![OT-SY-39 합성 API 확인 예시 - 최근 30일 세션 관측](portal/imgs/checklist/OT-SY-39.png)
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 휴면 기준에 따라 검토가 완료된 Agent 수 |
-| 측정 분모 | 승인된 휴면 검토 대상 Agent 수 |
-| 확인 근거 | 승인된 기준과 사용 기록으로 선별한 휴면 후보의 검토 완료 기록 |
-| 한계 | 마지막 사용 시각 미확인만으로 미사용이나 폐기를 판정하지 않음 |
+| 충족 분자 | 최근 30일 세션이 1건 이상인 등록 Agent 패키지 수 |
+| 측정 분모 | 플랫폼이 식별된 등록 Agent 패키지 수 |
+| 확인 근거 | Agent 365 catalog 상세의 totalSessions |
+| 한계 | 0은 보고된 기간의 세션 없음. 휴면·폐기·성과를 판단하지 않음 |
 
 <a id="ot-sy-40"></a>
-## OT-SY-40 반복 오류 원인·시정 조치 기록
+## OT-SY-40 세션 관측 Agent의 예외 지표 0 확인
 
-- **수집도구 메뉴:** 승인된 운영 기록 내보내기 → 원천 증적 대조
+- **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
 | 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
-| [Copilot Studio](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [Agent Builder](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [MS Foundry](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [Amazon Bedrock](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [Snowflake](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
+| [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 수·예외 지표 |
+| [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 수·예외 지표 |
+| [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 수·예외 지표 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 30일 세션 수·예외 지표 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 30일 세션 수·예외 지표 |
 
-- **확인:** [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 예외 집계는 참고만 합니다. 승인된 운영 이슈 기록에서 반복 오류로 확인된 대상을 찾고 **원인 분석**과 **시정 조치**가 각각 기록됐는지 확인합니다.
-- **기록:** `recurring_error_cause_recorded`, `corrective_action_recorded`와 운영 이슈 증적 ID를 [운영 검토 증적 양식](api-notes.md#승인된-운영-검토-증적)에 남깁니다.
+- **확인:** [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) → 등록 패키지. 상세의 `totalSessions`가 양수인 경우에만 `exceptionRate`가 0인지 확인합니다. 예외 지표를 오류 비율 또는 원인으로 환산하지 않습니다.
 
-![OT-SY-40 합성 증적 예시 - 반복 오류의 원인과 시정 조치 기록 확인](portal/imgs/checklist/OT-SY-40.png)
+![OT-SY-40 합성 API 확인 예시 - 세션 관측 Agent의 예외 지표 0 확인](portal/imgs/checklist/OT-SY-40.png)
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 반복 오류의 원인과 시정 조치가 모두 기록된 대상 수 |
-| 측정 분모 | 승인된 반복 오류 검토 범위의 대상 수 |
-| 확인 근거 | 승인된 운영 이슈 기록의 원인 분석과 시정 조치 기록 |
-| 한계 | 예외 집계만으로 반복 여부·원인·조치 효과를 추정하지 않음 |
+| 충족 분자 | 최근 30일 세션이 있고 예외 지표가 0인 등록 Agent 패키지 수 |
+| 측정 분모 | 최근 30일 세션이 관측된 등록 Agent 패키지 수 |
+| 확인 근거 | Agent 365 catalog 상세의 totalSessions와 exceptionRate |
+| 한계 | 예외 지표가 0인지 확인하며 오류율·원인·조치 효과를 추정하지 않음 |
 
 <a id="ot-sy-41"></a>
-## OT-SY-41 실행 시간 운영 기준 준수
+## OT-SY-41 세션·실행 시간 집계 일관성
 
-- **수집도구 메뉴:** 승인된 운영 기록 내보내기 → 원천 증적 대조
+- **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
 | 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
-| [Copilot Studio](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [Agent Builder](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [MS Foundry](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [Amazon Bedrock](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
-| [Snowflake](api-notes.md#추가-보고서-증적) | 승인된 운영 기록 내보내기 → 해당 항목과 원천 증적 대조 |
+| [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 수·누적 실행 시간 |
+| [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 수·누적 실행 시간 |
+| [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 수·누적 실행 시간 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 30일 세션 수·누적 실행 시간 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 30일 세션 수·누적 실행 시간 |
 
-- **확인:** 승인된 운영 한도를 찾고 [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 실행 시간 또는 승인된 실측 기록을 대조합니다. 한도와 실측이 같은 대상·기간·시간 단위인지 확인합니다.
-- **기록:** `runtime_hours`, `approved_runtime_hours`, `period_start`, `period_end`와 증적 ID를 [운영 검토 증적 양식](api-notes.md#승인된-운영-검토-증적)에 남깁니다. 실행 시간이 한도와 같으면 충족입니다.
+- **확인:** [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) → 등록 패키지. 동일한 최근 30일 집계의 `totalSessions`와 `totalRunTimeInHours`가 둘 다 0이거나 둘 다 양수인지 확인합니다. 양수 세션과 0시간은 반올림 가능성을 포함한 확인 대상입니다.
 
-![OT-SY-41 합성 증적 예시 - 같은 기간의 관측 시간과 승인 한도 비교](portal/imgs/checklist/OT-SY-41.png)
+![OT-SY-41 합성 API 확인 예시 - 세션·실행 시간 집계 일관성](portal/imgs/checklist/OT-SY-41.png)
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 승인된 실행 시간 한도 내인 대상 수 |
-| 측정 분모 | 승인된 실행 시간 한도와 실측치를 대조한 대상 수 |
-| 확인 근거 | 같은 기간·모집단·단위의 승인 한도와 실측치 대조 결과 |
-| 한계 | 누적 실행 시간만으로 지연 시간·성능·비용을 판단하지 않음 |
+| 충족 분자 | 세션 수와 실행 시간이 둘 다 0이거나 둘 다 양수인 등록 Agent 패키지 수 |
+| 측정 분모 | 플랫폼이 식별된 등록 Agent 패키지 수 |
+| 확인 근거 | Agent 365 catalog 상세의 totalSessions와 totalRunTimeInHours |
+| 한계 | 0과 양수 여부의 관측상 일치만 확인. 반올림 가능성이 있으며 지연 시간·성능·비용은 판단하지 않음 |

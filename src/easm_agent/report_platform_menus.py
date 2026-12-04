@@ -20,6 +20,11 @@ _REGISTRY_FIELDS = {
     "changes": "동일 테넌트 스냅샷 2개 비교",
     "timestamps": "등록부 생성·갱신 시각",
     "active_users_coverage": "30일 활성 사용자 집계",
+    "supported_host_record": "지원 호스트 목록",
+    "nonblocked_audience": "관리자 차단 여부·전체 사용 허용 범위",
+    "session_activity": "30일 세션 수",
+    "exception_free_sessions": "30일 세션 수·예외 지표",
+    "runtime_session_consistency": "30일 세션 수·누적 실행 시간",
     "telemetry_coverage": "30일 사용자·세션·예외·실행 시간 집계",
     "restricted_availability": "허용 대상 제한",
     "sessions_coverage": "30일 세션 집계",
@@ -27,6 +32,7 @@ _REGISTRY_FIELDS = {
     "run_time_coverage": "30일 실행 시간 집계",
 }
 _EXTERNAL_FIELDS = {
+    "source_time_order": ("원본 생성·수정 시각 순서", "원본 생성·수정 시각 순서"),
     "source_created_at": ("원본 생성 시각", "원본 생성 시각"),
     "source_execution_type": ("원본 실행 유형", "원본 엔진 ID"),
     "source_identity_unique": ("연결 ID·원본 ID 중복", "연결 ID·원본 ID 중복"),
