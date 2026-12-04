@@ -11,6 +11,7 @@ from zipfile import ZipFile
 
 def test_checklist_covers_current_items_with_portal_paths_and_screenshots() -> None:
     from easm_agent.models import load_criteria
+    from easm_agent.report_platform_menus import MENU_PLATFORMS, platform_menu_rows
     from easm_agent.report_template import collection_menu
 
     docs = Path(__file__).parents[1] / "docs"
@@ -24,8 +25,13 @@ def test_checklist_covers_current_items_with_portal_paths_and_screenshots() -> N
         for row in readme.splitlines() if re.match(r"^\| \[[A-Z]{2}-SY-\d+\]", row)
     }
     for code, body in sections:
-        assert f"- **수집도구 메뉴 (Excel H열):** {summary_menus[code]}\n" in body, code
+        assert f"- **수집도구 메뉴:** {summary_menus[code]}\n" in body, code
         assert summary_menus[code] == collection_menu(code, definitions[code], current=True), code
+        table = body.split("| 플랫폼 | 확인 절차 (Excel H열) |\n| --- | --- |\n", 1)[1].split("\n\n", 1)[0]
+        rows = [tuple(field.strip() for field in line.strip("|").split("|")) for line in table.splitlines()]
+        procedures = tuple((re.sub(r"^\[([^]]+)\]\([^)]+\)$", r"\1", name), route) for name, route in rows)
+        assert tuple(name for name, _ in procedures) == MENU_PLATFORMS, code
+        assert procedures == platform_menu_rows(code, definitions[code]), code
         assert re.search(r"^- \*\*[^\n]+\*\*:? .*\]\(https://", body, re.M), code
         images = re.findall(rf"^!\[{code} [^\]]+\]\(([^)]+\.png)\)$", body, re.M)
         assert images == [f"portal/imgs/checklist/{code}.png"], code

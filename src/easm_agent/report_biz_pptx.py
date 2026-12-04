@@ -1700,7 +1700,7 @@ def business_notes(data: DeckData, page: int, manual: ManualEvidence) -> str:
     lines = [
         f"[발표 메모] Biz 연결 보고서 {page+1}/27",
         f"출처: 7_보고서 산출!J5:M11 (단계·종합), {grade_refs} (최종 등급), "
-        f"2_SE 원천데이터!A5:I{4 + 2 * len(items)} (분자·분모·단위).",
+        "2_SE 원천데이터 (항목 코드별 분자·분모·단위).",
         "추가 출처: 2a_월별 추이!A4:I14, 2b_세부 내역!B24 (관측 수), "
         "2b_세부 내역!I:J (생성·사용 날짜), "
         "2c_수집 매트릭스, 8b_수집이슈 Raw 데이터.",

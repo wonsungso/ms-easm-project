@@ -15,6 +15,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.cell.rich_text import CellRichText, TextBlock
 from openpyxl.formula.tokenizer import Tokenizer
 from openpyxl.formula.translate import Translator
+from openpyxl.utils import column_index_from_string, get_column_letter
 
 from easm_agent.assessment_codes import LEGACY_TO_CURRENT
 from easm_agent.report_layout import MAIN, REL
@@ -24,7 +25,7 @@ MATRIX = "2c_수집 매트릭스"
 REPORT = "7_보고서 산출"
 SCOPE = "7a_보고서 산출(범위·신뢰도)"
 RAW = "2_SE 원천데이터"
-SystemLayout = Literal["compact", "lifecycle"]
+SystemLayout = Literal["compact", "lifecycle", "single"]
 ADDRESS = re.compile(r"(\$?[A-Z]{1,3}\$?)(\d+)")
 CODE = re.compile(r"[A-Z]{2}-SY-\d+")
 EXPLICIT = re.compile(
@@ -58,7 +59,204 @@ def delivered_cell(sheet: str, address: str, count: int, layout: SystemLayout | 
     if layout is None:
         return address
     compact = _address(address, _permutations(count - 26).get(sheet, {}))
-    return _address(compact, _lifecycle_rows().get(sheet, {})) if layout == "lifecycle" else compact
+    lifecycle = _address(compact, _lifecycle_rows().get(sheet, {})) if layout != "compact" else compact
+    return _raw_address(lifecycle, compact=True) if sheet == RAW and layout == "single" else lifecycle
+
+
+def _raw_address(address: str, *, compact: bool) -> str:
+    match = re.fullmatch(r"(\$?)([A-Z]{1,3})(\$?)(\d+)", address)
+    if not match:
+        return address
+    absolute_col, letter, absolute_row, number = match.groups()
+    col, row = column_index_from_string(letter), int(number)
+    if compact:
+        if 5 <= row <= 86:
+            if row % 2 == 0:
+                # Preserve companion fields for old readers; only denominator value and definition are visible.
+                col = {5: 13, 6: 12}.get(col, col + 19)
+            elif col >= 12:
+                col += 2
+            row = (row + 5) // 2
+        elif col >= 12:
+            col += 2
+    else:
+        if 5 <= row <= 45:
+            row = row * 2 - 5
+            if col in (12, 13) or col >= 20:
+                row += 1
+                col = {12: 6, 13: 5}.get(col, col - 19)
+            elif col >= 14:
+                col -= 2
+        elif col >= 14:
+            col -= 2
+    return f"{absolute_col}{get_column_letter(col)}{absolute_row}{row}"
+
+
+def _raw_reference(value: str, owner: str, *, compact: bool) -> str:
+    if RAW not in value and owner != RAW:
+        return value
+    tokens = Tokenizer("=" + value).items
+    for token in tokens:
+        if (token.type, token.subtype) != ("OPERAND", "RANGE"):
+            continue
+        prefix, separator, address = token.value.rpartition("!")
+        if (prefix.strip("'") if separator else owner) != RAW:
+            continue
+        left, colon, right = address.partition(":")
+        mapped = _raw_address(left, compact=compact)
+        if not colon:
+            token.value = prefix + separator + mapped
+        elif address == ("$A$1:$K$86" if compact else "$A$1:$M$45"):
+            token.value = prefix + separator + ("$A$1:$M$45" if compact else "$A$1:$K$86")
+        elif address == "$1:$4":
+            continue
+        elif compact and (pair := re.fullmatch(r"F(\d+):F(\d+)", address)) and (
+            5 <= int(pair[1]) <= 85 and int(pair[1]) % 2 == 1 and int(pair[2]) == int(pair[1]) + 1
+        ):
+            other = _raw_address(right, compact=compact)
+            token.value = f"{prefix}{separator}{mapped},{prefix}{separator}{other}"
+        else:
+            raise ValueError(f"{RAW}: 지원하지 않는 원천 범위 참조 {address}")
+    return "".join(token.value for token in tokens)
+
+
+def _raw_text(value: str, *, compact: bool) -> str:
+    return re.sub(
+        rf"(?P<sheet>'?{re.escape(RAW)}'?)!(?P<address>\$?[A-Z]{{1,3}}\$?\d+(?::\$?[A-Z]{{1,3}}\$?\d+)?)",
+        lambda match: ", ".join(
+            f"{match['sheet']}!{_raw_address(address, compact=compact)}" for address in match["address"].split(":")
+        ),
+        value,
+    )
+
+
+def _raw_columns(root, *, compact: bool) -> None:
+    cols = root.find(MAIN + "cols")
+    if compact:
+        for col in cols:
+            if int(col.get("min")) >= 12:
+                for attr in ("min", "max"):
+                    col.set(attr, str(int(col.get(attr)) + 2))
+        for number, width in ((12, 13), (13, 46)):
+            cols.append(etree.Element(MAIN + "col", min=str(number), max=str(number),
+                                      width=str(width), customWidth="1"))
+        cols.append(etree.Element(MAIN + "col", min="20", max="36", hidden="1", width="13", customWidth="1"))
+    else:
+        for col in list(cols):
+            number = int(col.get("min"))
+            if number in (12, 13) or number >= 20:
+                cols.remove(col)
+            elif number >= 14:
+                for attr in ("min", "max"):
+                    col.set(attr, str(int(col.get(attr)) - 2))
+    cols[:] = sorted(cols, key=lambda col: int(col.get("min")))
+
+
+def _compact_raw(parts, book, sheet_parts, strings, *, compact: bool) -> None:
+    grades = etree.fromstring(parts[sheet_parts[GRADES]])
+    metric_rows = {
+        int(ADDRESS.fullmatch(cell.get("r"))[2]) + 3
+        for cell in grades.iter(MAIN + "c")
+        if re.fullmatch(r"Z\d+", cell.get("r")) and _cell_text(cell, strings) == "metric_only"
+    }
+    for owner, part in sheet_parts.items():
+        root = etree.fromstring(parts[part])
+        for cell in root.iter(MAIN + "c"):
+            form = cell.find(MAIN + "f")
+            if form is not None and form.text:
+                form.text = _raw_reference(form.text, owner, compact=compact)
+            if cell.get("t") == "s":
+                value = cell.find(MAIN + "v")
+                string = strings[int(value.text)]
+                if RAW in "".join(string.itertext()):
+                    cell.set("t", "inlineStr")
+                    cell.remove(value)
+                    etree.SubElement(cell, MAIN + "is").extend(deepcopy(child) for child in string)
+            for text in cell.iter(MAIN + "t"):
+                if text.text and RAW in text.text:
+                    text.text = _raw_text(text.text, compact=compact)
+        if owner == RAW:
+            data = root.find(MAIN + "sheetData")
+            new_rows = {}
+            for row in data:
+                for cell in list(row):
+                    address = cell.get("r")
+                    if not compact and address in ("L4", "M4"):
+                        continue
+                    destination = _raw_address(address, compact=compact)
+                    index = int(ADDRESS.fullmatch(destination)[2])
+                    if index not in new_rows:
+                        new_rows[index] = etree.Element(MAIN + "row", {**row.attrib, "r": str(index)})
+                    cell.set("r", destination)
+                    new_rows[index].append(cell)
+            headers = (("F4", "분자 값"), ("E4", "분자 정의"), ("L4", "분모 값"), ("M4", "분모 정의")) if compact else (
+                ("F4", "입력값"), ("E4", "측정값 설명 (분자·분모)"),
+            )
+            for address, label in headers:
+                header = new_rows[4]
+                cell = header.find(f"{MAIN}c[@r='{address}']")
+                if cell is None:
+                    style = header.find(f"{MAIN}c[@r='{'F4' if address == 'L4' else 'E4'}']").get("s")
+                    cell = etree.SubElement(header, MAIN + "c", r=address, s=style)
+                cell[:] = []
+                cell.set("t", "inlineStr")
+                etree.SubElement(etree.SubElement(cell, MAIN + "is"), MAIN + "t").text = label
+            for row in new_rows.values():
+                row[:] = sorted(row, key=lambda cell: column_index_from_string(ADDRESS.fullmatch(cell.get("r"))[1]))
+            data[:] = [new_rows[index] for index in sorted(new_rows)]
+            dimension = root.find(MAIN + "dimension")
+            if dimension is not None:
+                dimension.set("ref", "A1:AJ45" if compact else "A1:Q86")
+            _raw_columns(root, compact=compact)
+            _raw_comment_addresses(parts, part, compact=compact)
+        if owner == MATRIX:
+            for index in sorted(set(range(8, 49)) - metric_rows):
+                row = root.find(f"{MAIN}sheetData/{MAIN}row[@r='{index}']")
+                for column, raw_column in (("M", "L"), ("N", "F")):
+                    cell = row.find(f"{MAIN}c[@r='{column}{index}']")
+                    if cell is None:
+                        continue
+                    if compact:
+                        reference = f"'{RAW}'!{raw_column}{index - 3}"
+                        formula = etree.Element(MAIN + "f")
+                        formula.text = f'IF(ISNUMBER({reference}),{reference},"")'
+                        cell.insert(0, formula)
+                    else:
+                        formula = cell.find(MAIN + "f")
+                        if formula is not None:
+                            cell.remove(formula)
+        parts[part] = _xml(root)
+    for name in book.findall(f"{MAIN}definedNames/{MAIN}definedName"):
+        if name.text:
+            name.text = _raw_reference(name.text, "", compact=compact)
+    parts["xl/workbook.xml"] = _xml(book)
+
+
+def _raw_comment_addresses(parts: dict[str, bytes], part: str, *, compact: bool) -> None:
+    rel_part = posixpath.join(posixpath.dirname(part), "_rels", posixpath.basename(part) + ".rels")
+    if rel_part not in parts:
+        return
+    ns = "{urn:schemas-microsoft-com:office:excel}"
+    for link in etree.fromstring(parts[rel_part]):
+        target = link.get("Target")
+        linked = target.lstrip("/") if target.startswith("/") else posixpath.normpath(
+            posixpath.join(posixpath.dirname(part), target),
+        )
+        if link.get("Type").endswith("/comments"):
+            root = etree.fromstring(parts[linked])
+            for comment in root.iter(MAIN + "comment"):
+                comment.set("ref", _raw_address(comment.get("ref"), compact=compact))
+        elif link.get("Type").endswith("/vmlDrawing"):
+            root = etree.fromstring(parts[linked])
+            for node in root.iter(ns + "ClientData"):
+                row, col = node.find(ns + "Row"), node.find(ns + "Column")
+                if row is not None and col is not None:
+                    address = f"{get_column_letter(int(col.text) + 1)}{int(row.text) + 1}"
+                    mapped = ADDRESS.fullmatch(_raw_address(address, compact=compact))
+                    row.text, col.text = str(int(mapped[2]) - 1), str(column_index_from_string(mapped[1]) - 1)
+        else:
+            continue
+        parts[linked] = _xml(root)
 
 
 def _lifecycle_rows() -> dict[str, dict[int, int]]:
@@ -246,12 +444,18 @@ def reorder_system_parts(parts: dict[str, bytes], *, compact: bool) -> SystemLay
                 row.getparent().remove(row)
             parts[part] = _xml(root)
     lifecycle = extra == 15 and (compact or code_rows.get(6) == "DM-SY-02")
+    single = lifecycle and (compact or _cell_text(etree.fromstring(parts[sheet_parts[RAW]]).find(
+        f".//{MAIN}c[@r='L4']"
+    ), strings) == "분모 값")
+    if not compact and single:
+        _compact_raw(parts, book, sheet_parts, strings, compact=False)
     if not compact and lifecycle:
         _remap_parts(parts, book, rels, sheet_parts, strings, _inverse(_lifecycle_rows()))
     _remap_parts(parts, book, rels, sheet_parts, strings, layout)
     if compact and lifecycle:
         _remap_parts(parts, book, rels, sheet_parts, strings, _lifecycle_rows(), lifecycle=True)
-    return "lifecycle" if lifecycle else "compact"
+        _compact_raw(parts, book, sheet_parts, strings, compact=True)
+    return "single" if single else "lifecycle" if lifecycle else "compact"
 
 
 def _inverse(layout: dict[str, dict[int, int]]) -> dict[str, dict[int, int]]:

@@ -276,8 +276,9 @@ def normalize_system_row_heights(book: Workbook) -> None:
     rows = list(system_rows(book).values())
     if len(rows) <= 26:
         return
+    book[RAW].column_dimensions["H"].width = 80
     sections = {
-        RAW: ([raw_row_for_grade(row) + offset for row in rows for offset in (0, 1)], 33),
+        RAW: ([raw_row_for_grade(row) + offset for row in rows for offset in (0, 1)], 100),
         MATRIX: ([row + 3 for row in rows], 33),
         GRADES: (rows, 47.25),
         "7_보고서 산출": ([*range(97, 123), *range(134, 160), *range(183, 183 + 2 * (len(rows) - 26))], 33),
@@ -300,6 +301,7 @@ def normalize_system_row_heights(book: Workbook) -> None:
 
 def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | None = None) -> None:
     """Keep template structure and normalize colors within each input column."""
+    from easm_agent.report_platform_menus import platform_menu_rows
     from easm_agent.report_template import COLLECTION_METHODS, collection_menu
 
     code_rows = system_rows(book)
@@ -469,7 +471,11 @@ def format_integrated_workbook(book: Workbook, definitions: dict[str, Any] | Non
         for column in ("M", "N"):
             raw[f"{column}{row}"].font = copy(value.font)
         if offset == 0 and (code in COLLECTION_METHODS or config):
-            raw[f"H{row}"] = collection_menu(code, config, current=len(definitions) > 26)
+            current = len(definitions) > 26
+            menus = platform_menu_rows(code, config) if current and config else ()
+            raw[f"H{row}"] = "\n".join(f"{platform}: {menu}" for platform, menu in menus) if menus else (
+                collection_menu(code, config, current=current)
+            )
         if raw[f"K{row}"].value == "not_found - 아직 수집하지 않음":
             raw[f"K{row}"] = "수집 전"
         raw[f"I{row}"].number_format = EXTRACTED_FORMAT
