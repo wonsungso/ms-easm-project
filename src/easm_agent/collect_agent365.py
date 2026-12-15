@@ -222,9 +222,17 @@ def read_connected_metadata(payload: dict[str, Any]) -> ConnectedAgentMetadata:
     for key in ("SourceAgentId", "ManagedBy", "Instructions", "Description", "AgentLocation", "Url"):
         value = definition.get(key)
         result.content_presence[key + "_present"] = bool(value.strip()) if isinstance(value, str) else None
+    for key in ("Guardrail", "Memory"):
+        if key in definition:
+            value = definition.get(key)
+            result.content_presence[key + "_present"] = bool(value) if value is not None else False
+    for key in ("AgentEndpoints", "Tools", "KnowledgeSources", "Capabilities", "ConnectedAgents", "McpServers"):
+        value = definition.get(key)
+        if isinstance(value, list):
+            result.collection_counts[key] = len(value)
     for key in (
-        "mac.agentId", "mac.agentRuntimeId", "mac.agentRuntimeArn", "mac.engineId",
-        "mac.projectId", "mac.snowflakeDatabase", "mac.snowflakeSchema",
+        "mac.agentId", "mac.agentRuntimeId", "mac.agentRuntimeArn", "mac.awsAccountId",
+        "mac.engineId", "mac.projectId", "mac.snowflakeDatabase", "mac.snowflakeSchema",
     ):
         value = sources.get(key)
         if isinstance(value, str) and value.strip() and len(value) <= 1024:
@@ -242,6 +250,8 @@ def read_connected_metadata(payload: dict[str, Any]) -> ConnectedAgentMetadata:
         ("origin_store", "agentX.originatingStore"),
     ):
         value = sources.get(key)
+        if field == "origin_store" and value in (None, ""):
+            value = sources.get("mac.originatingStore")
         if value in (None, ""):
             missing(field)
         elif isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", value):
@@ -288,8 +298,13 @@ def read_connected_metadata(payload: dict[str, Any]) -> ConnectedAgentMetadata:
         missing("endpoint_https", "error")
     else:
         flags = []
+        endpoint_types = []
         for endpoint in endpoints:
             value = endpoint.get("EndpointUrl") if isinstance(endpoint, dict) else None
+            if isinstance(endpoint, dict):
+                ep_type = endpoint.get("EndpointType") or endpoint.get("Protocol")
+                if isinstance(ep_type, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", ep_type):
+                    endpoint_types.append(ep_type)
             try:
                 url = urlsplit(value) if isinstance(value, str) and value.strip() and len(value) <= 4096 else None
                 valid = bool(url and url.hostname and url.scheme in ("http", "https"))
@@ -302,6 +317,7 @@ def read_connected_metadata(payload: dict[str, Any]) -> ConnectedAgentMetadata:
                 break
         else:
             result.endpoint_https = flags
+            result.endpoint_types = endpoint_types
     return result
 
 

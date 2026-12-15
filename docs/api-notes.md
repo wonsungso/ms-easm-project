@@ -156,7 +156,7 @@ Copilot 구성은 정책 승인·실제 모델 버전·처리 지역·보존 준
 | API | `GET https://graph.microsoft.com/v1.0/copilot/admin/catalog/packages` 목록과 `/{id}` 상세. 패키지별 GET만 수행하고 `beta` API는 호출하지 않음 |
 | 실행 | `collect --agent365-registry` 또는 `agent365_registry: true`. 기본 비활성 |
 | 권한·라이선스 | `CopilotPackages.Read.All` 애플리케이션 권한·관리자 동의, Microsoft Agent 365 라이선스(E7 포함). 선택 부여는 관리자 `setup.sh --agent365-reader`. 진단 SP에 디렉터리 관리자 역할을 부여하지 않음 |
-| 범위 | 기본 응답의 Agent 포함 패키지. 고유 Agent 수·초안 전체와 다름 |
+| 범위 | 기본 응답의 Agent 포함 패키지. 고유 Agent 수·초안 전체와 다름. 지원 5개 등록 플랫폼(`Copilot Studio`, `Microsoft 365 Copilot Agent Builder`, `Foundry`, `AmazonBedrock`, `SnowflakeAI`) 외 패키지(`Microsoft 365 Agents Toolkit` 등)는 `1a_플랫폼 기준` P1-P7 매핑 대상 외로 공통 등록부 분모에서 제외되며 원본 `agent365_packages`에 보존 |
 | 30일 사용 지표 | `activeUsers`·`totalSessions`·`totalRunTimeInHours`·`exceptionRate`(예외 수)·`lastUsedDateTime`. 사용자 수는 합산하지 않고, 호출 수·토큰·비용·가용률로 변환하지 않음. 미제공은 미확인이며 미사용·폐기의 증거가 아님 |
 | 최근 사용 연결 | Agent별 원천 기록 우선. Foundry는 명시적 청사진 태그의 구독·계정·프로젝트·Agent와 Graph ID, Copilot은 원본 `entra_agent_id`와 등록부 `agentIdentityId`를 연결. 목록 완료·일대일 ID·동일 플랫폼·상세 ID/버전·사용 필드 검증을 모두 요구. 이름만 일치하거나 중복·미래 시각이면 미확인 유지 |
 | 최근 사용 표시 | Excel 최근 사용 셀 메모·비고에 출처·증적·미확인 사유 표시. Agent 365 값은 KST 날짜만 표시하며 정확한 Agent 실행 시각·성공 여부가 아님. 생성·게시·평가 시각이나 `manifestId` 일치만으로 대체하지 않음. 원천 JSON·평가 등급은 변경하지 않음 |
@@ -187,7 +187,7 @@ Foundry 생성·프로젝트 호출과 M365·Teams 게시는 별개입니다. [�
 
 | 추가 원천데이터 | 저장·표시 |
 | --- | --- |
-| 연결 정의 | 게시 상태, 원본 버전·상태·유형, 생성·수정 시각, 모델·리전, endpoint HTTPS 판정, 원본·런타임·DB·스키마 식별자 SHA256 |
+| 연결 정의 | 게시 상태, 원본 버전·상태·유형, 생성·수정 시각, 모델·리전, endpoint HTTPS 판정·유형·건수, 원본·런타임·ARN·AWS 계정·엔진·프로젝트·DB·스키마 식별자 SHA256, `Tools`·`KnowledgeSources`·`Capabilities` 건수(존재 시) |
 | 대상·콘텐츠 | 허용·설치·공유 대상 수만 저장. 지침·설명·관리자 문자열은 존재 여부만 보존 |
 | 상세 필드 조사 | 공식 상세 속성별 존재·빈 값·누락·원문 제외·최소화 여부. 미확인 사용자 지정 키·정의 본문·ZIP·사람 정보는 미저장 |
 | 결과 위치 | `1a_플랫폼 기준`의 Agent ID·플랫폼 상태, `2_SE 원천데이터` 41개 항목의 통합 측정값·주석, `2b_세부 내역` 전체 Agent 상세. 원천 메타데이터 전체는 근거·JSON에 보존 |
@@ -203,7 +203,7 @@ MCP·Skill은 검증된 `catalog_tool_types`만 보존합니다. 연결·원본 
 | 항목 | 평가 조건 |
 | --- | --- |
 | DS-SY-07 (Bedrock) | 연결 정의 `SourceIds.mac.modelInfo`의 검증된 모델 식별자 |
-| DS-SY-08 | `availableTo`·`isBlocked`의 명시적 구성 기록 |
+| DS-SY-08 | `isBlocked=true` 또는 `availableTo!=allowedForAll` 제한 구성. 차단되지 않은 `allowedForAll`은 미충족 |
 | DS-SY-10 (Snowflake) | 연결 정의 `AgentEndpoints[].EndpointUrl`의 유효 HTTPS·인증정보 부재. endpoint 수 기준, URL 원문 미저장 |
 | BI-SY-16 | 패키지 `version` 기록. 원본 코드·모델·배포 버전과 대사하지 않음 |
 | OE-SY-24 | 검증된 등록부 소유자 수 > 0. 원본 IAM 역할·Snowflake 소유 역할로 추론하지 않음 |
@@ -221,7 +221,7 @@ Graph v1.0 상세의 `elementDetails[].elements[].definition`은 JSON 문자열�
 | 버전 반영 | 원본 최신 버전과 `GetHarnessEndpoint`의 `liveVersion`은 별개. 기존 연결의 Sync agents 후 Graph 등록부 반영을 다시 확인 |
 | Snowflake | 기존 Agent의 표시 이름·설명·지침을 저장하고 승인된 버전만 게시. Auto 모델·도구·권한 유지. 등록부의 설명·소유자·Entra ID 필드 제공은 별도 확인 |
 | 활동 관측 | CloudWatch Transaction Search는 계정·리전 단위 설정. 별도 승인 후 제한된 로그 쓰기 정책과 1% 인덱싱을 사용. 설정 완료를 Agent 365 활동 수집 성공으로 간주하지 않음 |
-| 연결 활동 읽기 | 관리 센터의 `Collect agent observability data` 저장과 기존 연결 계정의 `logs:StartQuery`·`logs:GetQueryResults`·`logs:DescribeLogGroups`를 별도로 확인. 원본 실행 역할의 로그 쓰기 권한과 다르며 SCP 명시 거부는 IAM 허용으로 해제되지 않음 |
+| 연결 활동 읽기 | 관리 센터의 `Collect agent observability data` 저장과 기존 연결 계정의 `logs:StartQuery`·`logs:GetQueryResults`·`logs:DescribeLogGroups`를 별도로 확인. 원본 실행 역할의 로그 쓰기 권한과 다르며 SCP 명시 거부는 IAM 허용으로 해제되지 않음. Agent 365가 Bedrock AgentCore(CloudWatch Logs Transaction Search)·Snowflake Cortex(AI observability events)에서 동기화한 30일 활동 지표(`totalSessions`·`exceptionRate`·`totalRunTimeInHours`·`activeUsers`·`lastUsedDateTime`)는 Graph `v1.0` 패키지 상세 API로만 읽기 수집해 `2b_세부 내역` 표5·`agent365_insights` 연결 그룹 요약·41개 항목(`OE-SY-32`·`OT-SY-39`·`OT-SY-40`·`OT-SY-41`)에 반영(수집기가 AWS에 직접 접속하지 않음). Bedrock의 workload identity federation 연결은 현재 활동 수집 미지원(stored credential 필요)이며, Agent 365 보관 기간은 30일 |
 | 권한 진단 | SCP는 조직 관리 계정에 적용되지 않음. 실제 Organizations 계정 관계와 IAM 정책·로그 그룹 ARN을 먼저 대조. `aws/spans` 자체 ARN 누락은 같은 그룹 범위 안에서 보정 |
 | 트레이스·할당량 | 실행 역할의 `xray:PutTraceSegments`는 별도 승인·리전 제한으로 준비. 실제 트레이스의 `ConverseStream` 429·`Too many tokens per day`와 적용 토큰 할당량을 확인하며, HTTP 200의 빈 이벤트 스트림을 호출 성공으로 판단하지 않음 |
 | 합성 호출 | 응답 문자·종료 사유를 확인하며 0자 응답·반복 제한 종료를 성공으로 바꾸지 않음. 오류 이벤트명·허용된 종료 사유만 진단하고 응답 원문은 출력하지 않음. 자동 재호출 없음 |
@@ -289,12 +289,14 @@ easm-agent package --output-dir output\<실행폴더> --tenant-id <테넌트-ID>
 
 | 코드 | 자동 검증 원천 |
 | --- | --- |
-| `DM-SY-04` | Agent 365 `supportedHosts`: 유효한 값 1개 이상. 빈 배열과 미제공을 구분. |
+| `DM-SY-04` | Agent 365 `governanceMetadata`(`agenticType`): 허용된 거버넌스 유형 기록 여부. 미기록(`not_found`)과 조회 오류를 구분. |
+| `BI-SY-19` | Agent 365 도구·커넥터 카탈로그(`AgentConnectors`·`AgentSkills`): `isBlocked=true` 또는 `availableTo!=allowedForAll` 통제 여부. |
 | `DP-SY-22` | Bedrock·Snowflake 연결 정의의 원본 생성·수정 시각이 수집 시각까지 순서대로 기록됐는지 확인. |
+| `DP-SY-23` | Agent 365 `agentIdentityId`: 등록 패키지의 Entra Agent ID 연결 기록 여부. |
 | `OE-SY-33` | Agent 365 `isBlocked=false` 대상의 `availableTo`: 전체 허용은 검토 후보. 승인 여부는 추정하지 않음. |
 | `OT-SY-39` | Agent 365 `totalSessions`: 최근 30일 세션 양수 여부. |
 | `OT-SY-40` | 동일 기간 세션 양수 대상의 `exceptionRate=0` 여부. 지표의 비율·단위는 추정하지 않음. |
-| `OT-SY-41` | `totalSessions`·`totalRunTimeInHours`의 0·양수 여부 일관성. 성능 지표 아님. |
+| `OT-SY-41` | Agent 365 `activeUsers`: 최근 30일 활성 사용자 양수 여부. 세션 수(`OT-SY-39`)와 구분. |
 
 - `BI-SY-13`은 동일 프로젝트·Agent ID·버전과 조회된 완료 상태를 대조합니다. [Foundry 평가 실행 조회](https://learn.microsoft.com/en-us/azure/foundry/reference/rest/evals-get-eval-run)가 완료 시각을 반환하지 않으면 시각을 추정하지 않습니다.
 - `OE-SY-32`는 네 가지 30일 운영 집계의 **가용성**을 판정합니다. 값이나 추세는 운영 체크에서 구분합니다.
@@ -303,11 +305,11 @@ easm-agent package --output-dir output\<실행폴더> --tenant-id <테넌트-ID>
 | --- | --- |
 | DM-SY-02·DP-SY-21 | 승인 워크플로·조직 등록부의 명시적 ID·시간을 승인 파일로 대사. 배포 승인·서비스 카탈로그로 대체하지 않음 |
 | BI-SY-19 | 동일 버전·완료 시각·배포 시각 대사. 평가 생성 시각으로 대체하지 않음 |
-| OE-SY-31 | `GET /beta/identity/conditionalAccess/policies`(`Policy.Read.All`, 별도 관리자 읽기). `enabled`와 명시적 `includeAgentIdServicePrincipals` ID만 대사하고 `All`·속성 필터는 해석하지 않으며 보고 전용은 집행으로 세지 않음 |
+| OE-SY-31 | `GET /beta/identity/conditionalAccess/policies`(`Policy.Read.All`, 별도 관리자 읽기). `enabled`와 명시적 `includeAgentIdServicePrincipals` ID만 대사하고 `All`·속성 필터는 해석하지 않으며 보고 전용은 집행으로 세지 않음. Foundry 프로젝트 기본 Agent Identity(청사진 태그에 `projectName:`만 있고 `agentName:`·`agentGuid:`가 없는 경우)는 개별 Agent 대상에서 제외 |
 | OE-SY-32 | `Get-UnifiedAuditLogRetentionPolicy`의 사용자 지정 정책 enum(3/6/9/12/120개월). 실제 보존이 아님 |
 | OT-SY-39 | Agent 단위 전체 관측 구간·30/90일 호출 수. 짧은 로그 구간으로 미사용을 단정하지 않음 |
 | OT-SY-40 | 승인된 발견·심각도·조치 상태 내보내기. Defender 플랜·경보 종료와 다름 |
-| OT-SY-41 | `--report-cost-history`로 현재 발견된 Azure AI 리소스의 기간별 비용. 삭제 리소스·M365 청구 제외 |
+| OT-SY-36 (비용 이력) | `--report-cost-history`로 현재 발견된 Azure AI 리소스의 기간별 비용(`kind=cost_history`, `code=OT-SY-36`). 삭제 리소스·M365 청구 제외 |
 | DP-SY-22·DS-SY-11·OE-SY-33 | Copilot 인벤토리의 게시 시각·인증 방식·소유자 존재. 독립 보안 평가가 아님 |
 | DP-SY-23 | 카탈로그 `requestType=publish`의 승인 상태. Agent 생성 업무 승인이 아님 |
 | OE-SY-34 | 승인된 인사 대사 결과의 Agent ID·nullable bool만 사용. 계정 비활성은 퇴사 증거가 아님 |

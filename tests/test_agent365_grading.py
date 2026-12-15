@@ -40,6 +40,12 @@ def test_known_catalog_zero_is_not_source_ownership_or_activity():
 def test_version_and_access_record_do_not_infer_original_controls():
     data = connected()
     assert connected_targets(data, "BI-SY-16", "version_record")[0].status == "compliant"
+    # allowedForAll + is_blocked=False is unrestricted and must be non_compliant (consistent with OE-SY-33).
+    assert connected_targets(data, "DS-SY-08", "access_record")[0].status == "non_compliant"
+    data.agent365_packages[0].available_to = "allowedForSome"
+    assert connected_targets(data, "DS-SY-08", "access_record")[0].status == "compliant"
+    data.agent365_packages[0].available_to = "allowedForAll"
+    data.agent365_packages[0].is_blocked = True
     assert connected_targets(data, "DS-SY-08", "access_record")[0].status == "compliant"
     data.facts["agent365_registry_complete"] = False
     assert connected_targets(data, "DS-SY-08", "access_record")[0].status == "unknown"

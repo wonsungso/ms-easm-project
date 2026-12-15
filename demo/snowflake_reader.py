@@ -41,7 +41,7 @@ def reader_key(directory: Path) -> Path:
     return path
 
 
-def ensure_reader(connection: Any, path: Path) -> None:
+def ensure_reader(connection: Any, path: Path, *, warehouse: str | None = None) -> None:
     key = serialization.load_pem_private_key(path.read_bytes(), password=None)
     public = key.public_key().public_bytes(
         serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo,
@@ -59,10 +59,16 @@ def ensure_reader(connection: Any, path: Path) -> None:
         properties = {row[0]: row[1] for row in cursor.fetchall()}
         if properties.get("RSA_PUBLIC_KEY_FP") != fingerprint or properties.get("TYPE") != "SERVICE":
             raise ValueError("Snowflake 등록 공개키와 로컬 RSA가 다릅니다. 기존 키를 자동 교체하지 않습니다.")
-        for statement in (
+        statements = [
             "GRANT USAGE ON DATABASE EASM_CONNECTED_DEMO TO ROLE EASM_AGENT365_READER",
             "GRANT USAGE ON SCHEMA EASM_CONNECTED_DEMO.AGENTS TO ROLE EASM_AGENT365_READER",
-            "GRANT MONITOR ON AGENT EASM_CONNECTED_DEMO.AGENTS.EASM_CORTEX_SAMPLE TO ROLE EASM_AGENT365_READER",
+            "GRANT USAGE, MONITOR ON AGENT EASM_CONNECTED_DEMO.AGENTS.EASM_CORTEX_SAMPLE TO ROLE EASM_AGENT365_READER",
             "GRANT ROLE EASM_AGENT365_READER TO USER EASM_AGENT365_SERVICE",
-        ):
+        ]
+        if warehouse:
+            if not warehouse.replace("_", "").isalnum():
+                raise ValueError("Snowflake 웨어하우스 이름 형식이 올바르지 않습니다.")
+            statements.append(f"GRANT USAGE ON WAREHOUSE {warehouse} TO ROLE EASM_AGENT365_READER")
+            statements.append(f"ALTER USER EASM_AGENT365_SERVICE SET DEFAULT_WAREHOUSE = {warehouse}")
+        for statement in statements:
             cursor.execute(statement)

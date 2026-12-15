@@ -20,6 +20,10 @@ _REGISTRY_FIELDS = {
     "changes": "동일 테넌트 스냅샷 2개 비교",
     "timestamps": "등록부 생성·갱신 시각",
     "active_users_coverage": "30일 활성 사용자 집계",
+    "governance_metadata_record": "거버넌스 유형 메타데이터(agenticType)",
+    "catalog_tool_governance": "도구·커넥터 카탈로그 차단·허용 범위",
+    "agent_identity_binding": "Entra Agent ID 연결(agentIdentityId)",
+    "active_user_adoption": "30일 활성 사용자 수",
     "supported_host_record": "지원 호스트 목록",
     "nonblocked_audience": "관리자 차단 여부·전체 사용 허용 범위",
     "session_activity": "30일 세션 수",
@@ -145,7 +149,10 @@ def platform_menu_rows(code: str, definition: dict[str, Any]) -> tuple[tuple[str
         routes = (missing, missing, missing, f"Agent 365 Graph → {bedrock}", f"Agent 365 Graph → {snowflake}")
     elif check in _REGISTRY_FIELDS:
         route = f"Agent 365 Graph → {_REGISTRY_FIELDS[check]}"
-        if check in ("lifecycle", "metadata", "provenance"):
+        if check == "catalog_tool_governance":
+            external_missing = "미대상 - Agent 365 도구·커넥터 카탈로그 기준"
+            routes = (route, route, route, external_missing, external_missing)
+        elif check in ("lifecycle", "metadata", "provenance"):
             external_route = route + "·연결 정의"
             routes = (route, route, route, external_route, external_route)
         else:

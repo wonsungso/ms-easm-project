@@ -34,7 +34,7 @@
 | 항목 | 확인 |
 | --- | --- |
 | 계정 식별자 | Snowsight 계정 메뉴 → **View Account Details** |
-| 읽기 역할 | 대상 DB·스키마 `USAGE`, 대상 Agent `MONITOR`. 관리자·Agent `MODIFY`·실행 권한은 제외 |
+| 읽기 역할 | 대상 DB·스키마 `USAGE`, 대상 Agent `USAGE`·`MONITOR`, Observability 조회용 웨어하우스 `USAGE` 및 서비스 사용자 `DEFAULT_WAREHOUSE` 지정, `SNOWFLAKE.CORTEX_USER` 데이터베이스 역할. 관리자·Agent `MODIFY`·실행 권한은 제외 |
 | 인증 | 서비스 사용자에 공개키 등록, 해당 개인키로 목록·상세 읽기 확인 |
 | 개인키 | Agent 365 양식이 요구하는 PEM 내용 전체. 공개키나 Azure 진단 인증서를 대신 입력하지 않음 |
 
@@ -86,7 +86,7 @@ easm-agent collect --setup-file .easm-agent/setup.json \
   --agent365-registry --output-dir output
 ```
 
-수집기는 Agent 365 Graph 목록·상세만 읽으며 AWS·Snowflake에 직접 접속하거나 에이전트를 호출하지 않습니다.
+수집기는 Agent 365 Graph 목록·상세(`v1.0`)만 읽으며 AWS·Snowflake에 직접 접속하거나 에이전트를 호출하지 않습니다. Agent 365 연결에서 `Collect agent observability data`를 활성화하고 원본 플랫폼의 활동 수집(Bedrock AgentCore의 CloudWatch Logs Transaction Search, Snowflake Cortex의 AI observability events)이 설정되면, Agent 365가 동기화한 30일 Observability 지표(`totalSessions`·`exceptionRate`·`totalRunTimeInHours`·`activeUsers`·`lastUsedDateTime`)가 Graph 상세 API로 함께 수집되어 `2b_세부 내역` 표5와 41개 항목(`OE-SY-32`·`OT-SY-39`·`OT-SY-40`·`OT-SY-41`)에 반영됩니다. (Bedrock의 경우 stored credential 연결에서만 활동 수집 지원, workload identity federation은 현재 미지원. 연결 화면의 `observability_enabled` 상태는 `--agent365-connections-file`로 함께 첨부 가능)
 
 | 지원 범위 | 현재 동작 |
 | --- | --- |
@@ -114,7 +114,7 @@ easm-agent collect --setup-file .easm-agent/setup.json \
 | 사용 집계 0 | 활동 활성화·기간·완전성을 확인하기 전 실제 실행 0회로 판정하지 않음 |
 | Activity 탭 자체가 없음 | 외부 활동 화면은 [Frontier 기능](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/third-party-agent-observability). 연결 옵션·원본 기록·실제 연결 조회 결과·라이선스를 각각 확인하고, 화면 기능 제공 여부는 별도로 확인. 등록부 동기화 성공이나 E7 보유만으로 Frontier 화면 제공을 단정하지 않음 |
 | 원본에는 트레이스가 있으나 포털 집계 0 | 연결이 실제 실행한 조회 조건·시간 구간을 대조. 트레이스 생성 전 조회와 이후 증분 조회의 0건을 실패로 혼동하지 않음. 모델 호출 span 수를 Agent 실행·세션 수로 대신 입력하지 않음 |
-| 활동 수집 | AWS는 로그·Transaction Search 설정과 추가 비용 검토 필요. Snowflake 활동은 문서상 미지원 |
+| 활동 수집 | AWS는 로그·Transaction Search 설정과 추가 비용 검토 필요. Snowflake는 서비스 사용자의 기본 웨어하우스(`DEFAULT_WAREHOUSE`)·웨어하우스 `USAGE`·Agent `USAGE`/`MONITOR`·`SNOWFLAKE.CORTEX_USER` 권한이 필요 |
 | 조직 정책의 명시적 거부 | IAM 허용을 추가해도 SCP 거부는 해제되지 않음. 진단 코드로 조직 정책을 우회하지 않으며 별도 관리자의 정책 검토 필요 |
 | SCP 원인 확인 | 먼저 Organizations의 관리 계정 여부·계정/상위 정책을 확인. SCP는 관리 계정의 사용자·역할에 적용되지 않으므로 시뮬레이터의 `OrganizationsDecisionDetail`만으로 차단을 단정하지 않음 |
 | 활동 조회 ARN | `aws/spans` 로그 그룹 자체 ARN과 `:*` 형식을 구분. `StartQuery`·`GetQueryResults`의 대상 로그 그룹 ARN을 실제 값과 대조 |

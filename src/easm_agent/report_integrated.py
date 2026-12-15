@@ -22,7 +22,13 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.worksheet import Worksheet
 
 from easm_agent.azure import redact
-from easm_agent.models import Collection, Finding, load_criteria, timestamp
+from easm_agent.models import (
+    Collection,
+    Finding,
+    foundry_project_default_identity_ids,
+    load_criteria,
+    timestamp,
+)
 from easm_agent.report_evidence import (
     _months,
     catalog_publish_status,
@@ -844,6 +850,17 @@ def platform_scope(
         platforms = {"P1": "copilot_studio", "P2": "agent_builder", "P3": "foundry",
                      "P5": "AmazonBedrock", "P6": "SnowflakeAI"}
         complete = bool(data and data.facts.get("agent365_registry_complete") is True)
+        if config["registry_check"] == "catalog_tool_governance":
+            targets = finding.measurement.targets if finding and finding.measurement else []
+            included = [target for target in targets if target.status != "excluded"]
+            marker = (
+                "○" if complete and included and all(
+                    target.status in ("compliant", "non_compliant") for target in included
+                ) else "X" if not complete or included else "미대상"
+            )
+            for platform in ("P1", "P2", "P3"):
+                result[platform] = marker
+            return result
         for platform, origin in platforms.items():
             if config["registry_check"] in EXTERNAL_REGISTRY_CHECKS and platform not in ("P5", "P6"):
                 continue
@@ -1132,7 +1149,7 @@ SYSTEM_ITEM_PURPOSES = {
     "DM-SY-01": "관리 목록에서 각 Agent를 구별하고 어디서 언제 등록됐는지 확인합니다.",
     "DM-SY-02": "외부 연결 시각이 아니라 Bedrock·Snowflake 원본의 생성 시각을 확인합니다.",
     "DM-SY-03": "등록된 Agent를 업무 용도별로 찾을 수 있도록 분류가 입력됐는지 봅니다.",
-    "DM-SY-04": "관리자가 목록에서 Agent를 알아볼 수 있도록 이름이 입력됐는지 봅니다.",
+    "DM-SY-04": "등록된 Agent의 거버넌스 유형 메타데이터(governanceMetadata)가 기록됐는지 봅니다.",
     "DS-SY-05": "환경별로 어떤 커넥터를 함께 사용할 수 있는지 정한 데이터 정책이 적용됐는지 봅니다.",
     "DS-SY-06": "Agent가 어디에서 만들어져 어떤 경로로 중앙 등록부에 들어왔는지 확인합니다.",
     "DS-SY-07": "Agent의 응답에 쓰는 모델이나 요청 처리 방식이 기록돼 있는지 확인합니다.",
@@ -1147,11 +1164,11 @@ SYSTEM_ITEM_PURPOSES = {
     "BI-SY-16": "Agent의 버전이나 게시 시각을 확인해 어떤 버전이 사용되는지 추적할 수 있는지 봅니다.",
     "BI-SY-17": "Agent가 무슨 일을 하는지 설명하거나 어떻게 동작할지 지시한 기록이 있는지 봅니다.",
     "BI-SY-18": "조직 전체 또는 일부에 배포되는지, 일부라면 대상도 함께 지정됐는지 봅니다.",
-    "BI-SY-19": "등록 목록뿐 아니라 개별 Agent의 유형·허용 대상·버전도 조회되는지 확인합니다.",
+    "BI-SY-19": "Agent 365 도구·커넥터 카탈로그가 관리자 차단 또는 전체 공개 제한으로 통제되는지 봅니다.",
     "DP-SY-20": "중앙에서 보는 Agent를 배포 신원, 청사진 또는 외부 원본과 연결할 수 있는지 봅니다.",
     "DP-SY-21": "같은 연결에서 동일한 외부 Agent가 중복 등록됐는지 확인합니다.",
-    "DP-SY-22": "외부 원본 상태가 Published인지 봅니다. 게시 요청 승인 여부는 아닙니다.",
-    "DP-SY-23": "중앙 등록부 갱신 시각과 구별되는 외부 원본의 최종 수정 시각을 확인합니다.",
+    "DP-SY-22": "외부 원본의 생성·수정·수집 시각 순서가 유효한지 봅니다.",
+    "DP-SY-23": "Agent 365 등록 패키지에 Entra Agent ID가 연결·기록됐는지 확인합니다.",
     "OE-SY-24": "운영 책임자를 찾을 수 있도록 Agent에 소유자가 기록됐는지 확인합니다.",
     "OE-SY-25": "사용 허용, 배포, 공유 대상을 구분하고 사용자와 그룹을 나눠 볼 수 있는지 봅니다.",
     "OE-SY-26": "같은 테넌트의 서로 다른 두 시점에서 등록 데이터를 비교할 수 있는지 봅니다.",
@@ -1169,7 +1186,7 @@ SYSTEM_ITEM_PURPOSES = {
     "OT-SY-38": "구독에 예산과 실제 지출·예측 지출 알림이 모두 설정됐는지 확인합니다.",
     "OT-SY-39": "최근 30일 세션 수를 반환한 Agent의 비율을 봅니다. 세션 합계는 아닙니다.",
     "OT-SY-40": "최근 30일 예외 건수를 반환한 Agent의 비율을 봅니다. 장애율은 아닙니다.",
-    "OT-SY-41": "최근 30일 실행 시간을 반환한 Agent의 비율을 봅니다. 가동률은 아닙니다.",
+    "OT-SY-41": "최근 30일 활성 사용자가 1명 이상 관측된 등록 Agent의 비율을 봅니다.",
 }
 
 
@@ -1273,6 +1290,7 @@ def configure_system_rows(book: Workbook, criteria: dict[str, Any]) -> None:
         matrix[f"S{matrix_row}"] = matrix[f"S{matrix_row}"].value or "미확인"
         matrix[f"T{matrix_row}"] = matrix[f"T{matrix_row}"].value or "수집 전"
     grades.column_dimensions["Z"].hidden = True
+    book["1a_플랫폼 기준"]["B18"] = len(definitions)
 
 
 def copy_manual_inputs(book: Workbook, source: Path) -> None:
@@ -1484,7 +1502,7 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
         )
         platform_sheet["D20"] = (
             f"G14(플랫폼별 원본 Agent 식별자 확인 수 합계)와 {RAW} DP-SY-20 "
-            f"'{definitions['DP-SY-20']['title']}'(F{dp_sy_15_raw_row})는 보유·연결 확인의 조건과 모집단이 "
+            f"'{definitions['DP-SY-20']['title']}'({RAW}!F{dp_sy_15_raw_row})는 보유·연결 확인의 조건과 모집단이 "
             "다른 별도 지표입니다. Agent Builder의 신원 필드 미적용은 실패로 보지 않습니다."
         )
     identity_map = identity_platform_map(data)
@@ -1857,7 +1875,17 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
     ):
         put("2b_세부 내역", f"A{row}", label)
         put("2b_세부 내역", f"B{row}", sum(record.owner_present is value for record in records) if publication_known else None)
-    details["A17"] = f"표2는 Entra 앱 역할 조회 범위 {len(data.entra_agent_identities)}개 - 이기종 권한으로 추정하지 않음"
+    project_default_ids = foundry_project_default_identity_ids(data)
+    individual_identities = [
+        identity for identity in data.entra_agent_identities
+        if identity.identity_id.casefold() not in project_default_ids
+    ]
+    excluded_project_count = len(data.entra_agent_identities) - len(individual_identities)
+    details["A17"] = (
+        f"표2는 개별 Entra Agent ID 앱 역할 조회 범위 {len(individual_identities)}개"
+        + (f" (Foundry 프로젝트 기본 Identity {excluded_project_count}개 제외)" if excluded_project_count else "")
+        + " - 이기종 권한으로 추정하지 않음"
+    )
     details.merge_cells("A17:F17")
     details["A18"] = "표3. 생성·등록·배포 상태 - 실행·사용 이력 아님"
     for row, label in enumerate(("생성·등록·배포 확인", "미게시 확인", "플랫폼 상태 미확인"), 20):
@@ -1968,7 +1996,7 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
         report[f"D{report_row}"].number_format = "0.0"
     put("7_보고서 산출", "E181", "수준 (1~5)")
 
-    identities = data.entra_agent_identities
+    identities = individual_identities
     roles_complete = data.facts.get("entra_agents_complete") is True and not any(
         role.startswith("unresolved:") for identity in identities for role in identity.app_roles
     )

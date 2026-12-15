@@ -155,6 +155,11 @@ def connection_groups(data: Collection) -> list[dict]:
     for (platform, connection), packages in sorted(groups.items()):
         source_ids = [package.connected_metadata.source_agent_id_sha256 for package in packages]
         known = [identifier for identifier in source_ids if identifier]
+        telemetry_ready = [
+            package for package in packages
+            if package.detail_read_completed and package.total_sessions_30d is not None
+            and "total_sessions_30d" not in package.field_status
+        ]
         result.append({
             "platform": platform, "connection_id_sha256": connection,
             "registered_packages": len(packages),
@@ -163,6 +168,22 @@ def connection_groups(data: Collection) -> list[dict]:
             "unknown_source_ids": len(packages) - len(known),
             "regions": sorted({package.connected_metadata.region for package in packages
                                if package.connected_metadata.region}),
+            "observability_telemetry_packages": len(telemetry_ready),
+            "sessions_30d_packages": sum(
+                (package.total_sessions_30d or 0) > 0 for package in telemetry_ready
+            ) if telemetry_ready else None,
+            "exceptions_30d_packages": sum(
+                (package.exception_count_30d or 0) > 0 for package in telemetry_ready
+                if package.exception_count_30d is not None and "exception_count_30d" not in package.field_status
+            ) if telemetry_ready else None,
+            "total_sessions_30d": sum(
+                package.total_sessions_30d or 0 for package in telemetry_ready
+            ) if len(telemetry_ready) == len(packages) and complete else None,
+            "total_run_time_hours_30d": sum(
+                package.total_run_time_hours_30d or 0.0 for package in telemetry_ready
+                if package.total_run_time_hours_30d is not None
+                and "total_run_time_hours_30d" not in package.field_status
+            ) if len(telemetry_ready) == len(packages) and complete else None,
             "complete": complete,
             "scope": "확인된 연결 ID의 등록 패키지. 원본 플랫폼 전체 Agent 목록 아님",
             "evidence_refs": sorted({ref for package in packages for ref in package.detail_evidence_refs}),

@@ -38,6 +38,7 @@ from easm_agent.models import (
     ReportEvidenceDataset,
     TargetAssessment,
     UsageEvidence,
+    foundry_project_default_identity_ids,
 )
 
 
@@ -125,7 +126,7 @@ _DATASET_CODES = {
     "audit_retention": "OE-SY-32",
     "usage": "OT-SY-39",
     "exposures": "OT-SY-40",
-    "cost_history": "OT-SY-41",
+    "cost_history": "OT-SY-36",
     "intake_business_case": "DM-SY-03",
     "intake_risk_assessment": "DM-SY-04",
 }
@@ -153,7 +154,7 @@ def _validate_export(payload: Any) -> ReportEvidenceExport:
                 else _DATASET_CODES.get(kind) if isinstance(kind, str) else None
             )
             if current is not None and "code" in row:
-                legacy = CURRENT_TO_LEGACY[current]
+                legacy = CURRENT_TO_LEGACY["OT-SY-41"] if kind == "cost_history" else CURRENT_TO_LEGACY[current]
                 if revision is not None and row["code"] != legacy:
                     raise ValueError("추가 System Evidence 코드와 심사 기준 버전이 일치하지 않습니다.")
                 if row["code"] == legacy:
@@ -198,7 +199,9 @@ def read_report_evidence(
     return result
 
 
-def coverage_targets(dataset: ReportEvidenceDataset) -> list[TargetAssessment] | None:
+def coverage_targets(
+    dataset: ReportEvidenceDataset, data: Collection | None = None,
+) -> list[TargetAssessment] | None:
     def target(subject: str, value: bool | None, **observed: object) -> TargetAssessment:
         return TargetAssessment(
             subject=subject, observed=observed, evidence_refs=dataset.evidence_refs,
@@ -241,10 +244,19 @@ def coverage_targets(dataset: ReportEvidenceDataset) -> list[TargetAssessment] |
             for row in dataset.records
         ]
     if isinstance(dataset, BooleanControlEvidence) and dataset.code == "OE-SY-31":
-        return [
-            target(row.subject, row.value, explicit_enabled_policy_target=row.value)
-            for row in dataset.records
-        ]
+        project_defaults = foundry_project_default_identity_ids(data) if data is not None else set()
+        entries: list[TargetAssessment] = []
+        for row in dataset.records:
+            if row.subject.casefold() in project_defaults:
+                entries.append(TargetAssessment(
+                    subject=row.subject, status="excluded",
+                    observed={"explicit_enabled_policy_target": row.value, "identity_scope": "foundry_project_default"},
+                    reason="Foundry 프로젝트 기본 Agent Identity - 개별 Agent 대상에서 제외",
+                    evidence_refs=dataset.evidence_refs,
+                ))
+            else:
+                entries.append(target(row.subject, row.value, explicit_enabled_policy_target=row.value))
+        return entries
     if isinstance(dataset, ExposureEvidence):
         return [
             target(
@@ -387,6 +399,8 @@ def supplemental_metrics(data: Collection, criteria: dict) -> list[EvidenceMetri
     results: list[EvidenceMetric] = []
     for code, config in definitions.items():
         dataset = by_code.get(code)
+        if dataset is None and config.get("metric") == "cost.history":
+            dataset = next((entry for entry in supplemental if entry.kind == "cost_history"), None)
         automatic = code in ("DP-SY-22", "DS-SY-11", "OE-SY-33", "DP-SY-23")
         ready = bool(
             dataset and dataset.complete and dataset.population_complete and (
@@ -461,10 +475,11 @@ def supplemental_metrics(data: Collection, criteria: dict) -> list[EvidenceMetri
         if dataset is None or not ready:
             add(config["metric"], None, config.get("unit", "ratio"))
             continue
-        covered = coverage_targets(dataset)
+        covered = coverage_targets(dataset, data)
         if covered is not None:
+            included = [target for target in covered if target.status != "excluded"]
             ratio(config["metric"], [
-                None if target.status == "unknown" else target.status == "compliant" for target in covered
+                None if target.status == "unknown" else target.status == "compliant" for target in included
             ])
         if isinstance(dataset, CreationEvidence):
             add("creation.total", len(dataset.records) if dataset.records else None)

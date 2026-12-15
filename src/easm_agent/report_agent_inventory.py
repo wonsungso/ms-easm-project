@@ -152,10 +152,66 @@ def agent_report_records(data: Collection) -> list[AgentReportRecord]:
             region=environment_regions.get(agent.environment_id.casefold()),
             evidence_refs=tuple(sorted(set(agent.evidence_refs) | set(usage_refs))),
         ))
+    conn_observations = [
+        row for row in (data.facts.get("agent365_connection_observations") or [])
+        if isinstance(row, dict)
+    ]
     for package in data.agent365_packages:
         if package.platform not in CONNECTED_PLATFORMS:
             continue
         metadata = package.connected_metadata
+        detail_parts = [f"원본 Published 상태: {metadata.published_status or '미확인'}"]
+        if metadata.source_status:
+            detail_parts.append(f"원본 상태: {metadata.source_status}")
+        if metadata.agent_subtype:
+            detail_parts.append(f"실행 유형: {metadata.agent_subtype}")
+        if metadata.origin_store:
+            detail_parts.append(f"저장소: {metadata.origin_store}")
+        if metadata.endpoint_https is not None:
+            https_ok = sum(bool(flag) for flag in metadata.endpoint_https)
+            ep_label = f"HTTPS Endpoint: {https_ok}/{len(metadata.endpoint_https)}건"
+            if metadata.endpoint_types:
+                ep_label += f" ({', '.join(dict.fromkeys(metadata.endpoint_types))})"
+            detail_parts.append(ep_label)
+        id_keys = [key.removeprefix("mac.") for key in metadata.identifiers_sha256]
+        if id_keys:
+            detail_parts.append("식별자(SHA256): " + "/".join(id_keys))
+        present_labels = [
+            label for key, label in (
+                ("Instructions_present", "지침"),
+                ("Description_present", "설명"),
+                ("ManagedBy_present", "관리주체"),
+                ("Guardrail_present", "가드레일"),
+                ("Memory_present", "메모리"),
+                ("Url_present", "URL"),
+            ) if metadata.content_presence.get(key) is True
+        ]
+        if present_labels:
+            detail_parts.append("기록 확인: " + "/".join(present_labels))
+        if package.detail_read_completed:
+            obs_metrics = []
+            if package.total_sessions_30d is not None and "total_sessions_30d" not in package.field_status:
+                obs_metrics.append(f"세션 {package.total_sessions_30d}건")
+            if package.exception_count_30d is not None and "exception_count_30d" not in package.field_status:
+                obs_metrics.append(f"예외 {package.exception_count_30d:g}")
+            if package.total_run_time_hours_30d is not None and "total_run_time_hours_30d" not in package.field_status:
+                obs_metrics.append(f"실행시간 {package.total_run_time_hours_30d:g}h")
+            if package.active_users_30d is not None and "active_users_30d" not in package.field_status:
+                obs_metrics.append(f"활성사용자 {package.active_users_30d}명")
+            if obs_metrics:
+                detail_parts.append("Agent 365 Observability(30일): " + ", ".join(obs_metrics))
+        matched_conns = [
+            row for row in conn_observations
+            if row.get("platform") == package.platform
+            and isinstance(row.get("observability_enabled"), bool)
+            and (not row.get("regions") or not metadata.region or metadata.region in row.get("regions", []))
+        ]
+        conn_refs: list[str] = []
+        if matched_conns:
+            enabled_any = any(row["observability_enabled"] for row in matched_conns)
+            detail_parts.append("Agent 365 연결 Observability: " + ("활성화" if enabled_any else "비활성"))
+            for row in matched_conns:
+                conn_refs.extend(row.get("evidence_refs") or [])
         records.append(AgentReportRecord(
             platform=package.platform, name=package.display_name or package.package_id,
             identifier_sha256=metadata.source_agent_id_sha256 or "",
@@ -167,14 +223,15 @@ def agent_report_records(data: Collection) -> list[AgentReportRecord]:
                 metadata.published_status == "Published" if metadata.published_status is not None else None),
             lifecycle_status="등록·동기화 확인" if metadata.source_agent_id_sha256 else "등록 확인·원본 ID 미확인",
             lifecycle_confirmed=True if metadata.source_agent_id_sha256 else None,
-            lifecycle_basis="Agent 365 원본 ID 연결 기준. 원본 Published 상태: "
-                + (metadata.published_status or "미확인") + ". 원본 서비스 실행 성공은 별도 확인",
+            lifecycle_basis="Agent 365 원본 ID 연결 기준. " + " · ".join(detail_parts)
+                + ". 원본 서비스 실행 성공은 별도 확인",
             created_at=metadata.created_at or package.created_at, last_used_at=package.last_used_at,
             last_used_source="agent365" if package.last_used_at else None,
             last_used_basis=(
                 "Agent 365 패키지 사용 기록 - 원본 서비스 실행 성공은 별도 확인"
                 if package.last_used_at else "미확인 - 등록 패키지의 lastUsedDateTime 미확인"),
-            region=metadata.region, evidence_refs=tuple(package.detail_evidence_refs or package.evidence_refs),
+            region=metadata.region,
+            evidence_refs=tuple(sorted(set(package.detail_evidence_refs or package.evidence_refs) | set(conn_refs))),
         ))
     return records
 
