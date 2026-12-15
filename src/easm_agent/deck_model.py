@@ -212,7 +212,7 @@ def read_assessment(path: Path) -> Assessment:
                        "운영자 직접 확인" if operator else "판정 보류" if score is None else "수집됨",
                 detail=_text(sheet.cell(row, 13).value),
                 memo=_text(sheet.cell(row, 25).value),
-                metric=("월별 이력" if code == "OT-SY-41" else _text(sheet.cell(row, 8).value))
+                metric=("월별 이력" if metric_only and code == "OT-SY-41" else _text(sheet.cell(row, 8).value))
                        if observation is not None else f"수동 L{score}" if operator and score is not None else
                        "수동 점수 미입력" if operator else
                        f"{value:.2%}" if type(value) in (float, int) else "",

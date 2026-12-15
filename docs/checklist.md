@@ -49,8 +49,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 등록 ID·플랫폼·생성 시각이 확인된 Agent 패키지 수 |
-| 측정 분모 | Agent 365에서 플랫폼이 식별된 Agent 패키지 수 |
+| 충족 분자 | ID·플랫폼·생성 시각이 모두 기록된 등록 Agent 수 |
+| 측정 분모 | Agent 365 등록 Agent 수 (5개 지원 플랫폼) |
 | 확인 근거 | Agent 365 catalog의 id·platform·createdDateTime |
 | 한계 | 등록부 관리 범위이며 원본 플랫폼 전체 Agent 수·실행 성공을 뜻하지 않음 |
 
@@ -70,7 +70,7 @@
 - **Snowflake**
   1. [Snowsight](https://app.snowflake.com/)에 로그인한 뒤 **AI → Agent Studio → Agents**에서 해당 Cortex Agent 이름을 선택합니다.
   2. 상세 화면에서 **Configuration** 탭을 열고, Agent 이름 아래의 **Last updated** 오른쪽 **ⓘ**에 마우스를 올립니다. [전체 화면에서 위치 보기](portal/imgs/snowflake-agent-configuration.png)
-  3. 도움말의 **Created on**을 확인합니다. 화면에 바로 보이는 **Last updated**는 [DP-SY-23](#dp-sy-23)의 수정 시각입니다.
+  3. 도움말의 **Created on**을 확인합니다. 화면에 바로 보이는 **Last updated**는 연결 정의의 `LastModifiedDateTime`([DP-SY-22](#dp-sy-22) 시각 순서 검증 대상)입니다.
 - **Amazon Bedrock**
   1. 클래식 Agent는 [Bedrock 콘솔](https://console.aws.amazon.com/bedrock/) → 대상 리전 → **Agents (classic) → Agent 이름**을 선택합니다. 상세에 생성 시각이 표시되지 않으면 승인된 [GetAgent](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent_GetAgent.html) 조회에서 원본 시각을 확인합니다.
   2. AgentCore는 [AgentCore 콘솔](https://console.aws.amazon.com/bedrock-agentcore/) → 대상 리전 → **Agents → 대상 Agent → Configuration**으로 들어갑니다. **Version details → Created date**는 선택한 버전의 생성 시각이므로 Agent 원본 생성 시각으로 기록하지 않습니다. 원본 시각이 화면에 없다면 해당 원본의 승인된 읽기 API를 확인합니다.
@@ -80,8 +80,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 유효한 원본 생성 시각이 기록된 외부 연결 Agent 패키지 수 |
-| 측정 분모 | Agent 365에 등록된 Bedrock·Snowflake Agent 패키지 수 |
+| 충족 분자 | 원본 플랫폼 생성 시각이 기록된 외부 연결 Agent 수 |
+| 측정 분모 | Agent 365 외부 연결 Agent 수 (Bedrock·Snowflake) |
 | 확인 근거 | Agent 365 catalog 상세의 연결 정의 CreatedDateTime |
 | 한계 | 외부 연결 정의의 원본 생성 시각 기록만 확인. 등록 시각이나 생성 요청 승인 아님 |
 
@@ -104,34 +104,34 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 분류가 1개 이상 기록된 Agent 패키지 수 |
-| 측정 분모 | Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수 |
+| 충족 분자 | 업무 분류(categories)가 1개 이상 지정된 등록 Agent 수 |
+| 측정 분모 | Agent 365 등록 Agent 수 (5개 지원 플랫폼) |
 | 확인 근거 | Agent 365 catalog 상세의 categories 항목 수 |
 | 한계 | API가 반환한 분류 기록만 확인. 빈 배열은 0개이며 누락과 다름. 업무 목적·분류 적정성은 확인하지 않음 |
 
 <a id="dm-sy-04"></a>
-## DM-SY-04 등록 Agent 지원 호스트 확인
+## DM-SY-04 등록 Agent 거버넌스 유형 메타데이터 기록
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
 | 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
-| [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 지원 호스트 목록 |
-| [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 지원 호스트 목록 |
-| [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 지원 호스트 목록 |
-| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 지원 호스트 목록 |
-| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 지원 호스트 목록 |
+| [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 거버넌스 유형 메타데이터(agenticType) |
+| [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 거버넌스 유형 메타데이터(agenticType) |
+| [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 거버넌스 유형 메타데이터(agenticType) |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 거버넌스 유형 메타데이터(agenticType) |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 거버넌스 유형 메타데이터(agenticType) |
 
-- **확인:** [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) → 등록 패키지. 패키지 목록 또는 상세의 `supportedHosts`에서 유효한 지원 호스트가 하나 이상인지 확인합니다. 빈 목록과 미제공을 구분합니다.
+- **확인:** [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) → 등록 패키지. 패키지 목록·상세의 `governanceMetadata`(`agenticType`)가 공식 허용 목록의 유효 값으로 기록되어 있는지 확인합니다. 미기록(`not_found`)과 응답 오류를 구분하며, 위험 등급 판정이나 정책 승인으로 해석하지 않습니다.
 
-![DM-SY-04 합성 API 확인 예시 - 등록 Agent 지원 호스트 확인](portal/imgs/checklist/DM-SY-04.png)
+![DM-SY-04 합성 API 확인 예시 - 등록 Agent 거버넌스 유형 메타데이터 기록](portal/imgs/checklist/DM-SY-04.png)
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 유효한 지원 호스트가 기록된 패키지 수 |
-| 측정 분모 | 플랫폼이 식별된 등록 Agent 패키지 수 |
-| 확인 근거 | Agent 365 패키지의 supportedHosts 목록 |
-| 한계 | 지원 클라이언트 기록이며 실제 배포·사용 성공을 뜻하지 않음 |
+| 충족 분자 | 거버넌스 유형(agenticType)이 기록된 등록 Agent 수 |
+| 측정 분모 | Agent 365 등록 Agent 수 (5개 지원 플랫폼) |
+| 확인 근거 | Agent 365 catalog의 governanceMetadata(agenticType) |
+| 한계 | 공식 허용 목록의 거버넌스 유형 기록 여부만 확인. 위험 등급 판정이나 정책 승인을 뜻하지 않음 |
 
 <a id="ds-sy-05"></a>
 ## DS-SY-05 데이터 정책(DLP) 적용 환경
@@ -152,8 +152,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 데이터 정책(DLP)이 적용된 환경 수 |
-| 측정 분모 | 관리자에게 보이는 Power Platform 환경 수 |
+| 충족 분자 | 데이터 정책(DLP)이 적용된 Power Platform 환경 수 |
+| 측정 분모 | 조회된 Power Platform 전체 환경 수 |
 | 확인 근거 | 관리자 환경·DLP API의 AllEnvironments·OnlyEnvironments·ExceptEnvironments와 대상 ID |
 | 한계 | 적용 범위만 확인. 커넥터 분류·차단 효과·정책 승인 아님 |
 
@@ -176,8 +176,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 플랫폼·패키지 유형과 적용 가능한 연결 공급자·원본 저장소가 확인된 패키지 수 |
-| 측정 분모 | Agent 365에서 플랫폼이 식별된 Agent 패키지 수 |
+| 충족 분자 | 플랫폼·유형과 외부 출처(공급자·저장소)가 확인된 등록 Agent 수 |
+| 측정 분모 | Agent 365 등록 Agent 수 (5개 지원 플랫폼) |
 | 확인 근거 | catalog platform·type 및 이기종 연결 정의의 등록 유형·공급자·원본 저장소 |
 | 한계 | 등록 출처 기록이며 Entra 청사진·공급자 신뢰성·정책 승인의 증거가 아님 |
 
@@ -203,8 +203,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 플랫폼별 모델 구성 정보가 확인된 대상 수 |
-| 측정 분모 | Azure 모델 배포·Copilot Agent 및 Bedrock 등록 패키지 수 |
+| 충족 분자 | 사용 모델·오케스트레이션이 확인된 대상 수 (Azure·Copilot·Bedrock) |
+| 측정 분모 | Azure 모델 배포·Copilot Agent·Bedrock 등록 Agent 수 |
 | 확인 근거 | Azure 모델 배포 구성·Copilot model/orchestration·Agent 365 Bedrock 정의 SourceIds.mac.modelInfo |
 | 한계 | Copilot은 모델 레이블·오케스트레이션, Bedrock은 Agent 365 정의의 mac.modelInfo만 확인. 실제 모델 버전·정책 승인·퇴역 대응 아님 |
 
@@ -224,15 +224,15 @@
 - **Copilot Studio:** [인증 설정](https://learn.microsoft.com/en-us/microsoft-copilot-studio/configuration-end-user-authentication)에서 인증 방식, **Share**에서 조직 전체 공유 여부를 확인합니다.
 - **Agent Builder:** [Agent Builder 공유 안내](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/agent-builder-share-manage-agents)를 따라 **Share**에서 대상 범위를 확인합니다. 인증 방식은 Copilot 인벤토리의 `authentication`, 전체 공유 여부는 `sharedWithViewers.entireTenant`를 대조합니다. Copilot Studio의 **Security → Authentication** 메뉴와 동일하다고 가정하지 않습니다.
 - **MS Foundry:** [Azure Portal](https://portal.azure.com/)의 대상 계정 **Networking**에서 공개 네트워크 액세스 및 인바운드 제한을 확인합니다. 아래 스크린샷은 이 경로만 보여줍니다.
-- **Amazon Bedrock:** [Graph 연결 패키지 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 Bedrock 패키지의 `availableTo`와 `isBlocked`가 명시됐는지 확인합니다. AWS IAM 설정은 대체 근거가 아닙니다.
-- **Snowflake:** [Graph 연결 패키지 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 Snowflake 패키지의 두 필드를 확인합니다. Snowsight의 역할 설정은 대체 근거가 아닙니다.
+- **Amazon Bedrock:** [Graph 연결 패키지 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 Bedrock 패키지가 `isBlocked=true`이거나 `availableTo`가 `allowedForAll`이 아닌 제한 구성인지 확인합니다. 차단되지 않은 `allowedForAll`은 미충족이며, AWS IAM 설정은 대체 근거가 아닙니다.
+- **Snowflake:** [Graph 연결 패키지 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 Snowflake 패키지의 두 필드가 차단 또는 전체 공개 제한 구성인지 확인합니다. Snowsight의 역할 설정은 대체 근거가 아닙니다.
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 플랫폼별 접근 범위 조건을 충족한 대상 수 |
-| 측정 분모 | AI 계정·Copilot Agent 및 외부 동기화 패키지 수 |
-| 확인 근거 | Azure 비공개 인바운드·접근 제한, Copilot authentication·sharedWithViewers.entireTenant, 외부 Agent 365 availableTo·isBlocked의 명시적 구성 기록 |
-| 한계 | Copilot 인증·전체 공유 제한, 이기종 접근·차단 기록을 각각 확인. 원본 IAM·격리·공유 승인 아님 |
+| 충족 분자 | 비공개 접근·인증·전체 공개 제한을 충족한 대상 수 |
+| 측정 분모 | Azure AI 계정·Copilot Agent·외부 연결 Agent 수 |
+| 확인 근거 | Azure 비공개 인바운드·접근 제한, Copilot authentication·sharedWithViewers.entireTenant, 외부 Agent 365 isBlocked=true 또는 availableTo!=allowedForAll 제한 구성 |
+| 한계 | 외부 플랫폼은 Agent 365의 관리자 차단 또는 전체 공개 제한(availableTo!=allowedForAll) 구성만 평가하며 원본 IAM 인증·최소 권한·격리·공유 승인을 뜻하지 않음 |
 
 ![DS-SY-08 MS Foundry 전용 화면 - Azure AI 계정 Networking 인바운드 설정](portal/imgs/checklist/DS-SY-08.png)
 
@@ -255,8 +255,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 플랫폼별 승인·동의 조건을 충족한 도구 수 |
-| 측정 분모 | MCP 도구 및 활성 Copilot 커넥터 작업 수 |
+| 충족 분자 | 실행 승인(MCP always) 또는 사용자 동의가 설정된 도구 수 |
+| 측정 분모 | Foundry MCP 도구 및 활성 Copilot 커넥터 작업 수 |
 | 확인 근거 | Azure MCP require_approval=always 및 Copilot 커넥터 requiresEndUserConsent |
 | 한계 | 사용자 동의는 실행별 사람 승인과 다름. 비활성·함수·내장 도구 제외. 200개 제한·건수 불일치는 보류 |
 
@@ -283,8 +283,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 유효한 HTTPS·인증정보 없음이 확인된 외부 도구·Agent URL 수 |
-| 측정 분모 | 명시적 외부 도구 URL 및 Snowflake Agent endpoint 수 |
+| 충족 분자 | 인증정보 없는 HTTPS로 연결된 외부 도구·Agent URL 수 |
+| 측정 분모 | 외부 도구 URL 및 Snowflake Agent 엔드포인트 수 |
 | 확인 근거 | 도구 server_url·url 또는 Agent 365 정의의 AgentEndpoints.EndpointUrl. 경로·인증값·URL 원문 미저장 |
 | 한계 | 엔드포인트 업무 승인·상대 서버 신뢰·인증 성공을 뜻하지 않음 |
 
@@ -308,8 +308,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | Bedrock 실행 유형 또는 Snowflake 엔진 식별자가 기록된 외부 연결 Agent 패키지 수 |
-| 측정 분모 | Agent 365에 등록된 Bedrock·Snowflake Agent 패키지 수 |
+| 충족 분자 | 실행 유형(Bedrock) 또는 엔진 ID(Snowflake)가 확인된 외부 Agent 수 |
+| 측정 분모 | Agent 365 외부 연결 Agent 수 (Bedrock·Snowflake) |
 | 확인 근거 | Agent 365 catalog 상세의 mac.agentSubType 또는 mac.engineId SHA-256 |
 | 한계 | 연결 정의에 남은 실행 유형·엔진 기록만 확인. 엔진 구성·실행 성공을 뜻하지 않음 |
 
@@ -332,8 +332,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 적용 가능한 원본 게시 상태 또는 등록부 배포 상태가 명시된 패키지 수 |
-| 측정 분모 | Agent 365에서 플랫폼이 식별된 Agent 패키지 수 |
+| 충족 분자 | 게시 상태(외부) 또는 배포 상태(MS)가 기록된 등록 Agent 수 |
+| 측정 분모 | Agent 365 등록 Agent 수 (5개 지원 플랫폼) |
 | 확인 근거 | 이기종 PublishedStatus 또는 MS 패키지 deployedTo |
 | 한계 | Published·Draft·미배포 등 상태 기록의 완전성. 원본 관리형 환경·배포 승인·실행 성공과 다름 |
 
@@ -356,7 +356,7 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 현재 관측한 Agent ID·버전과 연결된 완료 평가가 있는 프로젝트 수 |
+| 충족 분자 | 현재 Agent ID·버전과 연결된 완료 평가가 있는 Foundry 프로젝트 수 |
 | 측정 분모 | 발견된 Foundry 프로젝트 수 |
 | 확인 근거 | Foundry 평가 조회의 완료 상태·증적과 동일 프로젝트의 Agent ID·버전 대조 |
 | 한계 | 완료 시각이 미제공이면 조회된 완료 상태만 인정. 배포 전 실행·운영 배포·품질 기준 통과를 뜻하지 않음. Copilot 평가는 참고 |
@@ -380,8 +380,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 관리자 사용 차단 여부가 명시된 패키지 수 |
-| 측정 분모 | Agent 365에서 플랫폼이 식별된 Agent 패키지 수 |
+| 충족 분자 | 관리자 차단 여부(isBlocked)가 기록된 등록 Agent 수 |
+| 측정 분모 | Agent 365 등록 Agent 수 (5개 지원 플랫폼) |
 | 확인 근거 | catalog isBlocked |
 | 한계 | true·false 상태 기록만 확인. 보안 평가·취약점·네이티브 플랫폼 접근 차단의 실효성은 별도 |
 
@@ -402,8 +402,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 활성 필터 정책이 연결된 배포 수 |
-| 측정 분모 | 모델 배포 수 |
+| 충족 분자 | 활성 콘텐츠 필터(RAI) 정책이 연결된 모델 배포 수 |
+| 측정 분모 | Foundry 모델 배포 수 |
 | 확인 근거 | deployments.raiPolicyName과 accounts/raiPolicies의 name·contentFilters.enabled 대조 |
 | 한계 | 필터 실제 차단 효과·강도 승인을 뜻하지 않음 |
 
@@ -431,8 +431,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 플랫폼별 버전·게시 기록을 보유한 대상 수 |
-| 측정 분모 | Foundry Agent·Copilot Agent 및 외부 동기화 패키지 수 |
+| 충족 분자 | 버전(Foundry·외부) 또는 최근 게시 시각(Copilot)이 있는 Agent 수 |
+| 측정 분모 | Foundry·Copilot·외부 연결 Agent 수 |
 | 확인 근거 | Foundry Agent version, Copilot lastPublishedAt, 외부 Agent 365 패키지 version |
 | 한계 | 패키지 버전·Copilot 게시 시각의 존재만 확인. 원본 코드·모델 버전·운영 배포·승인·롤백 아님 |
 
@@ -457,8 +457,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 설명 또는 적용 가능한 원본 실행 지침이 비어 있지 않은 패키지 수 |
-| 측정 분모 | Agent 365에서 플랫폼이 식별된 Agent 패키지 수 |
+| 충족 분자 | 설명(MS) 또는 실행 지침(외부)이 기록된 등록 Agent 수 |
+| 측정 분모 | Agent 365 등록 Agent 수 (5개 지원 플랫폼) |
 | 확인 근거 | MS shortDescription 존재 여부 또는 이기종 Instructions 존재 여부만 선별 저장 |
 | 한계 | 존재 여부만 저장. 지침 품질·안전성·승인 아님. 소유자는 OE-SY-24에서 평가 |
 
@@ -481,34 +481,34 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 배포 범위와 일부 배포 시 대상 기록이 일관된 패키지 수 |
-| 측정 분모 | Agent 365에서 플랫폼이 식별된 Agent 패키지 수 |
+| 충족 분자 | 조직 배포 범위와 일부 배포 시 대상 지정이 일관된 등록 Agent 수 |
+| 측정 분모 | Agent 365 등록 Agent 수 (5개 지원 플랫폼) |
 | 확인 근거 | catalog deployedTo·acquireUsersAndGroups 건수 |
 | 한계 | acquiredForNone도 명시된 구성. Azure Policy 준수·원본 AWS 또는 Snowflake 배포·사용량으로 해석하지 않음 |
 
 <a id="bi-sy-19"></a>
-## BI-SY-19 등록 Agent 정의 상세 조회 범위
+## BI-SY-19 Agent 365 도구·커넥터 카탈로그 공개 범위 통제
 
-- **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
+- **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → Tools / Agent 365 Graph
 
 | 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
-| [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 패키지 정의 상세 |
-| [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 패키지 정의 상세 |
-| [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 패키지 정의 상세 |
-| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 패키지 정의 상세 |
-| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 패키지 정의 상세 |
+| [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 도구·커넥터 카탈로그 차단·허용 범위 |
+| [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 도구·커넥터 카탈로그 차단·허용 범위 |
+| [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 도구·커넥터 카탈로그 차단·허용 범위 |
+| Amazon Bedrock | 미대상 - Agent 365 도구·커넥터 카탈로그 기준 |
+| Snowflake | 미대상 - Agent 365 도구·커넥터 카탈로그 기준 |
 
-- **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**에서 이름·유형·버전을 확인합니다. 허용 범위와 조회 완료 여부는 [Graph 패키지 상세](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)에서 대조합니다.
+- **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → Tools**에서 도구·커넥터 목록과 차단·허용 범위를 확인합니다. [Graph 카탈로그 API](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api)의 `AgentConnectors`·`AgentSkills` 패키지에서 `isBlocked=true` 또는 `availableTo != allowedForAll`로 통제되는지 대조합니다.
 
-![BI-SY-19 Agent 365 버전 표시 위치 - 나머지 정의 필드는 Graph 확인](portal/imgs/checklist/BI-SY-19.png)
+![BI-SY-19 합성 API 확인 예시 - Agent 365 도구·커넥터 카탈로그 공개 범위 통제](portal/imgs/checklist/BI-SY-19.png)
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 상세 조회를 완료하고 표시 이름·요소 종류·허용 대상·버전을 확인한 Agent 패키지 수 |
-| 측정 분모 | Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수 |
-| 확인 근거 | 상세 조회 완료 상태와 displayName·elementTypes·availableTo·version의 안전한 투영 |
-| 한계 | 안전한 기본 메타데이터 조회 범위만 확인. 정의 원문·평가·실행 동작은 검사하지 않음 |
+| 충족 분자 | 관리자 차단 또는 전체 공개 제한이 적용된 도구·커넥터 수 |
+| 측정 분모 | Agent 365 도구·커넥터 카탈로그 수 |
+| 확인 근거 | Agent 365 catalog 도구·커넥터(AgentConnectors·AgentSkills)의 isBlocked·availableTo |
+| 한계 | 카탈로그 수준 차단 또는 전체 허용 제한 구성만 확인. 개별 커넥터의 실제 호출 차단·승인 적정성은 별도 확인 |
 
 <a id="dp-sy-20"></a>
 ## DP-SY-20 플랫폼별 Agent ID·청사진·원본 연결
@@ -532,8 +532,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 플랫폼별 청사진 또는 원본 Agent 연결 기록이 확인된 대상 수 |
-| 측정 분모 | Azure·Copilot Studio Agent 및 외부 등록 패키지 수 |
+| 충족 분자 | Entra 청사진(Azure·Copilot) 또는 원본 ID(외부)가 연결된 Agent 수 |
+| 측정 분모 | Azure·Copilot Studio·외부 연결 Agent 수 |
 | 확인 근거 | Azure·Copilot의 실제 청사진 연결 또는 Agent 365 정의의 SourceAgentId·SourceIds.ConnectionId 연결 기록 |
 | 한계 | 외부 원본 연결은 Entra Agent ID·청사진·실행 인증 연결을 뜻하지 않음. Agent Builder 신원 필드 미적용은 제외 |
 
@@ -556,8 +556,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 제공자·연결 ID·원본 Agent ID의 조합이 1회만 확인된 외부 연결 Agent 패키지 수 |
-| 측정 분모 | Agent 365에 등록된 Bedrock·Snowflake Agent 패키지 수 |
+| 충족 분자 | 공급자·연결·원본 ID 조합이 중복 없이 1회만 등록된 외부 Agent 수 |
+| 측정 분모 | Agent 365 외부 연결 Agent 수 (Bedrock·Snowflake) |
 | 확인 근거 | 패키지 플랫폼과 연결 정의 ConnectionId·SourceAgentId의 SHA-256 조합 |
 | 한계 | 등록부에서 관측된 조합의 중복만 검사. 등록 차단 기능이나 원본 플랫폼 전체의 중복 방지를 증명하지 않음 |
 
@@ -580,35 +580,34 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 생성 → 수정 → 수집 시각 순서가 유효한 외부 연결 Agent 수 |
-| 측정 분모 | 등록된 Bedrock·Snowflake 연결 Agent 패키지 수 |
+| 충족 분자 | 원본 생성 → 수정 → 수집 시각 순서가 정상인 외부 Agent 수 |
+| 측정 분모 | Agent 365 외부 연결 Agent 수 (Bedrock·Snowflake) |
 | 확인 근거 | 연결 정의 CreatedDateTime·LastModifiedDateTime과 Agent 365 관측 시각 대조 |
 | 한계 | 원본 시각의 일관성만 확인. 게시 승인·실제 배포를 추정하지 않음 |
 
 <a id="dp-sy-23"></a>
-## DP-SY-23 연결 원본 수정 시각 기록
+## DP-SY-23 등록 Agent의 Entra Agent ID 연결 기록
 
-- **수집도구 메뉴:** Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의
+- **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
 | 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
-| Copilot Studio | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
-| Agent Builder | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
-| MS Foundry | 미대상 - Bedrock·Snowflake 연결 패키지만 평가 |
-| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 원본 수정 시각 |
-| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 원본 수정 시각 |
+| [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → Entra Agent ID 연결(agentIdentityId) |
+| [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → Entra Agent ID 연결(agentIdentityId) |
+| [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → Entra Agent ID 연결(agentIdentityId) |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → Entra Agent ID 연결(agentIdentityId) |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → Entra Agent ID 연결(agentIdentityId) |
 
-- **Snowflake:** [Snowsight](https://app.snowflake.com/) → **AI → Agent Studio → Agents → 대상 Agent → Configuration**. Agent 이름 아래의 **Last updated**를 읽습니다. 옆 **ⓘ**에 표시되는 **Created on**은 생성 시각입니다.
-- **Amazon Bedrock:** [AgentCore 콘솔](https://console.aws.amazon.com/bedrock-agentcore/) → 대상 리전 → **Agents → 대상 Agent → Configuration**. Agent 제목 아래 **Last Updated**를 연결 정의와 대조합니다. 선택한 버전의 생성 시각이나 Agent 365 동기화 시각과 구분합니다.
+- **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents → 대상 → Details**와 [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) 등록 패키지에서 `agentIdentityId`가 비어 있지 않고 연결되어 있는지 확인합니다. 실제 실행 인증·조건부 접근·청사진 연결은 [DP-SY-20](#dp-sy-20)과 [OE-SY-31](#oe-sy-31)에서 별도 확인합니다.
 
-![DP-SY-23 전용 확인 화면](portal/imgs/checklist/DP-SY-23.png)
+![DP-SY-23 합성 API 확인 예시 - 등록 Agent의 Entra Agent ID 연결 기록](portal/imgs/checklist/DP-SY-23.png)
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 유효한 원본 수정 시각이 기록된 외부 연결 Agent 패키지 수 |
-| 측정 분모 | Agent 365에 등록된 Bedrock·Snowflake Agent 패키지 수 |
-| 확인 근거 | Agent 365 catalog 상세의 연결 정의 LastModifiedDateTime |
-| 한계 | 외부 연결 정의의 원본 수정 시각 기록만 확인. API 등록부 수정이나 게시 시각과 다름 |
+| 충족 분자 | Entra Agent ID(agentIdentityId)가 연결된 등록 Agent 수 |
+| 측정 분모 | Agent 365 등록 Agent 수 (5개 지원 플랫폼) |
+| 확인 근거 | Agent 365 catalog의 agentIdentityId |
+| 한계 | 등록부에 기록된 Agent ID 연결 여부만 확인. 실제 실행 인증·조건부 접근·청사진 연결은 별도 항목에서 확인 |
 
 <a id="oe-sy-24"></a>
 ## OE-SY-24 Agent 책임 주체 지정 기록
@@ -629,8 +628,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 소유자가 1개 이상 기록된 패키지 수 |
-| 측정 분모 | Agent 365에서 플랫폼이 식별된 Agent 패키지 수 |
+| 충족 분자 | 소유자가 1명 이상 지정된 등록 Agent 수 |
+| 측정 분모 | Agent 365 등록 Agent 수 (5개 지원 플랫폼) |
 | 확인 근거 | catalog owners 건수 |
 | 한계 | 명시적 소유자 0개는 미충족. 필드 미확인은 null. 재직·스폰서 지정·업무 책임 승인은 추론하지 않음 |
 
@@ -653,8 +652,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 허용·배포·공유 대상 건수와 사용자·그룹 구분이 확인된 패키지 수 |
-| 측정 분모 | Agent 365에서 플랫폼이 식별된 Agent 패키지 수 |
+| 충족 분자 | 허용·배포·공유 대상의 사용자·그룹 구분이 확인된 등록 Agent 수 |
+| 측정 분모 | Agent 365 등록 Agent 수 (5개 지원 플랫폼) |
 | 확인 근거 | allowedUsersAndGroups·acquireUsersAndGroups·sharedWithUsersAndGroups의 최소화된 건수 |
 | 한계 | 명시적 빈 목록과 미조회는 구분. 원본 IAM·Snowflake 역할·최소 권한 적정성으로 해석하지 않음 |
 
@@ -677,8 +676,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 동일 테넌트의 완료된 두 API 스냅샷 사이에서 비교된 패키지 수 |
-| 측정 분모 | Agent 365에서 플랫폼이 식별된 Agent 패키지 수 |
+| 충족 분자 | 이전·현재 두 API 스냅샷으로 변경 이력이 비교된 등록 Agent 수 |
+| 측정 분모 | Agent 365 등록 Agent 수 (5개 지원 플랫폼) |
 | 확인 근거 | 이전·현재 API 목록 증적과 등록·변경·목록 제외 비교 기록 |
 | 한계 | 등록부 변경 이력이며 실행 로그·동기화 작업 감사 로그가 아님. 목록 제외는 원본 삭제 증거가 아님 |
 
@@ -701,8 +700,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 플랫폼별 인증·권한 구성이 확인된 대상 수 |
-| 측정 분모 | AI 계정 및 Copilot 인벤토리 Agent 수 |
+| 충족 분자 | 관리 ID·키 비활성(Azure) 또는 인증(Copilot)이 구성된 대상 수 |
+| 측정 분모 | Azure AI 계정 및 Copilot Agent 수 |
 | 확인 근거 | Azure 관리 ID(identity.principalId·type), 동일 구독 roleAssignments, disableLocalAuth 및 Copilot 인벤토리 authentication |
 | 한계 | 플랫폼별 조건·단위가 다름. 타 구독·상속·데이터 평면 역할·로그인 성공 제외 |
 
@@ -727,8 +726,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 활성 경보 범위에 포함된 AI 계정 수 |
-| 측정 분모 | AI 계정 수 |
+| 충족 분자 | 활성 모니터링 경보 범위에 포함된 Azure AI 계정 수 |
+| 측정 분모 | Azure AI 계정 수 |
 | 확인 근거 | metricAlerts·scheduledQueryRules·activityLogAlerts의 enabled와 scopes를 실제 AI 리소스 ID에 대조 |
 | 한계 | 경보 발생·SLO 충족·trace 유입을 뜻하지 않음 |
 
@@ -751,8 +750,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 작업 그룹·수신자가 연결된 경보 수 |
-| 측정 분모 | AI 대상 경보 수 |
+| 충족 분자 | 작업 그룹과 알림 수신자가 연결된 AI 경보 수 |
+| 측정 분모 | Azure AI 대상 경보 수 |
 | 확인 근거 | 경보 actionGroupId·actionGroups와 email·SMS·webhook·armRole·Function·LogicApp·ITSM receivers |
 | 한계 | 실제 전달 성공·온콜 대응 시간·복구 시험을 뜻하지 않음 |
 
@@ -779,8 +778,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 플랫폼별 지역·보존 정보 조건을 충족한 대상 수 |
-| 측정 분모 | AI 계정·Copilot Agent 및 Bedrock 등록 패키지 수 |
+| 충족 분자 | 리전 및 로그 보존 기준(Azure 90일 이상)을 충족한 대상 수 |
+| 측정 분모 | Azure AI 계정·Copilot Agent·Bedrock 등록 Agent 수 |
 | 확인 근거 | Azure 지역·workspace 보존·Copilot 관리자 환경 azureRegion·Agent 365 Bedrock 정의 SourceIds.mac.region |
 | 한계 | Copilot은 관리 환경 지역, Bedrock은 Agent 365 정의의 mac.region만 확인. 실제 모델 처리 지역·로그 보존 준수·법적 삭제 아님 |
 
@@ -797,14 +796,14 @@
 | Amazon Bedrock | 미대상 - Microsoft Entra Agent ID 기준 |
 | Snowflake | 미대상 - Microsoft Entra Agent ID 기준 |
 
-- **확인:** [Entra 관리 센터](https://entra.microsoft.com/) → **Entra ID → Conditional Access → Policies → 기존 정책 → Assignments**. [개별 Agent 선택 화면](https://learn.microsoft.com/en-us/entra/identity/conditional-access/howto-target-agent-identities#assignments)을 참고해 사용 상태와 개별 ID를 확인합니다. 전체 Agent·청사진 대상이나 보고 전용은 같은 조건이 아닙니다.
+- **확인:** [Entra 관리 센터](https://entra.microsoft.com/) → **Entra ID → Conditional Access → Policies → 기존 정책 → Assignments**. [개별 Agent 선택 화면](https://learn.microsoft.com/en-us/entra/identity/conditional-access/howto-target-agent-identities#assignments)을 참고해 사용 상태와 개별 ID를 확인합니다. 전체 Agent·청사진 대상이나 보고 전용은 같은 조건이 아니며, Foundry 프로젝트 기본 Agent Identity(청사진 태그에 `agentName:`·`agentGuid:` 없음)는 개별 Agent 분모에서 제외합니다.
 
 ![OE-SY-31 전용 확인 화면](portal/imgs/checklist/OE-SY-31.png)
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 사용 설정된 정책에 명시적으로 포함된 Agent ID 수 |
-| 측정 분모 | 정책 읽기에서 전체 목록이 확인된 대상 Agent ID 수 |
+| 충족 분자 | 활성 조건부 액세스 정책에 명시적으로 포함된 개별 Agent ID 수 |
+| 측정 분모 | 조회된 개별 Entra Agent ID 수 (프로젝트 기본 제외) |
 | 확인 근거 | 관리자 정책 읽기의 enabled 상태와 명시적 포함·제외 대상 ID |
 | 한계 | enabled 정책의 명시적 대상 구성만 확인. 미확인 All·속성 필터는 보류하며 실제 토큰 집행을 증명하지 않음 |
 
@@ -828,8 +827,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 사용자·세션·예외·실행 시간 집계가 모두 확인된 Agent 패키지 수 |
-| 측정 분모 | Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수 |
+| 충족 분자 | 최근 30일 4종 운영 지표(사용자·세션·예외·실행시간)가 모두 확인된 Agent 수 |
+| 측정 분모 | Agent 365 등록 Agent 수 (5개 지원 플랫폼) |
 | 확인 근거 | Agent 365 catalog 상세의 activeUsers·totalSessions·exceptionRate·totalRunTimeInHours |
 | 한계 | 0은 명시적 반환값으로 인정. 필드 누락은 보류하며 값의 존재만으로 활용도·안정성·성능을 판정하지 않음 |
 
@@ -852,8 +851,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 모든 대상 허용이 아닌 미차단 Agent 패키지 수 |
-| 측정 분모 | 관리자 차단이 아닌 등록 Agent 패키지 수 |
+| 충족 분자 | 차단되지 않았고 전체 조직 공개가 제한된 등록 Agent 수 |
+| 측정 분모 | 관리자 차단이 아닌 Agent 365 등록 Agent 수 |
 | 확인 근거 | Agent 365 목록의 isBlocked와 availableTo |
 | 한계 | 승인 적합성·실제 접근 차단을 뜻하지 않음. 전체 허용은 검토 후보이며 정책 위반 단정 금지 |
 
@@ -877,8 +876,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | Bedrock 런타임 ID 또는 Snowflake DB·스키마 ID가 확인된 외부 연결 Agent 패키지 수 |
-| 측정 분모 | Agent 365에 등록된 Bedrock·Snowflake Agent 패키지 수 |
+| 충족 분자 | 런타임 ID(Bedrock) 또는 DB·스키마 ID(Snowflake)가 확인된 외부 Agent 수 |
+| 측정 분모 | Agent 365 외부 연결 Agent 수 (Bedrock·Snowflake) |
 | 확인 근거 | mac.agentRuntimeId 또는 mac.snowflakeDatabase·mac.snowflakeSchema의 SHA-256 |
 | 한계 | 연결 정의의 원본 리소스 식별 범위만 확인. 실제 런타임 상태나 DB 접근 권한을 뜻하지 않음 |
 
@@ -901,8 +900,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 생성·최종 수정 시각이 순서에 맞고 API 관측 시각 이내인 패키지 수 |
-| 측정 분모 | Agent 365에서 플랫폼이 식별된 Agent 패키지 수 |
+| 충족 분자 | 등록부 생성 → 수정 → 수집 시각 순서가 정상인 등록 Agent 수 |
+| 측정 분모 | Agent 365 등록 Agent 수 (5개 지원 플랫폼) |
 | 확인 근거 | catalog createdDateTime·lastModifiedDateTime 및 Agent 365 수집 시각 |
 | 한계 | 메타데이터 시각의 기록·일관성만 확인. 실제 사용량·마지막 실행·휴면·정기 동기화를 추론하지 않음 |
 
@@ -923,8 +922,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 단일 Agent에 귀속 확인된 비용 금액 |
-| 측정 분모 | 동일 통화의 양수 AI 비용 금액 |
+| 충족 분자 | 단일 Agent에 명확히 귀속된 AI 비용 금액 |
+| 측정 분모 | 동일 통화의 전체 양수 Azure AI 비용 금액 |
 | 확인 근거 | Cost Management Daily query의 ResourceId·UsageDate·Cost·Currency와 Agent/모델 ID 대조 |
 | 한계 | 공유 모델 비용은 중복 배분하지 않으며 통화 혼재·음수 조정·분모 0은 산출하지 않음 |
 
@@ -949,8 +948,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | AI 위협 방지·CSPM·민감 데이터 검색이 활성화된 구독 수 |
-| 측정 분모 | 승인 구독 수 |
+| 충족 분자 | Defender AI 위협 방지·CSPM·민감 데이터 검색이 모두 활성인 구독 수 |
+| 측정 분모 | 진단 대상 승인 Azure 구독 수 |
 | 확인 근거 | Microsoft.Security pricings의 AI 플랜 pricingTier, CloudPosture 플랜 pricingTier와 SensitiveDataDiscovery 확장 isEnabled |
 | 한계 | Defender 플랜·확장 구성만 확인. 실제 노출·조치·모든 AI 리소스 적용 범위 아님 |
 
@@ -971,8 +970,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 예산·경보가 구성된 구독 수 |
-| 측정 분모 | 승인 구독 수 |
+| 충족 분자 | 월간 예산과 실제·예측 경보·수신자가 모두 구성된 구독 수 |
+| 측정 분모 | 진단 대상 승인 Azure 구독 수 |
 | 확인 근거 | budgets amount·category·timePeriod·filter와 활성 notifications의 thresholdType·threshold·수신자 존재 |
 | 한계 | Agent별 예산이나 통보 후 자동 조치·실제 전달 성공을 뜻하지 않음 |
 
@@ -997,8 +996,8 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 최근 30일 세션이 1건 이상인 등록 Agent 패키지 수 |
-| 측정 분모 | 플랫폼이 식별된 등록 Agent 패키지 수 |
+| 충족 분자 | 최근 30일 세션이 1건 이상 관측된 등록 Agent 수 |
+| 측정 분모 | Agent 365 등록 Agent 수 (5개 지원 플랫폼) |
 | 확인 근거 | Agent 365 catalog 상세의 totalSessions |
 | 한계 | 0은 보고된 기간의 세션 없음. 휴면·폐기·성과를 판단하지 않음 |
 
@@ -1021,31 +1020,31 @@
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 최근 30일 세션이 있고 예외 지표가 0인 등록 Agent 패키지 수 |
-| 측정 분모 | 최근 30일 세션이 관측된 등록 Agent 패키지 수 |
+| 충족 분자 | 최근 30일 세션이 있고 예외 지표가 0인 등록 Agent 수 |
+| 측정 분모 | 최근 30일 세션이 관측된 등록 Agent 수 |
 | 확인 근거 | Agent 365 catalog 상세의 totalSessions와 exceptionRate |
 | 한계 | 예외 지표가 0인지 확인하며 오류율·원인·조치 효과를 추정하지 않음 |
 
 <a id="ot-sy-41"></a>
-## OT-SY-41 세션·실행 시간 집계 일관성
+## OT-SY-41 등록 Agent 30일 활성 사용자 관측
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph
 
 | 플랫폼 | 확인 절차 (Excel I열) |
 | --- | --- |
-| [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 수·누적 실행 시간 |
-| [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 수·누적 실행 시간 |
-| [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 세션 수·누적 실행 시간 |
-| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 30일 세션 수·누적 실행 시간 |
-| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 30일 세션 수·누적 실행 시간 |
+| [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 활성 사용자 수 |
+| [Agent Builder](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 활성 사용자 수 |
+| [MS Foundry](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) | Agent 365 Graph → 30일 활성 사용자 수 |
+| [Amazon Bedrock](https://console.aws.amazon.com/bedrock/) | Agent 365 Graph → 30일 활성 사용자 수 |
+| [Snowflake](https://app.snowflake.com/) | Agent 365 Graph → 30일 활성 사용자 수 |
 
-- **확인:** [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) → 등록 패키지. 동일한 최근 30일 집계의 `totalSessions`와 `totalRunTimeInHours`가 둘 다 0이거나 둘 다 양수인지 확인합니다. 양수 세션과 0시간은 반올림 가능성을 포함한 확인 대상입니다.
+- **확인:** [관리 센터](https://admin.cloud.microsoft/) → **Agents → All Agents**의 **Active users** 열 또는 [Agent 365 Graph](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/graph-api) 등록 패키지 상세의 `activeUsers`가 1명 이상인지 확인합니다. 세션 수([OT-SY-39](#ot-sy-39))와 구분하며, 외부 플랫폼이 Entra 사용자 신원을 전달하지 않으면 0 또는 N/A로 표시될 수 있습니다.
 
-![OT-SY-41 합성 API 확인 예시 - 세션·실행 시간 집계 일관성](portal/imgs/checklist/OT-SY-41.png)
+![OT-SY-41 합성 API 확인 예시 - 등록 Agent 30일 활성 사용자 관측](portal/imgs/checklist/OT-SY-41.png)
 
 | 구분 | 내용 |
 | --- | --- |
-| 충족 분자 | 세션 수와 실행 시간이 둘 다 0이거나 둘 다 양수인 등록 Agent 패키지 수 |
-| 측정 분모 | 플랫폼이 식별된 등록 Agent 패키지 수 |
-| 확인 근거 | Agent 365 catalog 상세의 totalSessions와 totalRunTimeInHours |
-| 한계 | 0과 양수 여부의 관측상 일치만 확인. 반올림 가능성이 있으며 지연 시간·성능·비용은 판단하지 않음 |
+| 충족 분자 | 최근 30일 활성 사용자가 1명 이상 관측된 등록 Agent 수 |
+| 측정 분모 | Agent 365 등록 Agent 수 (5개 지원 플랫폼) |
+| 확인 근거 | Agent 365 catalog 상세의 activeUsers |
+| 한계 | 최근 30일 활성 사용자 수 양수 여부만 확인. 세션 수(OT-SY-39)와 구분하며 비즈니스 가치·만족도는 판단하지 않음 |

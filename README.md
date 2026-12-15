@@ -366,7 +366,7 @@ bash setup.sh cleanup-apply  # 진단 앱·SP·해당 역할 할당 삭제, 미�
 | [DM-SY-01](docs/checklist.md#dm-sy-01) | 1. Demand | Agent 관리 인벤토리 등록·기본정보 완전성 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
 | [DM-SY-02](docs/checklist.md#dm-sy-02) | 1. Demand | 연결 원본 생성 시각 기록 | Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의 | ✅ |
 | [DM-SY-03](docs/checklist.md#dm-sy-03) | 1. Demand | 등록 패키지 업무 분류 기록 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
-| [DM-SY-04](docs/checklist.md#dm-sy-04) | 1. Demand | 등록 Agent 지원 호스트 확인 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
+| [DM-SY-04](docs/checklist.md#dm-sy-04) | 1. Demand | 등록 Agent 거버넌스 유형 메타데이터 기록 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
 | [DS-SY-05](docs/checklist.md#ds-sy-05) | 2. Design | 데이터 정책(DLP) 적용 환경 | Power Platform 관리 센터 → Manage → Environments / Security → Data and privacy → Data policy | ✅ |
 | [DS-SY-06](docs/checklist.md#ds-sy-06) | 2. Design | Agent 등록 출처·플랫폼 유형 식별 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
 | [DS-SY-07](docs/checklist.md#ds-sy-07) | 2. Design | 플랫폼별 모델·오케스트레이션 구성 | Foundry → Models → Deployments / Copilot Studio → Settings / Agent 365 Graph → Bedrock 모델 | ✅ |
@@ -381,11 +381,11 @@ bash setup.sh cleanup-apply  # 진단 앱·SP·해당 역할 할당 삭제, 미�
 | [BI-SY-16](docs/checklist.md#bi-sy-16) | 3. Build | 플랫폼별 Agent 버전·게시 기록 | Foundry → Agent 버전 / Copilot Studio → 게시 기록 / Agent 365 Graph → 연결 버전 | ✅ |
 | [BI-SY-17](docs/checklist.md#bi-sy-17) | 3. Build | Agent 설명·실행 지침 메타데이터 기록 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
 | [BI-SY-18](docs/checklist.md#bi-sy-18) | 3. Build | Agent 조직 배포 범위 구성 기록 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
-| [BI-SY-19](docs/checklist.md#bi-sy-19) | 3. Build | 등록 Agent 정의 상세 조회 범위 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
+| [BI-SY-19](docs/checklist.md#bi-sy-19) | 3. Build | Agent 365 도구·커넥터 카탈로그 공개 범위 통제 | Microsoft 365 관리 센터 → Agents → Tools / Agent 365 Graph | ✅ |
 | [DP-SY-20](docs/checklist.md#dp-sy-20) | 4. Deploy | 플랫폼별 Agent ID·청사진·원본 연결 | Entra → Agents → Agent identities / Agent blueprints / Agent 365 Graph → 원본 연결 | ✅ |
 | [DP-SY-21](docs/checklist.md#dp-sy-21) | 4. Deploy | 연결 내 원본 Agent 중복 방지 | Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의 | ✅ |
 | [DP-SY-22](docs/checklist.md#dp-sy-22) | 4. Deploy | 이기종 원본 시각 순서 검증 | Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의 | ✅ |
-| [DP-SY-23](docs/checklist.md#dp-sy-23) | 4. Deploy | 연결 원본 수정 시각 기록 | Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의 | ✅ |
+| [DP-SY-23](docs/checklist.md#dp-sy-23) | 4. Deploy | 등록 Agent의 Entra Agent ID 연결 기록 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
 | [OE-SY-24](docs/checklist.md#oe-sy-24) | 5. Operate | Agent 책임 주체 지정 기록 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
 | [OE-SY-25](docs/checklist.md#oe-sy-25) | 5. Operate | Agent 허용·배포·공유 대상 구분 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
 | [OE-SY-26](docs/checklist.md#oe-sy-26) | 5. Operate | Agent 중앙 등록부 변경 이력 추적 | Agent 365 Graph → 동일 테넌트의 등록부 API 스냅샷 2개 비교 | ✅ |
@@ -403,7 +403,7 @@ bash setup.sh cleanup-apply  # 진단 앱·SP·해당 역할 할당 삭제, 미�
 | [OT-SY-38](docs/checklist.md#ot-sy-38) | 6. Optimize | 구독 예산·실제·예측 경보 구성 | Azure Portal → Cost Management → Budgets | ✅ |
 | [OT-SY-39](docs/checklist.md#ot-sy-39) | 6. Optimize | 최근 30일 세션 관측 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
 | [OT-SY-40](docs/checklist.md#ot-sy-40) | 6. Optimize | 세션 관측 Agent의 예외 지표 0 확인 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
-| [OT-SY-41](docs/checklist.md#ot-sy-41) | 6. Optimize | 세션·실행 시간 집계 일관성 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
+| [OT-SY-41](docs/checklist.md#ot-sy-41) | 6. Optimize | 등록 Agent 30일 활성 사용자 관측 | Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph | ✅ |
 
 </details>
 

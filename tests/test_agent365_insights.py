@@ -129,3 +129,62 @@ def test_snapshot_comparison_requires_ordered_observations_and_both_api_proofs(o
     previous.facts["agent365_collected_at"] = (NOW - timedelta(seconds=1)).isoformat()
     previous.agent365_packages[0].evidence_refs = []
     assert catalog_changes(current, previous)["status"] == "not_comparable"
+
+
+def test_agent365_bedrock_observability_reflected_in_connection_groups_and_inventory() -> None:
+    from easm_agent.report_agent_inventory import agent_report_records
+
+    data = Collection(
+        collected_at=NOW,
+        agent365_packages=[Agent365Package(
+            package_id="pkg-bedrock-1",
+            display_name="EasmSeoulSample",
+            platform="AmazonBedrock",
+            version="3",
+            owner_count=0,
+            total_sessions_30d=5,
+            exception_count_30d=1.0,
+            total_run_time_hours_30d=0.25,
+            active_users_30d=0,
+            detail_read_completed=True,
+            evidence_refs=["ev:list"],
+            detail_evidence_refs=["ev:detail"],
+            connected_metadata=ConnectedAgentMetadata(
+                model_identifier="apac.amazon.nova-lite-v1:0",
+                region="ap-northeast-2",
+                source_agent_id_sha256="a" * 64,
+                connection_id_sha256="b" * 64,
+                published_status="Published",
+                source_status="Active",
+                agent_subtype="AWS.AgentCore.Harness",
+                origin_store="BedrockAgentCore",
+                identifiers_sha256={"mac.agentId": "a" * 64, "mac.awsAccountId": "c" * 64},
+                content_presence={"Instructions_present": True, "Guardrail_present": True},
+            ),
+        )],
+        facts={
+            "agent365_registry_complete": True,
+            "agent365_connection_observations": [{
+                "platform": "AmazonBedrock",
+                "regions": ["ap-northeast-2"],
+                "observability_enabled": True,
+                "evidence_refs": ["ev:portal"],
+            }],
+        },
+    )
+    groups = connection_groups(data)
+    assert len(groups) == 1
+    assert groups[0]["observability_telemetry_packages"] == 1
+    assert groups[0]["sessions_30d_packages"] == 1
+    assert groups[0]["exceptions_30d_packages"] == 1
+    assert groups[0]["total_sessions_30d"] == 5
+    assert groups[0]["total_run_time_hours_30d"] == 0.25
+
+    records = agent_report_records(data)
+    assert len(records) == 1
+    basis = records[0].lifecycle_basis
+    assert "Agent 365 Observability(30일): 세션 5건, 예외 1, 실행시간 0.25h, 활성사용자 0명" in basis
+    assert "Agent 365 연결 Observability: 활성화" in basis
+    assert "가드레일" in basis
+    assert "ev:portal" in records[0].evidence_refs
+

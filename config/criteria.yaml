@@ -231,8 +231,8 @@ items:
     scope: partial
     metric: registry_inventory_ratio
     registry_check: inventory
-    numerator: 등록 ID·플랫폼·생성 시각이 확인된 Agent 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 Agent 패키지 수
+    numerator: ID·플랫폼·생성 시각이 모두 기록된 등록 Agent 수
+    denominator: Agent 365 등록 Agent 수 (5개 지원 플랫폼)
     evidence: Agent 365 catalog의 id·platform·createdDateTime
     limit: 등록부 관리 범위이며 원본 플랫폼 전체 Agent 수·실행 성공을 뜻하지 않음
     product: Microsoft Agent 365
@@ -249,8 +249,8 @@ items:
     scope: partial
     metric: registry_source_created_at_ratio
     registry_check: source_created_at
-    numerator: 유효한 원본 생성 시각이 기록된 외부 연결 Agent 패키지 수
-    denominator: Agent 365에 등록된 Bedrock·Snowflake Agent 패키지 수
+    numerator: 원본 플랫폼 생성 시각이 기록된 외부 연결 Agent 수
+    denominator: Agent 365 외부 연결 Agent 수 (Bedrock·Snowflake)
     evidence: Agent 365 catalog 상세의 연결 정의 CreatedDateTime
     limit: 외부 연결 정의의 원본 생성 시각 기록만 확인. 등록 시각이나 생성 요청 승인 아님
     product: Microsoft Agent 365
@@ -265,8 +265,8 @@ items:
     scope: partial
     metric: registry_category_record_ratio
     registry_check: category_record
-    numerator: 분류가 1개 이상 기록된 Agent 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수
+    numerator: 업무 분류(categories)가 1개 이상 지정된 등록 Agent 수
+    denominator: Agent 365 등록 Agent 수 (5개 지원 플랫폼)
     evidence: Agent 365 catalog 상세의 categories 항목 수
     limit: API가 반환한 분류 기록만 확인. 빈 배열은 0개이며 누락과 다름. 업무 목적·분류 적정성은 확인하지 않음
     product: Microsoft Agent 365
@@ -277,14 +277,14 @@ items:
     rules: *coverage_rules
   DM-SY-04:
     classification: graded
-    title: 등록 Agent 지원 호스트 확인
+    title: 등록 Agent 거버넌스 유형 메타데이터 기록
     scope: partial
-    metric: supported_host_record_ratio
-    registry_check: supported_host_record
-    numerator: 유효한 지원 호스트가 기록된 패키지 수
-    denominator: 플랫폼이 식별된 등록 Agent 패키지 수
-    evidence: Agent 365 패키지의 supportedHosts 목록
-    limit: 지원 클라이언트 기록이며 실제 배포·사용 성공을 뜻하지 않음
+    metric: governance_metadata_record_ratio
+    registry_check: governance_metadata_record
+    numerator: 거버넌스 유형(agenticType)이 기록된 등록 Agent 수
+    denominator: Agent 365 등록 Agent 수 (5개 지원 플랫폼)
+    evidence: Agent 365 catalog의 governanceMetadata(agenticType)
+    limit: 공식 허용 목록의 거버넌스 유형 기록 여부만 확인. 위험 등급 판정이나 정책 승인을 뜻하지 않음
     product: Microsoft Agent 365
     requires: tenant
     collectors: [agent365_registry]
@@ -296,8 +296,8 @@ items:
     title: 데이터 정책(DLP) 적용 환경
     scope: partial
     metric: data_policy_environment_ratio
-    numerator: 데이터 정책(DLP)이 적용된 환경 수
-    denominator: 관리자에게 보이는 Power Platform 환경 수
+    numerator: 데이터 정책(DLP)이 적용된 Power Platform 환경 수
+    denominator: 조회된 Power Platform 전체 환경 수
     evidence: 환경 목록 API와 Get-AdminDlpPolicy·공식 BAP ListPoliciesV2 API 또는 승인된 관리 센터 화면의 정책 적용 범위(AllEnvironments·OnlyEnvironments·ExceptEnvironments)와 대상 환경 ID
     limit: 정책의 적용 범위만 확인하며 커넥터 분류·차단 내용이나 정책의 실효성은 확인하지 않음
     product: Power Platform 관리 센터
@@ -319,8 +319,8 @@ items:
     scope: partial
     metric: registry_provenance_ratio
     registry_check: provenance
-    numerator: 플랫폼·패키지 유형과 적용 가능한 연결 공급자·원본 저장소가 확인된 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 Agent 패키지 수
+    numerator: 플랫폼·유형과 외부 출처(공급자·저장소)가 확인된 등록 Agent 수
+    denominator: Agent 365 등록 Agent 수 (5개 지원 플랫폼)
     evidence: catalog platform·type 및 이기종 연결 정의의 등록 유형·공급자·원본 저장소
     limit: 등록 출처 기록이며 Entra 청사진·공급자 신뢰성·정책 승인의 증거가 아님
     product: Microsoft Agent 365
@@ -336,8 +336,8 @@ items:
     title: 플랫폼별 모델·오케스트레이션 구성
     scope: partial
     metric: deployment_configuration_ratio
-    numerator: 플랫폼별 모델 구성 정보가 확인된 대상 수
-    denominator: Azure 모델 배포·Copilot Agent 및 Bedrock 등록 패키지 수
+    numerator: 사용 모델·오케스트레이션이 확인된 대상 수 (Azure·Copilot·Bedrock)
+    denominator: Azure 모델 배포·Copilot Agent·Bedrock 등록 Agent 수
     evidence: Azure 모델 배포 구성·Copilot model/orchestration·Agent 365 Bedrock 정의 SourceIds.mac.modelInfo
     limit: Copilot은 모델 레이블·오케스트레이션, Bedrock은 Agent 365 정의의 mac.modelInfo만 확인. 실제 모델 버전·정책 승인·퇴역 대응 아님
     connected_inventory_check: source_model_record
@@ -385,10 +385,10 @@ items:
     title: 플랫폼별 접근 범위 구성
     scope: partial
     metric: network_boundary_ratio
-    numerator: 플랫폼별 접근 범위 조건을 충족한 대상 수
-    denominator: AI 계정·Copilot Agent 및 외부 동기화 패키지 수
-    evidence: Azure 비공개 인바운드·접근 제한, Copilot authentication·sharedWithViewers.entireTenant, 외부 Agent 365 availableTo·isBlocked의 명시적 구성 기록
-    limit: 외부 플랫폼은 Agent 365 접근·차단 구성 기록의 유효 값 보유만 평가하며 원본 IAM 인증·최소 권한·격리·공유 승인을 뜻하지 않음. Copilot은 인증 사용·전체 테넌트 공유 제한만 확인. 플랫폼별 서로 다른 통제·단위를 원천에 표시
+    numerator: 비공개 접근·인증·전체 공개 제한을 충족한 대상 수
+    denominator: Azure AI 계정·Copilot Agent·외부 연결 Agent 수
+    evidence: Azure 비공개 인바운드·접근 제한, Copilot authentication·sharedWithViewers.entireTenant, 외부 Agent 365 isBlocked=true 또는 availableTo!=allowedForAll 제한 구성
+    limit: 외부 플랫폼은 Agent 365의 관리자 차단 또는 전체 공개 제한(availableTo!=allowedForAll) 구성만 평가하며 원본 IAM 인증·최소 권한·격리·공유 승인을 뜻하지 않음. Copilot은 인증 사용·전체 테넌트 공유 제한만 확인. 플랫폼별 서로 다른 통제·단위를 원천에 표시
     copilot_inventory_check: access
     collectors:
     - proposal_DS-SY-08
@@ -431,8 +431,8 @@ items:
     title: 도구 승인·사용자 동의 구성
     scope: partial
     metric: mcp_approval_ratio
-    numerator: 플랫폼별 승인·동의 조건을 충족한 도구 수
-    denominator: MCP 도구 및 활성 Copilot 커넥터 작업 수
+    numerator: 실행 승인(MCP always) 또는 사용자 동의가 설정된 도구 수
+    denominator: Foundry MCP 도구 및 활성 Copilot 커넥터 작업 수
     evidence: Azure MCP require_approval=always 및 Copilot 커넥터 requiresEndUserConsent
     limit: 사용자 동의는 실행별 사람 승인과 다름. 비활성·함수·내장 도구 제외. 200개 제한·건수 불일치는 보류
     copilot_inventory_check: connector_consent
@@ -478,8 +478,8 @@ items:
     title: 외부 도구·Agent HTTPS 연결 구성
     scope: partial
     metric: https_endpoint_ratio
-    numerator: 유효한 HTTPS·인증정보 없음이 확인된 외부 도구·Agent URL 수
-    denominator: 명시적 외부 도구 URL 및 Snowflake Agent endpoint 수
+    numerator: 인증정보 없는 HTTPS로 연결된 외부 도구·Agent URL 수
+    denominator: 외부 도구 URL 및 Snowflake Agent 엔드포인트 수
     evidence: 도구 server_url·url 또는 Agent 365 정의의 AgentEndpoints.EndpointUrl. 경로·인증값·URL 원문 미저장
     limit: 엔드포인트 업무 승인·상대 서버 신뢰·인증 성공을 뜻하지 않음
     connected_inventory_check: agent_endpoint_https
@@ -525,8 +525,8 @@ items:
     scope: partial
     metric: registry_source_execution_type_ratio
     registry_check: source_execution_type
-    numerator: Bedrock 실행 유형 또는 Snowflake 엔진 식별자가 기록된 외부 연결 Agent 패키지 수
-    denominator: Agent 365에 등록된 Bedrock·Snowflake Agent 패키지 수
+    numerator: 실행 유형(Bedrock) 또는 엔진 ID(Snowflake)가 확인된 외부 Agent 수
+    denominator: Agent 365 외부 연결 Agent 수 (Bedrock·Snowflake)
     evidence: Agent 365 catalog 상세의 mac.agentSubType 또는 mac.engineId SHA-256
     limit: 연결 정의에 남은 실행 유형·엔진 기록만 확인. 엔진 구성·실행 성공을 뜻하지 않음
     product: Microsoft Agent 365
@@ -542,8 +542,8 @@ items:
     scope: partial
     metric: registry_lifecycle_ratio
     registry_check: lifecycle
-    numerator: 적용 가능한 원본 게시 상태 또는 등록부 배포 상태가 명시된 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 Agent 패키지 수
+    numerator: 게시 상태(외부) 또는 배포 상태(MS)가 기록된 등록 Agent 수
+    denominator: Agent 365 등록 Agent 수 (5개 지원 플랫폼)
     evidence: 이기종 PublishedStatus 또는 MS 패키지 deployedTo
     limit: Published·Draft·미배포 등 상태 기록의 완전성. 원본 관리형 환경·배포 승인·실행 성공과 다름
     product: Microsoft Agent 365
@@ -559,7 +559,7 @@ items:
     title: Foundry Agent 버전과 완료 평가 연결
     scope: partial
     metric: foundry_version_evaluation_ratio
-    numerator: 현재 관측한 Agent ID·버전과 연결된 완료 평가가 있는 프로젝트 수
+    numerator: 현재 Agent ID·버전과 연결된 완료 평가가 있는 Foundry 프로젝트 수
     denominator: 발견된 Foundry 프로젝트 수
     evidence: Foundry 평가 조회의 완료 상태·증적과 동일 프로젝트의 Agent ID·버전 대조
     limit: 완료 시각이 미제공이면 조회된 완료 상태만 인정. 배포 전 실행·운영 배포·품질 기준 통과를 뜻하지 않음. Copilot 평가는 참고
@@ -608,8 +608,8 @@ items:
     scope: partial
     metric: registry_block_record_ratio
     registry_check: block
-    numerator: 관리자 사용 차단 여부가 명시된 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 Agent 패키지 수
+    numerator: 관리자 차단 여부(isBlocked)가 기록된 등록 Agent 수
+    denominator: Agent 365 등록 Agent 수 (5개 지원 플랫폼)
     evidence: catalog isBlocked
     limit: true·false 상태 기록만 확인. 보안 평가·취약점·네이티브 플랫폼 접근 차단의 실효성은 별도
     product: Microsoft Agent 365
@@ -625,8 +625,8 @@ items:
     title: 콘텐츠 필터 정책 연결
     scope: partial
     metric: filter_connection_ratio
-    numerator: 활성 필터 정책이 연결된 배포 수
-    denominator: 모델 배포 수
+    numerator: 활성 콘텐츠 필터(RAI) 정책이 연결된 모델 배포 수
+    denominator: Foundry 모델 배포 수
     evidence: deployments.raiPolicyName과 accounts/raiPolicies의 name·contentFilters.enabled 대조
     limit: 필터 실제 차단 효과·강도 승인을 뜻하지 않음
     collectors:
@@ -672,8 +672,8 @@ items:
     title: 플랫폼별 Agent 버전·게시 기록
     scope: partial
     metric: runtime_version_ratio
-    numerator: 플랫폼별 버전·게시 기록을 보유한 대상 수
-    denominator: Foundry Agent·Copilot Agent 및 외부 동기화 패키지 수
+    numerator: 버전(Foundry·외부) 또는 최근 게시 시각(Copilot)이 있는 Agent 수
+    denominator: Foundry·Copilot·외부 연결 Agent 수
     evidence: Foundry Agent version, Copilot lastPublishedAt, 외부 Agent 365 패키지 version
     limit: 외부 패키지 version은 등록부 기록이며 원본 Agent의 코드·모델 버전·운영 배포·평가와 대사하지 않음. Copilot 초안의 게시 기록 없음은 관측된 부재. 게시 시각은 버전 고정·승인·롤백을 뜻하지 않음
     copilot_inventory_check: publishing
@@ -722,8 +722,8 @@ items:
     scope: partial
     metric: registry_description_ratio
     registry_check: metadata
-    numerator: 설명 또는 적용 가능한 원본 실행 지침이 비어 있지 않은 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 Agent 패키지 수
+    numerator: 설명(MS) 또는 실행 지침(외부)이 기록된 등록 Agent 수
+    denominator: Agent 365 등록 Agent 수 (5개 지원 플랫폼)
     evidence: MS shortDescription 존재 여부 또는 이기종 Instructions 존재 여부만 선별 저장
     limit: 원문·사람 정보는 저장하지 않으며 지침 품질·안전성·승인 여부는 평가하지 않음. 소유자는 OE-SY-24에서만 평가
     product: Microsoft Agent 365
@@ -741,8 +741,8 @@ items:
     scope: partial
     metric: registry_distribution_ratio
     registry_check: distribution
-    numerator: 배포 범위와 일부 배포 시 대상 기록이 일관된 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 Agent 패키지 수
+    numerator: 조직 배포 범위와 일부 배포 시 대상 지정이 일관된 등록 Agent 수
+    denominator: Agent 365 등록 Agent 수 (5개 지원 플랫폼)
     evidence: catalog deployedTo·acquireUsersAndGroups 건수
     limit: acquiredForNone도 명시된 구성. Azure Policy 준수·원본 AWS 또는 Snowflake 배포·사용량으로 해석하지 않음
     product: Microsoft Agent 365
@@ -755,14 +755,14 @@ items:
     rules: *coverage_rules
   BI-SY-19:
     classification: graded
-    title: 등록 Agent 정의 상세 조회 범위
+    title: Agent 365 도구·커넥터 카탈로그 공개 범위 통제
     scope: partial
-    metric: registry_definition_detail_ratio
-    registry_check: definition_detail
-    numerator: 상세 조회를 완료하고 표시 이름·요소 종류·허용 대상·버전을 확인한 Agent 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수
-    evidence: 상세 조회 완료 상태와 displayName·elementTypes·availableTo·version의 안전한 투영
-    limit: 안전한 기본 메타데이터 조회 범위만 확인. 정의 원문·평가·실행 동작은 검사하지 않음
+    metric: catalog_tool_governance_ratio
+    registry_check: catalog_tool_governance
+    numerator: 관리자 차단 또는 전체 공개 제한이 적용된 도구·커넥터 수
+    denominator: Agent 365 도구·커넥터 카탈로그 수
+    evidence: Agent 365 catalog 도구·커넥터(AgentConnectors·AgentSkills)의 isBlocked·availableTo
+    limit: 카탈로그 수준 차단 또는 전체 허용 제한 구성만 확인. 개별 커넥터의 실제 호출 차단·승인 적정성은 별도 확인
     product: Microsoft Agent 365
     requires: tenant
     collectors: [agent365_registry]
@@ -774,8 +774,8 @@ items:
     title: 플랫폼별 Agent ID·청사진·원본 연결
     scope: partial
     metric: agent_identity_link_ratio
-    numerator: 플랫폼별 청사진 또는 원본 Agent 연결 기록이 확인된 대상 수
-    denominator: Azure·Copilot Studio Agent 및 외부 등록 패키지 수
+    numerator: Entra 청사진(Azure·Copilot) 또는 원본 ID(외부)가 연결된 Agent 수
+    denominator: Azure·Copilot Studio·외부 연결 Agent 수
     evidence: Azure·Copilot의 실제 청사진 연결 또는 Agent 365 정의의 SourceAgentId·SourceIds.ConnectionId 연결 기록
     limit: 외부 원본 연결은 Entra Agent ID·청사진·실행 인증 연결을 뜻하지 않음. Agent Builder 신원 필드 미적용은 제외
     connected_inventory_check: source_identity_record
@@ -827,8 +827,8 @@ items:
     scope: partial
     metric: registry_source_identity_unique_ratio
     registry_check: source_identity_unique
-    numerator: 제공자·연결 ID·원본 Agent ID의 조합이 1회만 확인된 외부 연결 Agent 패키지 수
-    denominator: Agent 365에 등록된 Bedrock·Snowflake Agent 패키지 수
+    numerator: 공급자·연결·원본 ID 조합이 중복 없이 1회만 등록된 외부 Agent 수
+    denominator: Agent 365 외부 연결 Agent 수 (Bedrock·Snowflake)
     evidence: 패키지 플랫폼과 연결 정의 ConnectionId·SourceAgentId의 SHA-256 조합
     limit: 등록부에서 관측된 조합의 중복만 검사. 등록 차단 기능이나 원본 플랫폼 전체의 중복 방지를 증명하지 않음
     product: Microsoft Agent 365
@@ -843,8 +843,8 @@ items:
     scope: partial
     metric: source_time_order_ratio
     registry_check: source_time_order
-    numerator: 생성 → 수정 → 수집 시각 순서가 유효한 외부 연결 Agent 수
-    denominator: 등록된 Bedrock·Snowflake 연결 Agent 패키지 수
+    numerator: 원본 생성 → 수정 → 수집 시각 순서가 정상인 외부 Agent 수
+    denominator: Agent 365 외부 연결 Agent 수 (Bedrock·Snowflake)
     evidence: 연결 정의 CreatedDateTime·LastModifiedDateTime과 Agent 365 관측 시각 대조
     limit: 원본 시각의 일관성만 확인. 게시 승인·실제 배포를 추정하지 않음
     product: Microsoft Agent 365
@@ -855,14 +855,14 @@ items:
     rules: *coverage_rules
   DP-SY-23:
     classification: graded
-    title: 연결 원본 수정 시각 기록
+    title: 등록 Agent의 Entra Agent ID 연결 기록
     scope: partial
-    metric: registry_source_modified_at_ratio
-    registry_check: source_modified_at
-    numerator: 유효한 원본 수정 시각이 기록된 외부 연결 Agent 패키지 수
-    denominator: Agent 365에 등록된 Bedrock·Snowflake Agent 패키지 수
-    evidence: Agent 365 catalog 상세의 연결 정의 LastModifiedDateTime
-    limit: 외부 연결 정의의 원본 수정 시각 기록만 확인. API 등록부 수정이나 게시 시각과 다름
+    metric: registry_agent_identity_binding_ratio
+    registry_check: agent_identity_binding
+    numerator: Entra Agent ID(agentIdentityId)가 연결된 등록 Agent 수
+    denominator: Agent 365 등록 Agent 수 (5개 지원 플랫폼)
+    evidence: Agent 365 catalog의 agentIdentityId
+    limit: 등록부에 기록된 Agent ID 연결 여부만 확인. 실제 실행 인증·조건부 접근·청사진 연결은 별도 항목에서 확인
     product: Microsoft Agent 365
     requires: tenant
     collectors: [agent365_registry]
@@ -876,8 +876,8 @@ items:
     scope: partial
     metric: registry_owner_ratio
     registry_check: owner
-    numerator: 소유자가 1개 이상 기록된 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 Agent 패키지 수
+    numerator: 소유자가 1명 이상 지정된 등록 Agent 수
+    denominator: Agent 365 등록 Agent 수 (5개 지원 플랫폼)
     evidence: catalog owners 건수
     limit: 명시적 소유자 0개는 미충족. 필드 미확인은 null. 재직·스폰서 지정·업무 책임 승인은 추론하지 않음
     product: Microsoft Agent 365
@@ -895,8 +895,8 @@ items:
     scope: partial
     metric: registry_audience_ratio
     registry_check: audience
-    numerator: 허용·배포·공유 대상 건수와 사용자·그룹 구분이 확인된 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 Agent 패키지 수
+    numerator: 허용·배포·공유 대상의 사용자·그룹 구분이 확인된 등록 Agent 수
+    denominator: Agent 365 등록 Agent 수 (5개 지원 플랫폼)
     evidence: allowedUsersAndGroups·acquireUsersAndGroups·sharedWithUsersAndGroups의 최소화된 건수
     limit: 명시적 빈 목록과 미조회는 구분. 원본 IAM·Snowflake 역할·최소 권한 적정성으로 해석하지 않음
     product: Microsoft Agent 365
@@ -914,8 +914,8 @@ items:
     scope: partial
     metric: registry_change_history_ratio
     registry_check: changes
-    numerator: 동일 테넌트의 완료된 두 API 스냅샷 사이에서 비교된 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 Agent 패키지 수
+    numerator: 이전·현재 두 API 스냅샷으로 변경 이력이 비교된 등록 Agent 수
+    denominator: Agent 365 등록 Agent 수 (5개 지원 플랫폼)
     evidence: 이전·현재 API 목록 증적과 등록·변경·목록 제외 비교 기록
     limit: 등록부 변경 이력이며 실행 로그·동기화 작업 감사 로그가 아님. 목록 제외는 원본 삭제 증거가 아님
     product: Microsoft Agent 365
@@ -931,8 +931,8 @@ items:
     title: 플랫폼별 인증·권한 구성
     scope: partial
     metric: identity_configuration_ratio
-    numerator: 플랫폼별 인증·권한 구성이 확인된 대상 수
-    denominator: AI 계정 및 Copilot 인벤토리 Agent 수
+    numerator: 관리 ID·키 비활성(Azure) 또는 인증(Copilot)이 구성된 대상 수
+    denominator: Azure AI 계정 및 Copilot Agent 수
     evidence: Azure 관리 ID(identity.principalId·type), 동일 구독 roleAssignments, disableLocalAuth 및 Copilot 인벤토리 authentication
     limit: Azure와 Copilot의 확인 조건과 대상 단위가 다름. 타 구독·상속·데이터 평면 역할, 실제 인증 사용·로그인 성공은 포함하지 않음
     copilot_inventory_check: authentication
@@ -977,8 +977,8 @@ items:
     title: AI 리소스 활성 경보 범위
     scope: partial
     metric: alert_target_ratio
-    numerator: 활성 경보 범위에 포함된 AI 계정 수
-    denominator: AI 계정 수
+    numerator: 활성 모니터링 경보 범위에 포함된 Azure AI 계정 수
+    denominator: Azure AI 계정 수
     evidence: metricAlerts·scheduledQueryRules·activityLogAlerts의 enabled와 scopes를 실제 AI 리소스 ID에 대조
     limit: 경보 발생·SLO 충족·trace 유입을 뜻하지 않음
     collectors:
@@ -1021,8 +1021,8 @@ items:
     title: AI 경보의 작업 그룹·수신자 연결
     scope: partial
     metric: action_group_ratio
-    numerator: 작업 그룹·수신자가 연결된 경보 수
-    denominator: AI 대상 경보 수
+    numerator: 작업 그룹과 알림 수신자가 연결된 AI 경보 수
+    denominator: Azure AI 대상 경보 수
     evidence: 경보 actionGroupId·actionGroups와 email·SMS·webhook·armRole·Function·LogicApp·ITSM receivers
     limit: 실제 전달 성공·온콜 대응 시간·복구 시험을 뜻하지 않음
     collectors:
@@ -1065,8 +1065,8 @@ items:
     title: 플랫폼별 지역·보존 구성 정보
     scope: partial
     metric: location_retention_ratio
-    numerator: 플랫폼별 지역·보존 정보 조건을 충족한 대상 수
-    denominator: AI 계정·Copilot Agent 및 Bedrock 등록 패키지 수
+    numerator: 리전 및 로그 보존 기준(Azure 90일 이상)을 충족한 대상 수
+    denominator: Azure AI 계정·Copilot Agent·Bedrock 등록 Agent 수
     evidence: Azure 지역·workspace 보존·Copilot 관리자 환경 azureRegion·Agent 365 Bedrock 정의 SourceIds.mac.region
     limit: Copilot은 관리 환경 지역, Bedrock은 Agent 365 정의의 mac.region만 확인. 실제 모델 처리 지역·로그 보존 준수·법적 삭제 아님
     connected_inventory_check: source_region_record
@@ -1114,8 +1114,8 @@ items:
     metric: identity.conditional_access
     requires: report_evidence
     product: Microsoft Entra
-    numerator: 사용 설정된 정책에 명시적으로 포함된 Agent ID 수
-    denominator: 정책 읽기에서 전체 목록이 확인된 대상 Agent ID 수
+    numerator: 활성 조건부 액세스 정책에 명시적으로 포함된 개별 Agent ID 수
+    denominator: 조회된 개별 Entra Agent ID 수 (프로젝트 기본 제외)
     evidence: 관리자 정책 읽기의 enabled 상태와 명시적 포함·제외 대상 ID
     limit: enabled 정책의 명시적 대상 구성만 확인. 미확인 All·속성 필터는 보류하며 실제 토큰 집행을 증명하지 않음
     levels: *report_evidence_levels
@@ -1126,8 +1126,8 @@ items:
     scope: partial
     metric: registry_telemetry_coverage_ratio
     registry_check: telemetry_coverage
-    numerator: 사용자·세션·예외·실행 시간 집계가 모두 확인된 Agent 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 등록 Agent 패키지 수
+    numerator: 최근 30일 4종 운영 지표(사용자·세션·예외·실행시간)가 모두 확인된 Agent 수
+    denominator: Agent 365 등록 Agent 수 (5개 지원 플랫폼)
     evidence: Agent 365 catalog 상세의 activeUsers·totalSessions·exceptionRate·totalRunTimeInHours
     limit: 0은 명시적 반환값으로 인정. 필드 누락은 보류하며 값의 존재만으로 활용도·안정성·성능을 판정하지 않음
     product: Microsoft Agent 365
@@ -1142,8 +1142,8 @@ items:
     scope: partial
     metric: nonblocked_audience_ratio
     registry_check: nonblocked_audience
-    numerator: 모든 대상 허용이 아닌 미차단 Agent 패키지 수
-    denominator: 관리자 차단이 아닌 등록 Agent 패키지 수
+    numerator: 차단되지 않았고 전체 조직 공개가 제한된 등록 Agent 수
+    denominator: 관리자 차단이 아닌 Agent 365 등록 Agent 수
     evidence: Agent 365 목록의 isBlocked와 availableTo
     limit: 승인 적합성·실제 접근 차단을 뜻하지 않음. 전체 허용은 검토 후보이며 정책 위반 단정 금지
     product: Microsoft Agent 365
@@ -1158,8 +1158,8 @@ items:
     scope: partial
     metric: registry_source_runtime_scope_ratio
     registry_check: source_runtime_scope
-    numerator: Bedrock 런타임 ID 또는 Snowflake DB·스키마 ID가 확인된 외부 연결 Agent 패키지 수
-    denominator: Agent 365에 등록된 Bedrock·Snowflake Agent 패키지 수
+    numerator: 런타임 ID(Bedrock) 또는 DB·스키마 ID(Snowflake)가 확인된 외부 Agent 수
+    denominator: Agent 365 외부 연결 Agent 수 (Bedrock·Snowflake)
     evidence: mac.agentRuntimeId 또는 mac.snowflakeDatabase·mac.snowflakeSchema의 SHA-256
     limit: 연결 정의의 원본 리소스 식별 범위만 확인. 실제 런타임 상태나 DB 접근 권한을 뜻하지 않음
     product: Microsoft Agent 365
@@ -1175,8 +1175,8 @@ items:
     scope: partial
     metric: registry_timestamp_ratio
     registry_check: timestamps
-    numerator: 생성·최종 수정 시각이 순서에 맞고 API 관측 시각 이내인 패키지 수
-    denominator: Agent 365에서 플랫폼이 식별된 Agent 패키지 수
+    numerator: 등록부 생성 → 수정 → 수집 시각 순서가 정상인 등록 Agent 수
+    denominator: Agent 365 등록 Agent 수 (5개 지원 플랫폼)
     evidence: catalog createdDateTime·lastModifiedDateTime 및 Agent 365 수집 시각
     limit: 메타데이터 시각의 기록·일관성만 확인. 실제 사용량·마지막 실행·휴면·정기 동기화를 추론하지 않음
     product: Microsoft Agent 365
@@ -1192,8 +1192,8 @@ items:
     title: AI 비용의 단일 Agent 귀속
     scope: partial
     metric: cost_attribution_ratio
-    numerator: 단일 Agent에 귀속 확인된 비용 금액
-    denominator: 동일 통화의 양수 AI 비용 금액
+    numerator: 단일 Agent에 명확히 귀속된 AI 비용 금액
+    denominator: 동일 통화의 전체 양수 Azure AI 비용 금액
     evidence: Cost Management Daily query의 ResourceId·UsageDate·Cost·Currency와 Agent/모델 ID 대조
     limit: 공유 모델 비용은 중복 배분하지 않으며 통화 혼재·음수 조정·분모 0은 산출하지 않음
     collectors:
@@ -1237,8 +1237,8 @@ items:
     title: AI 민감 데이터 노출 점검 구성
     scope: partial
     metric: sensitive_data_protection_ratio
-    numerator: AI 위협 방지·CSPM·민감 데이터 검색이 활성화된 구독 수
-    denominator: 승인 구독 수
+    numerator: Defender AI 위협 방지·CSPM·민감 데이터 검색이 모두 활성인 구독 수
+    denominator: 진단 대상 승인 Azure 구독 수
     evidence: Microsoft.Security pricings의 AI 플랜 pricingTier, CloudPosture 플랜 pricingTier와 SensitiveDataDiscovery 확장 isEnabled
     limit: Defender for Cloud 플랜·확장 구성이며 실제 경고 발생·민감 데이터 노출 여부·조치 완료를 뜻하지 않음. 구독 안의 모든 AI 리소스 적용 범위는 확인하지 않음
     product: Microsoft Defender for Cloud
@@ -1282,8 +1282,8 @@ items:
     title: 구독 예산·실제·예측 경보 구성
     scope: partial
     metric: budget_configuration_ratio
-    numerator: 예산·경보가 구성된 구독 수
-    denominator: 승인 구독 수
+    numerator: 월간 예산과 실제·예측 경보·수신자가 모두 구성된 구독 수
+    denominator: 진단 대상 승인 Azure 구독 수
     evidence: budgets amount·category·timePeriod·filter와 활성 notifications의 thresholdType·threshold·수신자 존재
     limit: Agent별 예산이나 통보 후 자동 조치·실제 전달 성공을 뜻하지 않음
     collectors:
@@ -1327,8 +1327,8 @@ items:
     scope: partial
     metric: session_activity_ratio
     registry_check: session_activity
-    numerator: 최근 30일 세션이 1건 이상인 등록 Agent 패키지 수
-    denominator: 플랫폼이 식별된 등록 Agent 패키지 수
+    numerator: 최근 30일 세션이 1건 이상 관측된 등록 Agent 수
+    denominator: Agent 365 등록 Agent 수 (5개 지원 플랫폼)
     evidence: Agent 365 catalog 상세의 totalSessions
     limit: 0은 보고된 기간의 세션 없음. 휴면·폐기·성과를 판단하지 않음
     product: Microsoft Agent 365
@@ -1343,8 +1343,8 @@ items:
     scope: partial
     metric: exception_free_sessions_ratio
     registry_check: exception_free_sessions
-    numerator: 최근 30일 세션이 있고 예외 지표가 0인 등록 Agent 패키지 수
-    denominator: 최근 30일 세션이 관측된 등록 Agent 패키지 수
+    numerator: 최근 30일 세션이 있고 예외 지표가 0인 등록 Agent 수
+    denominator: 최근 30일 세션이 관측된 등록 Agent 수
     evidence: Agent 365 catalog 상세의 totalSessions와 exceptionRate
     limit: 예외 지표가 0인지 확인하며 오류율·원인·조치 효과를 추정하지 않음
     product: Microsoft Agent 365
@@ -1355,14 +1355,14 @@ items:
     rules: *coverage_rules
   OT-SY-41:
     classification: graded
-    title: 세션·실행 시간 집계 일관성
+    title: 등록 Agent 30일 활성 사용자 관측
     scope: partial
-    metric: runtime_session_consistency_ratio
-    registry_check: runtime_session_consistency
-    numerator: 세션 수와 실행 시간이 둘 다 0이거나 둘 다 양수인 등록 Agent 패키지 수
-    denominator: 플랫폼이 식별된 등록 Agent 패키지 수
-    evidence: Agent 365 catalog 상세의 totalSessions와 totalRunTimeInHours
-    limit: 0과 양수 여부의 관측상 일치만 확인. 반올림 가능성이 있으며 지연 시간·성능·비용은 판단하지 않음
+    metric: active_user_adoption_ratio
+    registry_check: active_user_adoption
+    numerator: 최근 30일 활성 사용자가 1명 이상 관측된 등록 Agent 수
+    denominator: Agent 365 등록 Agent 수 (5개 지원 플랫폼)
+    evidence: Agent 365 catalog 상세의 activeUsers
+    limit: 최근 30일 활성 사용자 수 양수 여부만 확인. 세션 수(OT-SY-39)와 구분하며 비즈니스 가치·만족도는 판단하지 않음
     product: Microsoft Agent 365
     requires: tenant
     collectors: [agent365_registry]

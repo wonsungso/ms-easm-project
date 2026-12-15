@@ -361,6 +361,7 @@ class ConnectedAgentMetadata(EvidenceModel):
     source_agent_id_sha256: StrictStr | None = None
     connection_id_sha256: StrictStr | None = None
     endpoint_https: list[StrictBool] | None = Field(default=None, max_length=64)
+    endpoint_types: list[StrictStr] = Field(default_factory=list, max_length=64)
     published_status: Literal["Published", "Unpublished", "Draft"] | None = None
     source_version: StrictStr | None = None
     source_status: StrictStr | None = None
@@ -369,6 +370,7 @@ class ConnectedAgentMetadata(EvidenceModel):
     modified_at: AwareDatetime | None = None
     identifiers_sha256: dict[str, StrictStr] = Field(default_factory=dict)
     content_presence: dict[str, StrictBool | None] = Field(default_factory=dict)
+    collection_counts: dict[str, int] = Field(default_factory=dict)
     source_field_inventory: dict[str, str] = Field(default_factory=dict)
     registration_type: StrictStr | None = None
     registration_provider: StrictStr | None = None
@@ -767,7 +769,7 @@ class ExposureEvidence(ReportDatasetBase):
 
 class CostHistoryEvidence(ReportDatasetBase):
     kind: Literal["cost_history"]
-    code: Literal["OT-SY-41"] = "OT-SY-41"
+    code: Literal["OT-SY-36", "OT-SY-41"] = "OT-SY-36"
     records: list[HistoricalCostRecord]
 
 
@@ -960,6 +962,24 @@ class Finding(EvidenceModel):
     next_step: str | None = None
     interview_level: float | None = Field(default=None, ge=1, le=5)
     gap_flag: bool = False
+
+
+def foundry_project_default_identity_ids(data: Collection) -> set[str]:
+    """Return lowercased Entra Agent Identity IDs that represent Foundry project defaults, not individual agents."""
+    blueprints = {row.blueprint_id.casefold(): row for row in data.entra_blueprints}
+    defaults: set[str] = set()
+    for identity in data.entra_agent_identities:
+        if not identity.blueprint_id:
+            continue
+        blueprint = blueprints.get(identity.blueprint_id.casefold())
+        if blueprint is None:
+            continue
+        tags = blueprint.tags or []
+        has_project = any(tag.startswith("projectName:") for tag in tags)
+        has_agent = any(tag.startswith(("agentName:", "agentGuid:")) for tag in tags)
+        if has_project and not has_agent:
+            defaults.add(identity.identity_id.casefold())
+    return defaults
 
 
 def timestamp(value: object) -> datetime | None:

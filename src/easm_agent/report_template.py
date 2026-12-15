@@ -117,6 +117,8 @@ def collection_menu(code: str, definition: dict[str, Any] | None, *, current: bo
         return "Agent 365 Graph → 동일 테넌트의 등록부 API 스냅샷 2개 비교"
     if definition.get("registry_check") in EXTERNAL_REGISTRY_CHECKS:
         return "Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의"
+    if definition.get("registry_check") == "catalog_tool_governance":
+        return "Microsoft 365 관리 센터 → Agents → Tools / Agent 365 Graph"
     if definition.get("registry_check"):
         return "Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph"
     return _COLLECTION_MENUS.get(code) or collection_method(code, definition)

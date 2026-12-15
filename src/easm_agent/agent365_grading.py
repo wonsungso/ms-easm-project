@@ -32,12 +32,18 @@ AUTOMATIC_REGISTRY_CHECKS = {
     "OT-SY-41": "run_time_coverage",
 }
 SYSTEM_REGISTRY_CHECKS = {
-    "DM-SY-04": "supported_host_record",
+    "DM-SY-04": "governance_metadata_record",
+    "BI-SY-19": "catalog_tool_governance",
     "DP-SY-22": "source_time_order",
+    "DP-SY-23": "agent_identity_binding",
     "OE-SY-32": "telemetry_coverage",
     "OE-SY-33": "nonblocked_audience",
     "OT-SY-39": "session_activity",
     "OT-SY-40": "exception_free_sessions",
+    "OT-SY-41": "active_user_adoption",
+}
+LEGACY_SYSTEM_REGISTRY_CHECKS = {
+    "DM-SY-04": "supported_host_record",
     "OT-SY-41": "runtime_session_consistency",
 }
 EXTERNAL_REGISTRY_CHECKS = frozenset({
@@ -69,7 +75,11 @@ PROVIDERS = {
 
 
 def is_automatic_registry_check(code: str, check: str) -> bool:
-    return check in (SYSTEM_REGISTRY_CHECKS.get(code), AUTOMATIC_REGISTRY_CHECKS.get(code))
+    return check in (
+        SYSTEM_REGISTRY_CHECKS.get(code),
+        LEGACY_SYSTEM_REGISTRY_CHECKS.get(code),
+        AUTOMATIC_REGISTRY_CHECKS.get(code),
+    )
 
 
 def registry_targets(data: Collection, code: str, criteria: dict[str, Any]) -> list[TargetAssessment]:
@@ -210,6 +220,43 @@ def _source_key(package: Agent365Package) -> tuple[str, str, str] | None:
 def _automatic_registry_targets(
     data: Collection, check: str, criteria: dict[str, Any],
 ) -> list[TargetAssessment]:
+    if check == "catalog_tool_governance":
+        entries: list[TargetAssessment] = []
+        allow_statuses = set(criteria["registry_allow_statuses"])
+        complete = data.facts.get("agent365_registry_complete") is True
+        for tool in data.agent365_tools:
+            observed: dict[str, Any] = {
+                "platform": "catalog_tool",
+                "catalog_platform": tool.platform,
+                "source": "agent365_registry",
+                "subject_unit": "catalog_tool_package",
+                "registry_check": check,
+                "catalog_tool_types": list(tool.catalog_tool_types),
+                "is_blocked": tool.is_blocked,
+                "available_to": tool.available_to,
+            }
+            refs = sorted(set(tool.evidence_refs))
+            value: bool | None = None
+            reason = "도구·커넥터 카탈로그의 필수 API 필드 미확인"
+            if not complete:
+                reason = "Agent 365 목록 수집 미완료"
+            elif not refs:
+                reason = "목록 API 증적 참조 미확인"
+            elif (
+                type(tool.is_blocked) is bool
+                and tool.available_to in allow_statuses
+                and not {"is_blocked", "available_to"}.intersection(tool.field_status)
+            ):
+                value = tool.is_blocked is True or tool.available_to != "allowedForAll"
+                if value is False:
+                    reason = "차단되지 않은 도구·커넥터가 모든 대상에 허용됨"
+            entries.append(TargetAssessment(
+                subject=tool.package_id, observed=observed,
+                status="compliant" if value is True else "non_compliant" if value is False else "unknown",
+                contribution=int(value) if value is not None else None,
+                reason=None if value is True else reason, evidence_refs=refs,
+            ))
+        return entries
     platforms = criteria["registry_platforms"]
     agent_types = set(criteria["registry_agent_element_types"])
     external_only = check in EXTERNAL_REGISTRY_CHECKS
@@ -249,7 +296,8 @@ def _automatic_registry_targets(
         detail_needed = (
             external_only or check in _TELEMETRY_FIELDS
             or check in ("category_record", "definition_detail", "telemetry_coverage",
-                         "session_activity", "exception_free_sessions", "runtime_session_consistency")
+                         "session_activity", "exception_free_sessions",
+                         "runtime_session_consistency", "active_user_adoption")
             or (check == "supported_host_record" and package.metadata_field_sources.get("supported_hosts") == "detail")
             or package.metadata_field_sources.get("element_types") == "detail"
         )
@@ -290,12 +338,16 @@ def _automatic_registry_value(
 ) -> tuple[bool | None, str]:
     metadata = package.connected_metadata
     missing = "등록부 항목의 필수 API 필드 미확인"
-    if check in ("telemetry_coverage", "session_activity", "exception_free_sessions", "runtime_session_consistency"):
+    if check in (
+        "telemetry_coverage", "session_activity", "exception_free_sessions",
+        "runtime_session_consistency", "active_user_adoption",
+    ):
         fields = {
             "telemetry_coverage": tuple(_TELEMETRY_FIELDS.values()),
             "session_activity": ("total_sessions_30d",),
             "exception_free_sessions": ("total_sessions_30d", "exception_count_30d"),
             "runtime_session_consistency": ("total_sessions_30d", "total_run_time_hours_30d"),
+            "active_user_adoption": ("active_users_30d",),
         }[check]
         observed.update({field: getattr(package, field) for field in fields})
         unavailable = [field for field in fields if getattr(package, field) is None or field in package.field_status]
@@ -311,6 +363,10 @@ def _automatic_registry_value(
         if check == "session_activity":
             assert sessions is not None
             return sessions > 0, "최근 30일 세션 0건"
+        if check == "active_user_adoption":
+            active_users = package.active_users_30d
+            assert active_users is not None
+            return active_users > 0, "최근 30일 활성 사용자 0명"
         if check == "exception_free_sessions":
             return package.exception_count_30d == 0, "세션이 관측된 Agent에서 예외 지표가 0이 아님"
         if check == "runtime_session_consistency":
@@ -319,6 +375,20 @@ def _automatic_registry_value(
                 "세션과 실행 시간의 양수 여부가 일치하지 않음"
             )
         return True, ""
+    if check == "governance_metadata_record":
+        observed["governance"] = package.governance
+        status = package.field_status.get("governance")
+        if status and status.reason != "not_found":
+            observed["field_reason"] = status.reason
+            return None, missing
+        return bool(package.governance and package.governance.strip()), "거버넌스 유형 메타데이터 미기록"
+    if check == "agent_identity_binding":
+        observed["agent_identity_id_present"] = bool(package.agent_identity_id)
+        status = package.field_status.get("agent_identity_id")
+        if status and status.reason != "not_found":
+            observed["field_reason"] = status.reason
+            return None, missing
+        return bool(package.agent_identity_id and package.agent_identity_id.strip()), "등록부에 Entra Agent ID 미연결"
     if check == "supported_host_record":
         hosts = package.supported_hosts
         observed["supported_host_count"] = len(hosts) if hosts is not None else None
@@ -466,8 +536,11 @@ def connected_targets(data: Collection, code: str, check: str | None) -> list[Ta
             observed.update(available_to=package.available_to, is_blocked=package.is_blocked)
             if package.available_to in ("allowedForAll", "allowedForSome", "allowedForNone") \
                     and type(package.is_blocked) is bool:
-                value = True
-            reason = "Agent 365 접근·차단 구성 필드 미확인"
+                value = package.is_blocked is True or package.available_to != "allowedForAll"
+            reason = (
+                "차단되지 않은 외부 연결 Agent가 모든 대상에 허용됨"
+                if value is False else "Agent 365 접근·차단 구성 필드 미확인"
+            )
         elif active_check == "version_record":
             observed["catalog_version"] = package.version
             value = bool(package.version) if package.version is not None else None
@@ -484,7 +557,9 @@ def connected_targets(data: Collection, code: str, check: str | None) -> list[Ta
         entries.append(TargetAssessment(
             subject=package.package_id, observed=observed, status=status,
             contribution=int(value) if value is not None else None,
-            reason=reason if value is None else "등록부 소유자 없음" if value is False else None,
+            reason=None if value is True else (
+                "등록부 소유자 없음" if active_check == "owner_record" and value is False else reason
+            ),
             evidence_refs=refs,
         ))
     return entries

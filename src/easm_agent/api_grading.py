@@ -367,7 +367,9 @@ def from_observations(
     ])
 
 
-def report_coverage(dataset: ReportEvidenceDataset | None, detail: str) -> Measurement:
+def report_coverage(
+    dataset: ReportEvidenceDataset | None, detail: str, data: Collection | None = None,
+) -> Measurement:
     if dataset is None:
         return Measurement(detail=detail, unavailable="승인된 원천 증적 미수집")
     detail += f" - 범위: {dataset.scope}, 원천: {dataset.source_ref}"
@@ -376,13 +378,17 @@ def report_coverage(dataset: ReportEvidenceDataset | None, detail: str) -> Measu
             detail=detail, unavailable="승인 원천의 조회 완료·대상 전체 범위·증적 참조 미확인",
             refs=dataset.evidence_refs, reason_code=dataset.reason,
         )
-    entries = coverage_targets(dataset)
+    entries = coverage_targets(dataset, data)
     if entries is None:
         raise ValueError(f"{dataset.code}: 지원되지 않는 추가 System Evidence 채점 방식")
+    included = [entry for entry in entries if entry.status != "excluded"]
+    excluded = [entry for entry in entries if entry.status == "excluded"]
     result = measured([
-        None if entry.status == "unknown" else entry.status == "compliant" for entry in entries
-    ], detail, dataset.evidence_refs, decisions=entries)
-    if any(entry.status == "unknown" for entry in entries):
+        None if entry.status == "unknown" else entry.status == "compliant" for entry in included
+    ], detail, dataset.evidence_refs, decisions=included)
+    if excluded:
+        result.decisions.extend(excluded)
+    if any(entry.status == "unknown" for entry in included):
         result.unavailable = "승인 원천의 필수 기록·값 미확인"
     return result
 
@@ -807,7 +813,7 @@ def measurements(
             continue
         if definition.get("requires") == "report_evidence":
             dataset = datasets.get((code, definition.get("governance_review") is True))
-            result[code] = report_coverage(dataset, definition["title"])
+            result[code] = report_coverage(dataset, definition["title"], data)
             continue
         if definition.get("registry_check"):
             entries = registry_targets(data, code, criteria)

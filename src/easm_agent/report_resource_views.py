@@ -37,6 +37,17 @@ FIELD_LABELS = {
     "is_blocked": "차단 여부", "instruction_present": "지침 존재 여부",
     "description_present": "설명 존재 여부", "description_present_flag": "설명 존재 여부",
     "endpoint_https": "엔드포인트 HTTPS 여부",
+    "endpoint_types": "엔드포인트 유형",
+    "collection_counts": "연결 정의 항목 건수",
+    "governance": "거버넌스 유형 메타데이터",
+    "catalog_tool_types": "카탈로그 도구 유형",
+    "mac.awsAccountId": "AWS 계정 ID (SHA256)",
+    "mac.agentRuntimeId": "Bedrock 런타임 ID (SHA256)",
+    "mac.agentRuntimeArn": "Bedrock 런타임 ARN (SHA256)",
+    "mac.engineId": "Snowflake 엔진 ID (SHA256)",
+    "mac.projectId": "Snowflake 프로젝트 ID (SHA256)",
+    "mac.snowflakeDatabase": "Snowflake DB (SHA256)",
+    "mac.snowflakeSchema": "Snowflake 스키마 (SHA256)",
     "https_without_userinfo": "HTTPS·URL 인증정보 없음",
     "source_agent_id_sha256": "원본 Agent ID (SHA256)",
     "connection_id_sha256": "연결 ID (SHA256)", "agent_identity_id": "Entra Agent ID",
@@ -94,7 +105,11 @@ def target_identity(data: Collection, target: TargetAssessment) -> EvidenceIdent
     platform = str(target.observed.get("platform") or "")
     source = str(target.observed.get("source") or "")
     if source.startswith("agent365_"):
-        candidates: list[BaseModel] = list(data.agent365_packages)
+        subject_prefix = subject.split("#", 1)[0]
+        candidates: list[BaseModel] = [
+            pkg for pkg in (*data.agent365_packages, *data.agent365_tools)
+            if pkg.package_id == subject_prefix
+        ]
     else:
         candidates = [
             *data.agents, *data.copilot_agents, *data.entra_agent_identities,
