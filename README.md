@@ -3,6 +3,9 @@
 EASM(Enterprise Agent Service Management) 진단-수집 시스템은 **Agent 구성·기록을 읽기 전용으로 수집**해 Excel·PPT·JSON을 만듭니다. 
 진단 앱은 쓰기·삭제·비밀 조회를 하지 않습니다.
 
+> **사전 필요 권한:** Agent 365 Connected Platforms 등록(Step 1) 및 진단 앱·읽기 권한 설정(Step 3~4)을 위해 **Privileged Role Administrator** 또는 **Global Administrator** 권한을 가진 사용자가 필요합니다
+> (이기종 연동 시 AWS 관리 계정 / Snowflake `ACCOUNTADMIN` 권한 별도 필요).
+
 - [항목별 수동 확인 가이드](docs/checklist.md): 41개 항목의 평가 기준, 수동 확인 절차, Bedrock·Snowflake 등 포털 스크린샷
 - [API 참고](docs/api-notes.md): API·권한·평가 기준·이기종 문제 해결
 - [PPTX 작성 지침](docs/pptx-skill.md): Excel 근거와 보고서 템플릿 규칙
