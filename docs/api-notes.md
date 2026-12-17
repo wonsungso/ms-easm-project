@@ -5,7 +5,7 @@
 | 실행·권한 설정·정리 | [README](../README.md) |
 | 항목별 점검 내용·확인 화면 | [점검 항목 상세](checklist.md) |
 | 지표·분모·증거·한계·등급 규칙 | [criteria.yaml](../config/criteria.yaml) |
-| 이기종 Agent 연결 | [이기종 에이전트 설정](connected-platforms.md) |
+| 이기종 Agent 연결 | [README Step 1 (Secretless 연동)](../README.md#step-1) |
 
 ## 범위 원칙
 
@@ -213,7 +213,18 @@ MCP·Skill은 검증된 `catalog_tool_types`만 보존합니다. 연결·원본 
 
 Graph v1.0 상세의 `elementDetails[].elements[].definition`은 JSON 문자열입니다([요소 정의](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/packageelement)). `AgentMetadatas`·`SourceIds`·`mac.*`는 2026-11-26 실제 응답에서 확인했으나 공개된 안정 내부 스키마는 없습니다. `connected_definition_v1`로 허용 필드만 검증하며 정의 변경·중복·누락은 `null`과 사유로 기록합니다. 지침·설명·사용자·계정 ID·연결 문자열·URL 원문은 저장하지 않습니다. Snowflake의 `mac.region`·`AgentLocation`은 빈 값이므로 지역을 URL에서 추정하지 않습니다.
 
-활동 0을 실행 0회·90일 미사용으로 해석하지 않습니다. 연결은 [이기종 설정](connected-platforms.md)을 따릅니다.
+활동 0을 실행 0회·90일 미사용으로 해석하지 않습니다. Secretless(WIF) 연결 절차는 [README Step 1](../README.md#step-1)을 따릅니다.
+
+#### 이기종 Secretless(WIF) · Observability · 문제 해결 참고
+
+| 항목 | 기준 및 확인 사항 |
+| --- | --- |
+| **AWS Organization WIF** | 관리 계정 `EASM-Agent365-KeylessSync-Role`(Entra OIDC `aud`/`oaud`/`sub` 3중 검증) → 멤버·관리 계정 `EASM-Agent365-OrgSync-Role`(`aws:PrincipalOrgID` 조건, Bedrock Classic·AgentCore + `logs:DescribeLogGroups`/`StartQuery`/`GetQueryResults` + `xray:GetTraceSegmentDestination` 읽기 전용, `Delete*`/`Invoke*` 제외). SCP 리전 제한이 있으면 IAM 글로벌 특성을 이용해 허용 리전으로 StackSet 배포 |
+| **Snowflake Multi-Account WIF** | 계정별 `EASM_AGENT365_ROLE` + OIDC 서비스 사용자 `AGENT365_SERVICE`(Agent 365 커넥터 고정 로그인명) 생성. DB·스키마 공란 시 계정 전체 동기화(신규 DB 추가 후 SQL 재실행). Observability 조회(`SNOWFLAKE.LOCAL.GET_AI_OBSERVABILITY_EVENTS`)는 `DEFAULT_WAREHOUSE` 및 Agent `USAGE, MONITOR` 권한 필요 |
+| **Legacy 저장 자격 증명** | OIDC 불가 예외 시에만 최소 읽기 전용 IAM 사용자 또는 Snowflake RSA 키 쌍을 공식 연결 양식에만 입력(저장소·채팅·보고서 보관 금지) |
+| **Observability 지연·0건** | 신규 연결은 과거 30일 구간을 순차 백필하므로 새 트레이스 생성 후 15~30분 이상 지나야 Graph 30일 집계에 반영. 모델 호출 span 수를 세션 수로 대체하지 않음 |
+| **조직 정책(SCP) 거부** | IAM 허용만으로 SCP 명시적 거부는 해제되지 않으며 관리 계정은 SCP 대상 외. 진단 코드로 SCP를 우회하지 않고 관리자 정책 검토 또는 `제외된 계정` 사용 |
+| **Activity 탭 미노출** | 외부 활동 화면은 [Frontier 기능](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/third-party-agent-observability)으로 라이선스·연결 옵션·원본 트레이스를 별도 확인 |
 
 | 승인된 데모 설정 보강 | 지원·한계 |
 | --- | --- |

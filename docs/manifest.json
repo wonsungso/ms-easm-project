@@ -86,8 +86,8 @@
         "postprocessing": {
           "method": "Pillow 무손실 픽셀 연결 - 완전한 흰색 중간 빈 행만 제거",
           "result_size_px": [
-            951,
-            656
+            760,
+            524
           ]
         },
         "captured_on": "2026-11-04"
@@ -108,8 +108,8 @@
         "postprocessing": {
           "method": "Pillow 무손실 픽셀 연결 - 완전한 흰색 중간 빈 행만 제거",
           "result_size_px": [
-            951,
-            726
+            760,
+            340
           ]
         },
         "captured_on": "2026-11-04"
@@ -129,8 +129,8 @@
         "postprocessing": {
           "method": "Pillow 무손실 픽셀 연결 - 완전한 흰색 중간 빈 행만 제거",
           "result_size_px": [
-            951,
-            713
+            760,
+            570
           ]
         },
         "captured_on": "2026-11-04"
@@ -172,8 +172,8 @@
           ]
         ],
         "size_px": [
-          999,
-          312
+          977,
+          305
         ],
         "source_size_px": [
           1536,
@@ -213,8 +213,8 @@
           ]
         ],
         "size_px": [
-          999,
-          312
+          977,
+          305
         ],
         "source_size_px": [
           1536,
@@ -232,8 +232,8 @@
         "account_identifiers_masked": true,
         "capture_element": "portal_blade",
         "size_px": [
-          1958,
-          529
+          1129,
+          305
         ],
         "full_permission_names_visible": true,
         "highlight_method": "Pillow rectangles from verified browser text bounds",
@@ -272,8 +272,8 @@
             1009
           ],
           "result_size_px": [
-            1958,
-            529
+            1129,
+            305
           ]
         }
       },
@@ -286,8 +286,8 @@
         "account_identifiers_masked": true,
         "capture_element": "portal_blade",
         "size_px": [
-          1958,
-          689
+          867,
+          305
         ],
         "full_permission_names_visible": true,
         "highlight_method": "Pillow rectangles from verified browser text bounds",
@@ -326,8 +326,8 @@
             1009
           ],
           "result_size_px": [
-            1958,
-            689
+            867,
+            305
           ]
         }
       },
@@ -340,8 +340,8 @@
         "account_identifiers_masked": true,
         "capture_element": "portal_blade",
         "size_px": [
-          1958,
-          593
+          1007,
+          305
         ],
         "full_permission_names_visible": true,
         "highlight_method": "Pillow rectangles from verified browser text bounds",
@@ -380,8 +380,8 @@
             1009
           ],
           "result_size_px": [
-            1958,
-            593
+            1007,
+            305
           ]
         }
       },
@@ -394,8 +394,8 @@
         "account_identifiers_masked": true,
         "capture_element": "portal_blade",
         "size_px": [
-          1958,
-          529
+          1129,
+          305
         ],
         "full_permission_names_visible": true,
         "highlight_method": "Pillow rectangles from verified browser text bounds",
@@ -434,8 +434,8 @@
             1009
           ],
           "result_size_px": [
-            1958,
-            529
+            1129,
+            305
           ]
         }
       },
@@ -448,8 +448,8 @@
         "account_identifiers_masked": true,
         "capture_element": "portal_blade",
         "size_px": [
-          1006,
-          540
+          760,
+          408
         ],
         "full_permission_names_visible": true,
         "highlight_method": "Pillow rectangles from verified browser text bounds",
@@ -505,8 +505,8 @@
         "capture_element": "customer_terminal",
         "action": "승인 구독 3개 Azure 역할 15건·Graph 권한 3건 확인과 setup.json 저장",
         "size_px": [
-          1473,
-          523
+          859,
+          305
         ],
         "highlight_count": 0,
         "highlight_not_applicable": "터미널 결과이며 클릭 위치가 없음",
@@ -658,7 +658,10 @@
         "captured_on": "2026-11-09",
         "source": "실제 Microsoft 365 admin center - Agents > All agents > Foundry Agent > Details",
         "action": "All agents·Details·Microsoft Foundry 플랫폼·Entra agent ID 확인 위치",
-        "size_px": [1000, 702],
+        "size_px": [
+          1000,
+          702
+        ],
         "highlight_count": 4,
         "highlight_color": "#E00000",
         "account_identifiers_masked": true,
@@ -669,6 +672,100 @@
         "settings_modified": false,
         "consent_or_license_modified": false,
         "verification_limit": "등록부 UI의 실제 표시 확인. 진단 SP의 공개 Agent 365 API 호출 성공을 입증하지 않음"
+      }
+    ]
+  },
+  "connected_platforms": {
+    "captured_on": "2026-12-17",
+    "source": "실제 AWS CloudFormation/StackSets, Snowflake Snowsight, Microsoft 365 admin center Agent 365 Secretless(WIF) + Observability E2E 검증 화면",
+    "highlight_color": "#d40000",
+    "account_banner_excluded": true,
+    "account_identifiers_masked": true,
+    "display_text_editing": "상단 계정 배너는 크롭 제거하고 테넌트·주체 GUID·AWS 계정 ID·스택 ARN·Snowflake 계정 식별자는 불투명 회색(#3b3f46)으로 가렸으며 표시 문구를 임의로 수정하지 않았음",
+    "images": [
+      {
+        "file": "portal/imgs/wif-aws-cfn.png",
+        "captured_on": "2026-12-17",
+        "action": "AWS CloudFormation 관리 계정 EASM Secretless 스택 2종 CREATE_COMPLETE 확인",
+        "size_px": [
+          720,
+          383
+        ],
+        "highlight_count": 2,
+        "account_banner_excluded": true,
+        "account_identifiers_masked": true
+      },
+      {
+        "file": "portal/imgs/wif-aws-stackset.png",
+        "captured_on": "2026-12-17",
+        "action": "AWS CloudFormation StackSet EASM-Agent365-Bedrock-OrgTarget 조직 멤버 계정 SUCCEEDED 확인",
+        "size_px": [
+          720,
+          366
+        ],
+        "highlight_count": 2,
+        "account_banner_excluded": true,
+        "account_identifiers_masked": true
+      },
+      {
+        "file": "portal/imgs/wif-aws-org.png",
+        "captured_on": "2026-12-17",
+        "action": "Agent 365 Amazon Bedrock 전체 조직·서울/도쿄·Workload identity federation·Observability 동기화 완료",
+        "size_px": [
+          720,
+          423
+        ],
+        "highlight_count": 4,
+        "account_banner_excluded": true,
+        "account_identifiers_masked": true
+      },
+      {
+        "file": "portal/imgs/wif-aws-observability.png",
+        "captured_on": "2026-12-17",
+        "action": "Agent 365 연결 구성 단계의 에이전트 관측 가능성 데이터 수집 체크 위치",
+        "size_px": [
+          720,
+          417
+        ],
+        "highlight_count": 2,
+        "account_banner_excluded": true,
+        "account_identifiers_masked": true
+      },
+      {
+        "file": "portal/imgs/wif-snowflake-snowsight.png",
+        "captured_on": "2026-12-17",
+        "action": "Snowflake Snowsight EASM_AGENT365_ROLE·AGENT365_SERVICE OIDC 설정 및 ACTIVE 검증 결과",
+        "size_px": [
+          980,
+          669
+        ],
+        "highlight_count": 3,
+        "account_banner_excluded": true,
+        "account_identifiers_masked": true
+      },
+      {
+        "file": "portal/imgs/wif-snowflake.png",
+        "captured_on": "2026-12-17",
+        "action": "Agent 365 Snowflake AI 계정 전체 및 워크로드 ID 페더레이션(권장) 연결 설정",
+        "size_px": [
+          720,
+          573
+        ],
+        "highlight_count": 2,
+        "account_banner_excluded": true,
+        "account_identifiers_masked": true
+      },
+      {
+        "file": "portal/imgs/wif-a365-healthy.png",
+        "captured_on": "2026-12-17",
+        "action": "Agent 365 AWS Organization 및 Snowflake Multi-Account Secretless 연결 3건 정상 동기화 상태",
+        "size_px": [
+          720,
+          440
+        ],
+        "highlight_count": 2,
+        "account_banner_excluded": true,
+        "account_identifiers_masked": true
       }
     ]
   }

@@ -60,14 +60,16 @@ def test_module_installation_examples_use_a_repository_placeholder() -> None:
 def test_screenshot_guide_references_registered_existing_images() -> None:
     docs = Path(__file__).parents[1] / "docs"
     guide = docs.parent / "README.md"
-    manifest = json.loads((docs / "manifest.json").read_text(encoding="utf-8"))["authentication"]
+    full_manifest = json.loads((docs / "manifest.json").read_text(encoding="utf-8"))
+    auth_expected = {(docs / image["file"]).resolve() for image in full_manifest["authentication"]["images"]}
+    cp_expected = {(docs / image["file"]).resolve() for image in full_manifest["connected_platforms"]["images"]}
     references = {
         (guide.parent / value).resolve()
         for value in re.findall(r"!\[[^\]]*\]\(([^)]+\.png)\)", guide.read_text(encoding="utf-8"))
     }
-    expected = {(docs / image["file"]).resolve() for image in manifest["images"]}
-    assert len(expected) == 17
-    assert references <= expected
+    assert len(auth_expected) == 17
+    assert len(cp_expected) == 7
+    assert references <= (auth_expected | cp_expected)
     for path in references:
         assert path.is_file(), path
 
@@ -136,6 +138,19 @@ def test_captured_images_are_real_pngs_with_highlight_metadata() -> None:
         "imgs/14-cost-reader.png", "imgs/15-log-reader.png", "imgs/16-security-reader.png",
         "imgs/17-foundry-reader.png", "imgs/18-foundry-permissions.png", "imgs/19-entra-confirm.png",
     }
+    cp_manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))["connected_platforms"]
+    assert cp_manifest["highlight_color"] == "#d40000"
+    assert cp_manifest["account_banner_excluded"] is True
+    assert cp_manifest["account_identifiers_masked"] is True
+    for image in cp_manifest["images"]:
+        data = (directory / image["file"]).read_bytes()
+        assert data[:8] == b"\x89PNG\r\n\x1a\n"
+        assert data[12:16] == b"IHDR"
+        width, height = struct.unpack(">II", data[16:24])
+        assert [width, height] == image["size_px"]
+        assert width >= 300 and height >= 300
+        assert image["highlight_count"] > 0
+        assert image["account_identifiers_masked"] is True
 
 
 def test_screenshot_notes_match_the_documented_example() -> None:
@@ -251,7 +266,7 @@ def test_consolidated_document_links_and_collapsed_demo_are_preserved() -> None:
     root = Path(__file__).parents[1]
     docs = root / "docs"
     assert {path.name for path in docs.glob("*.md")} == {
-        "api-notes.md", "checklist.md", "connected-platforms.md", "pptx-skill.md",
+        "api-notes.md", "checklist.md", "pptx-skill.md",
     }
     entry_points = (root / "README.md", root / "AGENTS.md", root / ".github" / "copilot-instructions.md")
     for path in [*entry_points, *docs.glob("*.md"), *(root / "demo").glob("*.md")]:

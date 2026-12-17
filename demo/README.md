@@ -5,7 +5,7 @@
 | 데모 | 위치 |
 | --- | --- |
 | Azure·M365 | 이 문서. Foundry·Copilot Studio·Agent Builder |
-| AWS·Snowflake | [이기종 데모 배포](./connected-platforms.md). 고객 워크로드 연결은 [이기종 에이전트 설정](../docs/connected-platforms.md) |
+| AWS·Snowflake | [이기종 데모 배포](./connected-platforms.md). 고객 워크로드 연결은 [README Step 1](../README.md#step-1) |
 
 ## 기존 데모를 유지한 수동 수집 테스트
 

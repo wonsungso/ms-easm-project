@@ -1,6 +1,6 @@
 # 이기종 에이전트 데모 배포
 
-**개발·검증 전용입니다. 고객 운영 워크로드에는 실행하지 않습니다.** 기존 워크로드의 연결·수집은 [고객 설정 가이드](../docs/connected-platforms.md)를 따릅니다.
+**개발·검증 전용입니다. 고객 운영 워크로드에는 실행하지 않습니다.** 기존 워크로드의 연결·수집은 [README Step 1 (Secretless 연동)](../README.md#step-1)을 따릅니다.
 
 ## 준비
 
@@ -55,7 +55,7 @@ bash demo/run-connected.sh aws-classic --profile easm-demo \
 
 ## 연결·수집 검증
 
-[연결·동기화 절차](../docs/connected-platforms.md#3-agent-365-연결)에 따라 테스트 테넌트에 연결합니다. 입력값은 데모 계정·리전, DB `EASM_CONNECTED_DEMO`, Schema `AGENTS`, User `EASM_AGENT365_SERVICE`입니다. 키는 공식 양식에만 입력합니다.
+[README Step 1 연결·동기화 절차](../README.md#step-1)에 따라 테스트 테넌트에 연결합니다. 입력값은 데모 계정·리전, DB `EASM_CONNECTED_DEMO`, Schema `AGENTS`, User `EASM_AGENT365_SERVICE`입니다. 키는 공식 양식에만 입력합니다.
 
 ```bash
 bash demo/run-connected.sh collect --setup-file .easm-agent/setup.json --output-dir output
