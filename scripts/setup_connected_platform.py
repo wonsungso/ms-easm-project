@@ -25,7 +25,9 @@ DEFAULT_AWS_AUDIENCE = "140b9ba7-c833-4e86-b65a-21d78633b3e3"
 DEFAULT_SNOWFLAKE_AUDIENCE = "b0a5ce9a-f394-4e82-b6ff-76feafae67f5"
 DEFAULT_KEYLESS_ROLE_NAME = "EASM-Agent365-KeylessSync-Role"
 DEFAULT_CROSS_ACCOUNT_ROLE_NAME = "EASM-Agent365-OrgSync-Role"
+DEFAULT_STORED_CRED_USER_NAME = "EASM-Agent365-OrgSync-User"
 DEFAULT_KEYLESS_STACK_NAME = "EASM-Agent365-Bedrock-Keyless"
+DEFAULT_STORED_CRED_STACK_NAME = "EASM-Agent365-Bedrock-StoredCred"
 DEFAULT_ORG_TARGET_MGMT_STACK_NAME = "EASM-Agent365-Bedrock-OrgTarget-Mgmt"
 DEFAULT_ORG_TARGET_STACKSET_NAME = "EASM-Agent365-Bedrock-OrgTarget"
 DEFAULT_SNOWFLAKE_ROLE = "EASM_AGENT365_ROLE"
@@ -400,6 +402,64 @@ def build_aws_org_target_cfn(cfg: AwsWifConfig) -> dict[str, Any]:
         },
         "Outputs": {
             "CrossAccountRoleArn": {"Value": {"Fn::GetAtt": ["CrossAccountSyncRole", "Arn"]}},
+        },
+    }
+
+
+def build_aws_stored_cred_user_cfn(
+    *,
+    user_name: str = DEFAULT_STORED_CRED_USER_NAME,
+    cross_account_role_name: str = DEFAULT_CROSS_ACCOUNT_ROLE_NAME,
+) -> dict[str, Any]:
+    """Generate minimal read-only IAM user CFN template for AWS Organization Stored Credential sync."""
+    if not _SAFE_ROLE.fullmatch(user_name) or not user_name.startswith("EASM-"):
+        raise ValueError(f"EASM 전용 IAM 사용자 이름(EASM-* 형식)만 허용됩니다: {user_name!r}")
+    if not _SAFE_ROLE.fullmatch(cross_account_role_name):
+        raise ValueError(f"Invalid cross-account role name: {cross_account_role_name}")
+    return {
+        "AWSTemplateFormatVersion": "2010-09-09",
+        "Description": (
+            "EASM Microsoft Agent 365 AWS Organization Stored Credential read-only entry IAM user "
+            "(ListAccounts + AssumeRole only; required for Bedrock Activity/Observability collection)."
+        ),
+        "Parameters": {
+            "SyncUserName": {"Type": "String", "Default": user_name},
+            "CrossAccountRoleName": {"Type": "String", "Default": cross_account_role_name},
+        },
+        "Resources": {
+            "OrgSyncUser": {
+                "Type": "AWS::IAM::User",
+                "Properties": {
+                    "UserName": {"Ref": "SyncUserName"},
+                    "Policies": [
+                        {
+                            "PolicyName": "EASM-Agent365-OrgListAndAssume",
+                            "PolicyDocument": {
+                                "Version": "2012-10-17",
+                                "Statement": [
+                                    {
+                                        "Sid": "EASMListOrgAccounts",
+                                        "Effect": "Allow",
+                                        "Action": ["organizations:ListAccounts"],
+                                        "Resource": "*",
+                                    },
+                                    {
+                                        "Sid": "EASMAssumeOrgSyncRole",
+                                        "Effect": "Allow",
+                                        "Action": ["sts:AssumeRole"],
+                                        "Resource": {
+                                            "Fn::Sub": "arn:${AWS::Partition}:iam::*:role/${CrossAccountRoleName}"
+                                        },
+                                    },
+                                ],
+                            },
+                        }
+                    ],
+                },
+            }
+        },
+        "Outputs": {
+            "SyncUserArn": {"Value": {"Fn::GetAtt": ["OrgSyncUser", "Arn"]}},
         },
     }
 
@@ -796,6 +856,165 @@ def apply_aws_wif(
     return result
 
 
+def apply_aws_stored_cred(
+    out_dir: Path,
+    *,
+    user_name: str = DEFAULT_STORED_CRED_USER_NAME,
+    cross_account_role_name: str = DEFAULT_CROSS_ACCOUNT_ROLE_NAME,
+    user_stack_name: str = DEFAULT_STORED_CRED_STACK_NAME,
+    mgmt_target_stack_name: str = DEFAULT_ORG_TARGET_MGMT_STACK_NAME,
+    stackset_name: str = DEFAULT_ORG_TARGET_STACKSET_NAME,
+    include_observability: bool = True,
+    profile: str | None = None,
+    region: str = "ap-northeast-2",
+    ou_ids: list[str] | None = None,
+    deploy_stackset: bool = True,
+) -> dict[str, Any]:
+    """Deploy EASM AWS Organization Stored Credential IAM user + OrgTarget role (+ StackSet)."""
+    deploy_region = parse_aws_regions(region)[0]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    identity = json.loads(_run_aws_cli(["sts", "get-caller-identity", "--output", "json"], profile=profile, region=deploy_region))
+    account_id = identity["Account"]
+    org_id = json.loads(
+        _run_aws_cli(["organizations", "describe-organization", "--output", "json"], profile=profile, region=deploy_region)
+    )["Organization"]["Id"]
+    target_ou_ids = list(ou_ids or [])
+    if deploy_stackset and not target_ou_ids:
+        roots = json.loads(_run_aws_cli(["organizations", "list-roots", "--output", "json"], profile=profile, region=deploy_region))
+        if roots.get("Roots"):
+            target_ou_ids = [roots["Roots"][0]["Id"]]
+
+    user_tpl = build_aws_stored_cred_user_cfn(user_name=user_name, cross_account_role_name=cross_account_role_name)
+    user_path = out_dir / "easm-agent365-aws-stored-cred-user.json"
+    user_path.write_text(json.dumps(user_tpl, indent=2), encoding="utf-8")
+    _run_aws_cli(
+        [
+            "cloudformation", "deploy",
+            "--stack-name", user_stack_name,
+            "--template-file", str(user_path),
+            "--capabilities", "CAPABILITY_NAMED_IAM",
+            "--no-fail-on-empty-changeset",
+            "--parameter-overrides", f"SyncUserName={user_name}", f"CrossAccountRoleName={cross_account_role_name}",
+        ],
+        profile=profile,
+        region=deploy_region,
+    )
+
+    dummy_cfg = AwsWifConfig(
+        tenant_id="00000000-0000-4000-8000-000000000000",
+        subject_id="00000000-0000-4000-8000-000000000001",
+        scope="organization",
+        cross_account_role_name=cross_account_role_name,
+        organization_id=org_id,
+        management_account_id=account_id,
+        include_observability=include_observability,
+    )
+    user_arn = f"arn:aws:iam::{account_id}:user/{user_name}"
+    target_tpl = build_aws_org_target_cfn(dummy_cfg)
+    target_tpl["Parameters"]["SynchronizationRoleArn"]["Default"] = user_arn
+    target_path = out_dir / "easm-agent365-aws-org-target.json"
+    target_path.write_text(json.dumps(target_tpl, indent=2), encoding="utf-8")
+
+    target_overrides = [
+        f"CrossAccountRoleName={cross_account_role_name}",
+        f"OrganizationId={org_id}",
+        f"SynchronizationRoleArn={user_arn}",
+    ]
+    _run_aws_cli(
+        [
+            "cloudformation", "deploy",
+            "--stack-name", mgmt_target_stack_name,
+            "--template-file", str(target_path),
+            "--capabilities", "CAPABILITY_NAMED_IAM",
+            "--no-fail-on-empty-changeset",
+            "--parameter-overrides", *target_overrides,
+        ],
+        profile=profile,
+        region=deploy_region,
+    )
+    result: dict[str, Any] = {
+        "auth_method": "stored_credential",
+        "scope": "organization",
+        "account_id": account_id,
+        "organization_id": org_id,
+        "sync_user_name": user_name,
+        "cross_account_role_name": cross_account_role_name,
+        "user_stack_name": user_stack_name,
+        "mgmt_target_stack_name": mgmt_target_stack_name,
+        "include_observability": include_observability,
+        "next_step": f"aws iam create-access-key --user-name {user_name}",
+    }
+    if deploy_stackset and target_ou_ids:
+        try:
+            status = json.loads(
+                _run_aws_cli(["cloudformation", "describe-organizations-access", "--output", "json"], profile=profile, region=deploy_region)
+            )
+            if status.get("Status") != "ENABLED":
+                _run_aws_cli(["cloudformation", "activate-organizations-access"], profile=profile, region=deploy_region)
+        except RuntimeError:
+            _run_aws_cli(["cloudformation", "activate-organizations-access"], profile=profile, region=deploy_region)
+        existing_sets = json.loads(
+            _run_aws_cli(["cloudformation", "list-stack-sets", "--status", "ACTIVE", "--output", "json"], profile=profile, region=deploy_region)
+        )
+        exists = any(s.get("StackSetName") == stackset_name for s in existing_sets.get("Summaries", []))
+        cfn_params = [
+            {"ParameterKey": "CrossAccountRoleName", "ParameterValue": cross_account_role_name},
+            {"ParameterKey": "OrganizationId", "ParameterValue": org_id},
+            {"ParameterKey": "SynchronizationRoleArn", "ParameterValue": user_arn},
+        ]
+        if not exists:
+            _run_aws_cli(
+                [
+                    "cloudformation", "create-stack-set",
+                    "--stack-set-name", stackset_name,
+                    "--description", "EASM Microsoft Agent 365 Organization Read-Only Sync Role",
+                    "--template-body", f"file://{target_path.resolve()}",
+                    "--permission-model", "SERVICE_MANAGED",
+                    "--auto-deployment", "Enabled=true,RetainStacksOnAccountRemoval=false",
+                    "--capabilities", "CAPABILITY_NAMED_IAM",
+                    "--parameters", json.dumps(cfn_params),
+                ],
+                profile=profile,
+                region=deploy_region,
+            )
+            op = json.loads(
+                _run_aws_cli(
+                    [
+                        "cloudformation", "create-stack-instances",
+                        "--stack-set-name", stackset_name,
+                        "--deployment-targets", json.dumps({"OrganizationalUnitIds": target_ou_ids}),
+                        "--regions", deploy_region,
+                        "--operation-preferences", "FailureTolerancePercentage=100,MaxConcurrentPercentage=100",
+                        "--output", "json",
+                    ],
+                    profile=profile,
+                    region=deploy_region,
+                )
+            )
+        else:
+            op = json.loads(
+                _run_aws_cli(
+                    [
+                        "cloudformation", "update-stack-set",
+                        "--stack-set-name", stackset_name,
+                        "--template-body", f"file://{target_path.resolve()}",
+                        "--permission-model", "SERVICE_MANAGED",
+                        "--auto-deployment", "Enabled=true,RetainStacksOnAccountRemoval=false",
+                        "--capabilities", "CAPABILITY_NAMED_IAM",
+                        "--operation-preferences", "FailureTolerancePercentage=100,MaxConcurrentPercentage=100",
+                        "--parameters", json.dumps(cfn_params),
+                        "--output", "json",
+                    ],
+                    profile=profile,
+                    region=deploy_region,
+                )
+            )
+        result["stackset_name"] = stackset_name
+        result["stackset_ou_ids"] = target_ou_ids
+        result["stackset_operation_id"] = op.get("OperationId")
+    return result
+
+
 def validate_easm_stack_name(name: str, label: str = "stack") -> str:
     """Only allow cleanup of explicitly EASM-prefixed CloudFormation stacks or StackSets."""
     text = name.strip()
@@ -871,6 +1090,8 @@ def cleanup_aws_wif(
     *,
     apply: bool = False,
     stack_name: str = DEFAULT_KEYLESS_STACK_NAME,
+    stored_cred_stack_name: str = DEFAULT_STORED_CRED_STACK_NAME,
+    stored_cred_user_name: str = DEFAULT_STORED_CRED_USER_NAME,
     mgmt_target_stack_name: str = DEFAULT_ORG_TARGET_MGMT_STACK_NAME,
     stackset_name: str = DEFAULT_ORG_TARGET_STACKSET_NAME,
     profile: str | None = None,
@@ -878,9 +1099,11 @@ def cleanup_aws_wif(
     runner: Callable[..., str] = _run_aws_cli,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
-    """Plan or delete EASM Secretless (WIF) AWS CloudFormation StackSet and management stacks."""
+    """Plan or delete EASM AWS CloudFormation StackSet, stacks, and Stored Credential IAM user."""
     deploy_region = parse_aws_regions(region)[0]
     stack_name = validate_easm_stack_name(stack_name, "스택")
+    stored_cred_stack_name = validate_easm_stack_name(stored_cred_stack_name, "저장 자격 증명 스택")
+    stored_cred_user_name = validate_easm_stack_name(stored_cred_user_name, "IAM 사용자")
     mgmt_target_stack_name = validate_easm_stack_name(mgmt_target_stack_name, "관리 계정 대상 스택")
     stackset_name = validate_easm_stack_name(stackset_name, "StackSet")
 
@@ -955,10 +1178,35 @@ def cleanup_aws_wif(
 
     mgmt_target_info = inspect_stack(mgmt_target_stack_name)
     keyless_info = inspect_stack(stack_name)
+    stored_cred_stack_info = inspect_stack(stored_cred_stack_name)
+
+    # 3. Inspect standalone/CFN EASM Stored Credential IAM user (keys block CFN stack deletion if present)
+    stored_user_info: dict[str, Any] = {"name": stored_cred_user_name, "status": "already_absent", "access_keys": 0}
+    user_access_keys: list[str] = []
+    user_inline_policies: list[str] = []
+    try:
+        runner(["iam", "get-user", "--user-name", stored_cred_user_name, "--output", "json"], profile=profile, region=deploy_region)
+        keys_payload = json.loads(
+            runner(["iam", "list-access-keys", "--user-name", stored_cred_user_name, "--output", "json"], profile=profile, region=deploy_region)
+        )
+        user_access_keys = [str(k["AccessKeyId"]) for k in keys_payload.get("AccessKeyMetadata") or [] if k.get("AccessKeyId")]
+        pol_payload = json.loads(
+            runner(["iam", "list-user-policies", "--user-name", stored_cred_user_name, "--output", "json"], profile=profile, region=deploy_region)
+        )
+        user_inline_policies = [str(p) for p in pol_payload.get("PolicyNames") or []]
+        stored_user_info = {
+            "name": stored_cred_user_name,
+            "status": "ready_to_delete",
+            "access_keys": len(user_access_keys),
+            "inline_policies": len(user_inline_policies),
+        }
+    except RuntimeError as exc:
+        if not ("NoSuchEntity" in str(exc) or _is_cfn_missing_error(exc)):
+            raise
 
     found_count = sum(
         entry["status"] == "ready_to_delete"
-        for entry in (stackset_info, mgmt_target_info, keyless_info)
+        for entry in (stackset_info, mgmt_target_info, keyless_info, stored_cred_stack_info, stored_user_info)
     )
     summary: dict[str, Any] = {
         "mode": "apply" if apply else "plan",
@@ -969,6 +1217,8 @@ def cleanup_aws_wif(
         "stackset": stackset_info,
         "mgmt_target_stack": mgmt_target_info,
         "keyless_stack": keyless_info,
+        "stored_cred_stack": stored_cred_stack_info,
+        "stored_cred_user": stored_user_info,
     }
     if not apply:
         return summary
@@ -1007,7 +1257,17 @@ def cleanup_aws_wif(
         runner(["cloudformation", "delete-stack-set", "--stack-set-name", stackset_name], profile=profile, region=deploy_region)
         stackset_info["status"] = "deleted"
 
-    for info in (mgmt_target_info, keyless_info):
+    # Delete access keys before deleting Stored Credential stack or standalone IAM user
+    if stored_user_info["status"] == "ready_to_delete":
+        for key_id in user_access_keys:
+            runner(
+                ["iam", "delete-access-key", "--user-name", stored_cred_user_name, "--access-key-id", key_id],
+                profile=profile,
+                region=deploy_region,
+            )
+        stored_user_info["access_keys"] = 0
+
+    for info in (mgmt_target_info, keyless_info, stored_cred_stack_info):
         if info["status"] == "ready_to_delete":
             runner(["cloudformation", "delete-stack", "--stack-name", info["name"]], profile=profile, region=deploy_region)
             runner(
@@ -1016,6 +1276,19 @@ def cleanup_aws_wif(
                 region=deploy_region,
             )
             info["status"] = "deleted"
+
+    if stored_user_info["status"] == "ready_to_delete":
+        if stored_cred_stack_info["status"] == "deleted":
+            stored_user_info["status"] = "deleted_with_stack"
+        else:
+            for policy_name in user_inline_policies:
+                runner(
+                    ["iam", "delete-user-policy", "--user-name", stored_cred_user_name, "--policy-name", policy_name],
+                    profile=profile,
+                    region=deploy_region,
+                )
+            runner(["iam", "delete-user", "--user-name", stored_cred_user_name], profile=profile, region=deploy_region)
+            stored_user_info["status"] = "deleted"
 
     return summary
 
@@ -1156,6 +1429,23 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_aws.add_argument("--apply", action="store_true", help="Deploy EASM keyless stack (+ org target & StackSet) via AWS CLI")
 
+    p_aws_sc = sub.add_parser(
+        "aws-stored",
+        help="Generate (or apply) EASM AWS Organization Stored Credential IAM user + OrgTarget role/StackSet (supports Activity collection)",
+    )
+    p_aws_sc.add_argument("--user-name", default=DEFAULT_STORED_CRED_USER_NAME)
+    p_aws_sc.add_argument("--cross-account-role-name", default=DEFAULT_CROSS_ACCOUNT_ROLE_NAME)
+    p_aws_sc.add_argument("--no-observability", action="store_true")
+    p_aws_sc.add_argument("--out-dir", type=Path, default=Path(".easm-agent/wif-aws"))
+    p_aws_sc.add_argument("--user-stack-name", default=DEFAULT_STORED_CRED_STACK_NAME)
+    p_aws_sc.add_argument("--mgmt-target-stack-name", default=DEFAULT_ORG_TARGET_MGMT_STACK_NAME)
+    p_aws_sc.add_argument("--stackset-name", default=DEFAULT_ORG_TARGET_STACKSET_NAME)
+    p_aws_sc.add_argument("--ou-id", action="append", default=[])
+    p_aws_sc.add_argument("--skip-stackset", action="store_true")
+    p_aws_sc.add_argument("--profile", default=None)
+    p_aws_sc.add_argument("--region", default="ap-northeast-2")
+    p_aws_sc.add_argument("--apply", action="store_true")
+
     p_sf = sub.add_parser("snowflake", help="Generate EASM Snowflake Secretless WIF SQL for one or multiple accounts")
     p_sf.add_argument("--tenant-id", required=True, help="Microsoft Entra tenant ID (GUID)")
     p_sf.add_argument("--subject-id", required=True, help="Agent 365 service principal object ID (from M365 Admin Center)")
@@ -1237,6 +1527,56 @@ def main(argv: list[str] | None = None) -> int:
                 stack_name=args.stack_name,
                 mgmt_target_stack_name=args.mgmt_target_stack_name,
                 stackset_name=args.stackset_name,
+                profile=args.profile,
+                region=deploy_region,
+                ou_ids=args.ou_id or None,
+                deploy_stackset=not args.skip_stackset,
+            )
+            result["deploy_region"] = deploy_region
+            result["agent365_regions"] = regions
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.command == "aws-stored":
+        regions = parse_aws_regions(args.region)
+        deploy_region = regions[0]
+        args.out_dir.mkdir(parents=True, exist_ok=True)
+        user_tpl = build_aws_stored_cred_user_cfn(
+            user_name=args.user_name,
+            cross_account_role_name=args.cross_account_role_name,
+        )
+        user_path = args.out_dir / "easm-agent365-aws-stored-cred-user.json"
+        user_path.write_text(json.dumps(user_tpl, indent=2), encoding="utf-8")
+        print(f"Wrote EASM AWS Stored Credential IAM user template: {user_path}")
+        summary_path = args.out_dir / "easm-aws-wif-summary.json"
+        summary_path.write_text(
+            json.dumps(
+                {
+                    "auth_method": "stored_credential",
+                    "scope": "organization",
+                    "deploy_region": deploy_region,
+                    "agent365_regions": regions,
+                    "sync_user_name": args.user_name,
+                    "cross_account_role_name": args.cross_account_role_name,
+                    "user_stack_name": args.user_stack_name,
+                    "mgmt_target_stack_name": args.mgmt_target_stack_name,
+                    "stackset_name": args.stackset_name,
+                    "include_observability": not args.no_observability,
+                },
+                indent=2,
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        if args.apply:
+            result = apply_aws_stored_cred(
+                args.out_dir,
+                user_name=args.user_name,
+                cross_account_role_name=args.cross_account_role_name,
+                user_stack_name=args.user_stack_name,
+                mgmt_target_stack_name=args.mgmt_target_stack_name,
+                stackset_name=args.stackset_name,
+                include_observability=not args.no_observability,
                 profile=args.profile,
                 region=deploy_region,
                 ou_ids=args.ou_id or None,

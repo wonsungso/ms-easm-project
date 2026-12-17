@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.setup_connected_wif import (
+from scripts.setup_connected_platform import (
     AWS_OBSERVABILITY_DESCRIBE_ACTIONS,
     AWS_OBSERVABILITY_QUERY_ACTIONS,
     AWS_READONLY_ACTIONS,
@@ -166,15 +166,22 @@ def test_cli_generates_aws_org_and_multi_snowflake_artifacts(tmp_path: Path) -> 
 
 
 def test_cleanup_aws_wif_plans_without_mutations_and_deletes_in_dependency_order() -> None:
-    from scripts.setup_connected_wif import (
+    from scripts.setup_connected_platform import (
         DEFAULT_KEYLESS_STACK_NAME,
         DEFAULT_ORG_TARGET_MGMT_STACK_NAME,
         DEFAULT_ORG_TARGET_STACKSET_NAME,
+        DEFAULT_STORED_CRED_STACK_NAME,
+        build_aws_stored_cred_user_cfn,
         cleanup_aws_wif,
     )
 
+    user_tpl = build_aws_stored_cred_user_cfn()
+    user_stmts = user_tpl["Resources"]["OrgSyncUser"]["Properties"]["Policies"][0]["PolicyDocument"]["Statement"]
+    assert user_stmts[0]["Action"] == ["organizations:ListAccounts"]
+    assert user_stmts[1]["Action"] == ["sts:AssumeRole"]
+
     calls: list[list[str]] = []
-    state = {"instances": 2, "stackset": True, "mgmt": True, "keyless": True}
+    state = {"instances": 2, "stackset": True, "mgmt": True, "keyless": True, "stored_stack": True, "user_keys": ["AKIATEST123"]}
 
     def fake_runner(args: list[str], *, profile: str | None = None, region: str | None = None) -> str:
         calls.append(args)
@@ -204,7 +211,20 @@ def test_cleanup_aws_wif_plans_without_mutations_and_deletes_in_dependency_order
                         "Parameters": [{"ParameterKey": "CreateIdentityProvider", "ParameterValue": "Yes"}],
                     }]
                 })
+            if name == DEFAULT_STORED_CRED_STACK_NAME and state["stored_stack"]:
+                return json.dumps({"Stacks": [{"StackStatus": "CREATE_COMPLETE", "Parameters": []}]})
             raise RuntimeError(f"Stack with id {name} does not exist")
+        if args[:2] == ["iam", "get-user"]:
+            if not state["stored_stack"]:
+                raise RuntimeError("NoSuchEntity: user does not exist")
+            return json.dumps({"User": {"UserName": "EASM-Agent365-OrgSync-User"}})
+        if args[:2] == ["iam", "list-access-keys"]:
+            return json.dumps({"AccessKeyMetadata": [{"AccessKeyId": k} for k in state["user_keys"]]})
+        if args[:2] == ["iam", "list-user-policies"]:
+            return json.dumps({"PolicyNames": ["EASM-Agent365-OrgListAndAssume"]})
+        if args[:2] == ["iam", "delete-access-key"]:
+            state["user_keys"] = []
+            return ""
         if args[:2] == ["cloudformation", "delete-stack-instances"]:
             state["instances"] = 0
             return json.dumps({"OperationId": "op-123"})
@@ -219,14 +239,17 @@ def test_cleanup_aws_wif_plans_without_mutations_and_deletes_in_dependency_order
                 state["mgmt"] = False
             elif name == DEFAULT_KEYLESS_STACK_NAME:
                 state["keyless"] = False
+            elif name == DEFAULT_STORED_CRED_STACK_NAME:
+                state["stored_stack"] = False
             return ""
         if args[:2] == ["cloudformation", "wait"]:
             return ""
         raise AssertionError(args)
 
     plan = cleanup_aws_wif(apply=False, region="ap-northeast-2", runner=fake_runner, sleep_fn=lambda _: None)
-    assert plan["status"] == "planned" and plan["resources_found"] == 3
+    assert plan["status"] == "planned" and plan["resources_found"] == 5
     assert plan["stackset"]["instances"] == 2 and plan["keyless_stack"]["oidc_provider_managed_by_stack"] is True
+    assert plan["stored_cred_user"]["access_keys"] == 1
     assert not any("delete" in c[1] for c in calls if len(c) > 1)
 
     calls.clear()
@@ -235,15 +258,21 @@ def test_cleanup_aws_wif_plans_without_mutations_and_deletes_in_dependency_order
     assert applied["stackset"]["status"] == "deleted"
     assert applied["mgmt_target_stack"]["status"] == "deleted"
     assert applied["keyless_stack"]["status"] == "deleted"
+    assert applied["stored_cred_stack"]["status"] == "deleted"
+    assert applied["stored_cred_user"]["status"] == "deleted_with_stack"
     delete_sequence = [
-        (c[1], c[c.index("--stack-name") + 1] if "--stack-name" in c else DEFAULT_ORG_TARGET_STACKSET_NAME)
+        (c[1], c[c.index("--stack-name") + 1] if "--stack-name" in c else (
+            c[c.index("--user-name") + 1] if "--user-name" in c else DEFAULT_ORG_TARGET_STACKSET_NAME
+        ))
         for c in calls if len(c) > 1 and c[1].startswith("delete-")
     ]
     assert delete_sequence == [
         ("delete-stack-instances", DEFAULT_ORG_TARGET_STACKSET_NAME),
         ("delete-stack-set", DEFAULT_ORG_TARGET_STACKSET_NAME),
+        ("delete-access-key", "EASM-Agent365-OrgSync-User"),
         ("delete-stack", DEFAULT_ORG_TARGET_MGMT_STACK_NAME),
         ("delete-stack", DEFAULT_KEYLESS_STACK_NAME),
+        ("delete-stack", DEFAULT_STORED_CRED_STACK_NAME),
     ]
 
     # Non-EASM stack names are strictly rejected before any AWS call
@@ -252,7 +281,10 @@ def test_cleanup_aws_wif_plans_without_mutations_and_deletes_in_dependency_order
 
 
 def test_snowflake_cleanup_sql_and_manifest_generation(tmp_path: Path) -> None:
-    from scripts.setup_connected_wif import build_snowflake_cleanup_sql, prepare_snowflake_cleanup
+    from scripts.setup_connected_platform import (
+        build_snowflake_cleanup_sql,
+        prepare_snowflake_cleanup,
+    )
 
     sql = build_snowflake_cleanup_sql(account="org-prod", policy_database="AI_DB", policy_schema="AGENTS")
     assert "USE ROLE ACCOUNTADMIN;" in sql

@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 
 if __package__:
     from .setup_account import GRAPH_APP_ID, AzureCLI, role_spec, verify_custom_role
-    from .setup_connected_wif import (
+    from .setup_connected_platform import (
         DEFAULT_KEYLESS_STACK_NAME,
         DEFAULT_ORG_TARGET_MGMT_STACK_NAME,
         DEFAULT_ORG_TARGET_STACKSET_NAME,
@@ -29,7 +29,7 @@ if __package__:
     )
 else:
     from setup_account import GRAPH_APP_ID, AzureCLI, role_spec, verify_custom_role
-    from setup_connected_wif import (
+    from setup_connected_platform import (
         DEFAULT_KEYLESS_STACK_NAME,
         DEFAULT_ORG_TARGET_MGMT_STACK_NAME,
         DEFAULT_ORG_TARGET_STACKSET_NAME,

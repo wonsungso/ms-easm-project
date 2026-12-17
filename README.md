@@ -35,33 +35,67 @@ EASM(Enterprise Agent Service Management) 진단-수집 시스템은 **Agent 구
 <summary><a id="step-1"></a><b><span style="font-size: 1.25em;">Step 1. <span style="background-color: #dcffe4; color: #24292f;">[고객사 담당자]</span> <span style="background-color: #d6f5f2; color: #24292f;">[M365 Admin Center]</span> - Agent 365 Connected platforms</span></b></summary>
 
 - **적용 대상:** Amazon Bedrock 또는 Snowflake Cortex 사용 시에만 진행합니다.
-- **인증 방식:** 키 없는 **워크로드 ID 페더레이션(Secretless)** 으로 연동합니다.
+- **인증 방식:**
+  - **Amazon Bedrock:** 30일 활동(Activity/Observability) 수집을 위해 **저장된 자격 증명(Stored credential)** 을 기본으로 사용합니다.
+  - **Snowflake Cortex:** 전체 계정 연동과 키 없는 인증을 위해 **워크로드 ID 페더레이션(WIF / Secretless)** 을 기본으로 사용합니다.
 
-### ① 공통 사전 값 복사 및 스크립트 다운로드 (1회)
+### ① 단독 스크립트 다운로드 (1회)
 
-- [Agent 365 연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → **연결 추가 → 플랫폼**에서 `Amazon Bedrock` 또는 `Snowflake AI`를 선택합니다.
-- 상단 입력 항목(연결 대상·지역·계정 등)은 아직 비워 두고 **워크로드 ID 페더레이션(권장)** 아래 섹션을 펼칩니다.
-  - **Amazon Bedrock:** **템플릿 없이 AWS 설정** → `ID 공급자 URL` · `주체(sub)` 복사
-  - **Snowflake AI:** **서비스 사용자가 신뢰하는 값** → `발급자` · `제목` 복사
-- 두 값은 테넌트 공통이므로 한 번만 복사해 AWS·Snowflake 모두에 사용합니다(`--tenant-id`는 URL 전체 또는 GUID 자동 인식).
-
-![Agent 365 워크로드 ID 페더레이션 공통 테넌트 ID 및 주체 ID 복사 예시 (Bedrock 화면, Snowflake는 서비스 사용자가 신뢰하는 값)](docs/portal/imgs/wif-a365-identity.png)
-
-- 터미널(AWS CLI 또는 로컬 Bash)에서 단독 스크립트를 다운로드합니다.
+- 터미널(AWS CLI 또는 로컬 Bash)에서 스크립트를 다운로드합니다.
 
 ```bash
-curl -fL https://raw.githubusercontent.com/wonsungso/ms-easm-project/main/scripts/setup_connected_wif.py -o setup_connected_wif.py
+curl -fL https://raw.githubusercontent.com/wonsungso/ms-easm-project/main/scripts/setup_connected_platform.py -o setup_connected_platform.py
 ```
 
-### ② Amazon Bedrock - AWS Organization 일괄 연동 (Observability 포함)
+### ② Amazon Bedrock - AWS Organization 일괄 연동 (Stored credential 기본 · Observability 포함)
 
 - AWS Organizations **관리 계정**으로 AWS CLI 로그인 후 명령을 1회 실행합니다.
-  - 관리 계정: Entra OIDC, `EASM-Agent365-KeylessSync-Role`
-  - 조직 전체: StackSet `EASM-Agent365-OrgSync-Role`
+  - 관리 계정: 최소 권한 읽기 전용 IAM 사용자 `EASM-Agent365-OrgSync-User`(`organizations:ListAccounts` + `sts:AssumeRole`만 허용)
+  - 조직 전체: `EASM-Agent365-OrgSync-Role` (관리 계정 스택 + StackSet, Bedrock·AgentCore·CloudWatch Logs Insights 읽기 전용)
   - `--region`에 에이전트 배포 리전을 쉼표로 나열합니다(첫 리전에 전역 IAM 스택 1회 배포).
 
 ```bash
-python3 setup_connected_wif.py aws \
+python3 setup_connected_platform.py aws-stored \
+  --region "ap-northeast-2,ap-northeast-1" \
+  --apply
+```
+
+- 배포 완료 후 관리 계정에서 액세스 키를 발급합니다.
+  - 비밀 키는 M365 연결 폼에만 직접 입력하고 파일·채팅·저장소에 보관하지 않습니다(종료 시 `cleanup-apply`로 자동 삭제).
+
+```bash
+aws iam create-access-key --user-name EASM-Agent365-OrgSync-User
+```
+
+- [연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → **연결 추가 → 플랫폼 → Amazon Bedrock**에서 아래 값을 입력하고 **다음**을 누릅니다.
+  - **연결 대상:** `전체 조직` / **계정 간 역할 이름:** `EASM-Agent365-OrgSync-Role`
+  - **지역:** 에이전트 배포 리전 전체 선택 (예: Seoul, Tokyo)
+  - **제외된 계정:** 미사용·중지 계정 ID (공백 없이 쉼표 구분)
+  - **로그인 방법:** `저장된 자격 증명` → 발급한 **액세스 키 ID** · **비밀 액세스 키** 입력
+
+![Agent 365 Amazon Bedrock 전체 조직 저장된 자격 증명 설정 화면](docs/portal/imgs/wif-aws-stored-access.png)
+
+- **구성**에서 연결 이름(`EASM-AWS-Org-StoredCred`)과 **`에이전트 관측 가능성 데이터 수집`** 체크를 확인한 뒤 **다음 → 연결**합니다.
+  - 동기화가 `Succeeded`가 되면 CloudWatch `aws/spans` 및 AgentCore 로그가 레지스트리의 **총 세션 수**·**마지막 사용**에 반영됩니다.
+  - `활성` 탭 시계열 차트는 별도 리포트 배치 집계 후 표시됩니다.
+
+![Agent 365 구성 단계의 에이전트 관측 가능성 데이터 수집 활성화](docs/portal/imgs/wif-aws-observability.png)
+
+![Agent 365 Amazon Bedrock 전체 조직 저장된 자격 증명 동기화 완료](docs/portal/imgs/wif-aws-stored-org.png)
+
+<details>
+<summary>참고 - AWS Bedrock 워크로드 ID 페더레이션(WIF / Secretless) 연동 방법 (키 없음 · 현재 Activity 수집 미지원)</summary>
+
+> **참고:** 현재 Agent 365(preview)는 Bedrock WIF 연결의 활동 수집을 미지원합니다([공식 안내](https://learn.microsoft.com/en-us/microsoft-agent-365/admin/connected-platforms-amazon-bedrock)). 키 없는 인벤토리 동기화만 필요할 때 사용합니다.
+
+- [연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → **연결 추가 → Amazon Bedrock**에서 **워크로드 ID 페더레이션(권장) → 템플릿 없이 AWS 설정**을 펼쳐 `ID 공급자 URL`·`주체(sub)`를 복사합니다.
+- AWS Organizations **관리 계정**에서 WIF 스택과 StackSet을 배포합니다.
+  - `EASM-Agent365-Bedrock-Keyless` (`CREATE_COMPLETE`)
+  - `EASM-Agent365-Bedrock-OrgTarget-Mgmt` (`CREATE_COMPLETE`)
+  - StackSet `EASM-Agent365-Bedrock-OrgTarget` (`SUCCEEDED`)
+
+```bash
+python3 setup_connected_platform.py aws \
   --tenant-id "<테넌트 ID>" \
   --subject-id "<주체(sub) ID>" \
   --scope organization \
@@ -69,35 +103,31 @@ python3 setup_connected_wif.py aws \
   --apply
 ```
 
-- AWS 관리 계정의 CloudFormation 콘솔에서 아래 스택이 배포 완료되었는지 확인합니다.
-  - `EASM-Agent365-Bedrock-Keyless` (`CREATE_COMPLETE`)
-  - `EASM-Agent365-Bedrock-OrgTarget-Mgmt` (`CREATE_COMPLETE`)
-  - StackSet `EASM-Agent365-Bedrock-OrgTarget` (`SUCCEEDED`)
-
 ![AWS CloudFormation EASM Secretless 스택 배포 완료](docs/portal/imgs/wif-aws-cfn.png)
 
-- [연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → **연결 추가 → Amazon Bedrock**에서 아래 값을 입력하고 **다음**을 누릅니다.
-  - **연결 대상:** `전체 조직` / **계정 간 역할:** `EASM-Agent365-OrgSync-Role`
-  - **지역:** 에이전트 배포 리전 전체 선택 (예: Seoul, Tokyo)
+- M365 **액세스** 단계에서 아래 값을 입력하고 **다음 → 구성(`EASM-AWS-Org-Secretless`) → 연결**합니다.
+  - **연결 대상:** `전체 조직` / **계정 간 역할:** `EASM-Agent365-OrgSync-Role` / **지역:** 배포 리전 전체 선택
   - **인증:** `워크로드 ID 페더레이션(권장)`
   - **관리 계정 ID:** `<12자리 AWS 관리 계정 ID>` (예: `123456789012`) / **수임 역할:** `EASM-Agent365-KeylessSync-Role`
 
 ![Agent 365 Amazon Bedrock 전체 조직 액세스 및 워크로드 ID 페더레이션 설정](docs/portal/imgs/wif-aws-access.png)
 
-- **구성**에서 연결 이름(`EASM-AWS-Org-Secretless`)을 입력합니다.
-- **`에이전트 관측 가능성 데이터 수집`** 을 체크한 뒤 **다음 → 연결**합니다.
-
-![Agent 365 구성 단계의 에이전트 관측 가능성 데이터 수집 활성화](docs/portal/imgs/wif-aws-observability.png)
-
 ![Agent 365 Amazon Bedrock 전체 조직 WIF 및 Observability 연동 완료](docs/portal/imgs/wif-aws-org.png)
 
-### ③ Snowflake Cortex - Multi-Account 연동 (계정 전체)
+</details>
+
+### ③ Snowflake Cortex - Multi-Account 연동 (WIF / Secretless · 계정 전체)
+
+- [연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → **연결 추가 → 플랫폼 → Snowflake AI**를 엽니다.
+  - **워크로드 ID 페더레이션(권장) → 서비스 사용자가 신뢰하는 값**에서 `발급자`(`--tenant-id`)·`제목`(`--subject-id`)을 복사합니다(URL 전체 또는 GUID 자동 인식).
+
+![Agent 365 워크로드 ID 페더레이션 공통 테넌트 ID 및 주체 ID 복사 예시 (Bedrock 화면, Snowflake는 서비스 사용자가 신뢰하는 값)](docs/portal/imgs/wif-a365-identity.png)
 
 - 아래 명령으로 계정별 SQL(`.sql`)과 요약 매니페스트가 자동 생성됩니다.
   - **`--warehouse` 확인:** Snowsight 좌측 **Manage → Compute → Warehouses**의 `Name` 열 확인 (예: `COMPUTE_WH`, 생략 시 기본값 `COMPUTE_WH`)
 
 ```bash
-python3 setup_connected_wif.py snowflake \
+python3 setup_connected_platform.py snowflake \
   --tenant-id "<테넌트 ID>" \
   --subject-id "<주체(sub) ID>" \
   --account "<조직-계정1>" --account "<조직-계정2>" \
@@ -112,7 +142,7 @@ python3 setup_connected_wif.py snowflake \
 - [연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → **연결 추가 → Snowflake AI**에서 계정별로 연결을 추가합니다.
   - **계정 식별자:** `<조직-계정>` / **DB·스키마:** 공란(계정 전체)
   - **인증:** `워크로드 ID 페더레이션(권장)` → **다음 → 연결**
-  - 기존 키 연결은 **편집 → 로그인 편집**으로 무중단 전환합니다.
+  - 기존 RSA 키 연결이 있으면 삭제 후 WIF 연결로 재생성합니다.
 
 ![Snowflake AI 전체 계정 및 워크로드 ID 페더레이션(Secretless) 설정 화면](docs/portal/imgs/wif-snowflake.png)
 
@@ -128,8 +158,8 @@ python3 setup_connected_wif.py snowflake \
 - **단일 AWS 계정:** `--scope organization` 대신 `--scope single` 사용 (`--no-observability`로 관측 제외 가능).
 - **AWS SCP 리전 제한:** IAM 역할은 글로벌 리소스이므로 SCP 허용 리전으로 `--region` 지정 후 미사용 계정은 `제외된 계정`에 입력합니다.
 - **Snowflake JSON 파일:** 계정별 웨어하우스가 다르면 `--accounts-file` JSON으로 일괄 생성합니다.
-- **생성 리소스:** AWS `EASM-Agent365-*` 스택·StackSet·역할 / Snowflake `EASM_AGENT365_ROLE`, `AGENT365_SERVICE`(커넥터 고정명).
-- 상세 옵션·문제 해결·Legacy 인증은 [API 참고 - 이기종 Agent](docs/api-notes.md#이기종-agent)를 참조하세요.
+- **생성 리소스:** AWS `EASM-Agent365-*` 스택·StackSet·역할·사용자 / Snowflake `EASM_AGENT365_ROLE`, `AGENT365_SERVICE`(커넥터 고정명).
+- 상세 옵션·문제 해결은 [API 참고 - 이기종 Agent](docs/api-notes.md#이기종-agent)를 참조하세요.
 
 ![AWS CloudFormation StackSet 조직 멤버 계정 배포 완료](docs/portal/imgs/wif-aws-stackset.png)
 
@@ -398,7 +428,7 @@ bash setup.sh cleanup-apply
 - **포털·Snowsight 후속 정리:**
   - **M365:** 동기화가 불필요하면 [연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform)에서 `EASM-*` 연결 삭제
   - **Snowflake:** 생성된 정리 SQL을 각 계정 Snowsight(`ACCOUNTADMIN`)에서 실행
-  - **AWS 단독 정리:** `python3 setup_connected_wif.py cleanup-aws --region <리전> --apply`
+  - **AWS 단독 정리:** `python3 setup_connected_platform.py cleanup-aws --region <리전> --apply`
 - **인증·결과 폐기:** 고객은 ZIP·인증서·임시 PIM 종료 / MS는 개인키·`certificate-path`·보관 기간 경과 결과 삭제
 
 </details>
