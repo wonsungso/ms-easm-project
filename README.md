@@ -3,8 +3,9 @@
 EASM(Enterprise Agent Service Management) 진단-수집 시스템은 **Agent 구성·기록을 읽기 전용으로 수집**해 Excel·PPT·JSON을 만듭니다. 
 진단 앱은 쓰기·삭제·비밀 조회를 하지 않습니다.
 
-> **사전 필요 권한:** Agent 365 Connected Platforms 등록(Step 1) 및 진단 앱·읽기 권한 설정(Step 3~4)을 위해 **Privileged Role Administrator** 또는 **Global Administrator** 권한을 가진 사용자가 필요합니다
-> (이기종 연동 시 AWS 관리 계정 / Snowflake `ACCOUNTADMIN` 권한 별도 필요).
+> **사전 필요 권한**
+> - **M365 · Azure:** Step 1(연결된 플랫폼 등록)·Step 3~4(진단 앱·권한 설정)는 **Privileged Role Administrator** 또는 **Global Administrator** 권한이 필요합니다.
+> - **이기종 연동:** AWS Organizations 관리 계정 / Snowflake `ACCOUNTADMIN` 권한이 별도로 필요합니다.
 
 - [항목별 수동 확인 가이드](docs/checklist.md): 41개 항목의 평가 기준, 수동 확인 절차, Bedrock·Snowflake 등 포털 스크린샷
 - [API 참고](docs/api-notes.md): API·권한·평가 기준·이기종 문제 해결
@@ -30,9 +31,8 @@ EASM(Enterprise Agent Service Management) 진단-수집 시스템은 **Agent 구
 5. **MS · Codespaces 및 Excel:** 수집, 인터뷰 점수 입력, PPT 확정
 6. **고객/MS:** 결과 검토, 권한·키·데이터 정리
 
-<a id="step-1"></a>
-
-## Step 1. <span style="background-color: #dcffe4; color: #24292f;">[고객사 담당자]</span> <span style="background-color: #d6f5f2; color: #24292f;">[M365 Admin Center]</span> - Agent 365 Connected platforms
+<details>
+<summary><a id="step-1"></a><b><span style="font-size: 1.25em;">Step 1. <span style="background-color: #dcffe4; color: #24292f;">[고객사 담당자]</span> <span style="background-color: #d6f5f2; color: #24292f;">[M365 Admin Center]</span> - Agent 365 Connected platforms</span></b></summary>
 
 - **적용 대상:** Amazon Bedrock 또는 Snowflake Cortex 사용 시에만 진행합니다.
 - **인증 방식:** 키 없는 **워크로드 ID 페더레이션(Secretless)** 으로 연동합니다.
@@ -135,7 +135,10 @@ python3 setup_connected_wif.py snowflake \
 
 </details>
 
-## Step 2. <span style="background-color: #fff5b1; color: #24292f;">[MS EASM 관리자]</span> <span style="background-color: #ddf4ff; color: #24292f;">[Codespaces]</span> - 환경·인증서 준비
+</details>
+
+<details>
+<summary><b><span style="font-size: 1.25em;">Step 2. <span style="background-color: #fff5b1; color: #24292f;">[MS EASM 관리자]</span> <span style="background-color: #ddf4ff; color: #24292f;">[Codespaces]</span> - 환경·인증서 준비</span></b></summary>
 
 - **Codespaces:** 저장소 **Code → Codespaces → Create codespace**를 엽니다.
 - **인증서 생성:** 아래 명령을 실행하고 개인키 암호를 안전하게 보관합니다.
@@ -160,7 +163,10 @@ cd "$cert_dir"
 - **고객 전달:** [**customer-setup.zip**](docs/downloads/customer-setup.zip)과 `public-cert.pem`을 전달합니다.
   - [ZIP 직접 다운로드](https://raw.githubusercontent.com/wonsungso/ms-easm-project/main/docs/downloads/customer-setup.zip)
 
-## Step 3. <span style="background-color: #dcffe4; color: #24292f;">[고객사 담당자]</span> <span style="background-color: #ffe8d6; color: #24292f;">[고객 VM]</span> - 진단 앱 등록
+</details>
+
+<details>
+<summary><b><span style="font-size: 1.25em;">Step 3. <span style="background-color: #dcffe4; color: #24292f;">[고객사 담당자]</span> <span style="background-color: #ffe8d6; color: #24292f;">[고객 VM]</span> - 진단 앱 등록</span></b></summary>
 
 - **앱 등록:** [Azure Portal](https://portal.azure.com) → **Microsoft Entra ID → 앱 등록 → 새 등록**
   - 이름: `easmagent-diagnostic` / 계정 유형: **Single tenant**
@@ -177,7 +183,10 @@ cd "$cert_dir"
 
 - **MS 전달:** Tenant ID, Client ID, 승인 구독 ID 목록을 전달합니다.
 
-## Step 4. <span style="background-color: #dcffe4; color: #24292f;">[고객사 담당자]</span> <span style="background-color: #ffe8d6; color: #24292f;">[고객 VM]</span> - 읽기 권한 설정
+</details>
+
+<details>
+<summary><b><span style="font-size: 1.25em;">Step 4. <span style="background-color: #dcffe4; color: #24292f;">[고객사 담당자]</span> <span style="background-color: #ffe8d6; color: #24292f;">[고객 VM]</span> - 읽기 권한 설정</span></b></summary>
 
 - **사전 준비:** Python 3.11+·Azure CLI·Bash 환경에서 PIM 관리자 권한을 활성화합니다.
   - 필요 권한: **Privileged Role Administrator** 또는 **Global Administrator**
@@ -287,9 +296,10 @@ bash setup.sh apply --agent365-reader
 
 </details>
 
-<a id="step-5"></a>
+</details>
 
-## Step 5. <span style="background-color: #fff5b1; color: #24292f;">[MS EASM 관리자]</span> <span style="background-color: #ddf4ff; color: #24292f;">[Codespaces]</span> - 수집·보고서 확정
+<details>
+<summary><a id="step-5"></a><b><span style="font-size: 1.25em;">Step 5. <span style="background-color: #fff5b1; color: #24292f;">[MS EASM 관리자]</span> <span style="background-color: #ddf4ff; color: #24292f;">[Codespaces]</span> - 수집·보고서 확정</span></b></summary>
 
 ### ① 자동 수집 실행
 
@@ -348,15 +358,22 @@ easm-agent deck --output-dir output --customer "<고객사명>"
 <details>
 <summary>참고 - 통합 수집 동작 · 위임 인증 · 점수 보정 규칙</summary>
 
-- **자동 수행 범위:** 승인된 관리자 로그인(Global Reader·AI Reader·Power Platform 읽기)으로 Copilot 인벤토리·평가·환경·DLP·조건부 접근을 읽고, 진단 SP(인증서)로 Foundry·Entra·Agent 365·비용·로그·보안을 읽기 전용 수집합니다. 진단 SP에는 관리자 역할을 부여하지 않습니다.
-- **실행·종료 코드:** `--require-complete`는 두 읽기 앱·위임 API를 사전 검증하고 월별 Azure 비용을 포함합니다. 종료 코드 `0` 정상, `2` 부분 수집·판정 보류(`NOT_CHECKED`는 대상 없음). 미완료 기록은 `.easm-agent/collection`에 남고 이전 보고서는 보존됩니다.
-- **위임 인증·옵션:** 조건부 접근(`AgentIdentity.Read.All`·`Policy.Read.All`)과 Copilot 평가(`CopilotStudio.MakerOperations.Read`)는 `.easm-agent/report-reader.json`·`.easm-agent/copilot-evaluation-reader.json`에 저장해 재사용합니다. 세부 옵션은 [API 참고](docs/api-notes.md#관리자-읽기-내보내기)를 따릅니다.
-- **PPTX 및 채점 규칙:** [템플릿](docs/assessment-report-template.pptx)과 [PPTX 작성 지침](docs/pptx-skill.md)에 따라 생성하며 LLM을 호출하지 않습니다. 문서 증적 없으면 최대 2점, 시스템 증적 없으면 최대 3점이며, 프로세스 점수가 실측보다 **1.5점 이상 높고 단계 신뢰도가 보통 이상**이면 실측 + 1.0으로 보정합니다.
-- **수동 입력 보존:** `--interview-workbook "<수정한 Excel>"`로 재생성하면 수동 점수·`△`를 보존하고 API 값은 바꾸지 않습니다. 플랫폼별 확인 절차는 `2_SE 원천데이터` I열과 [점검 가이드](docs/checklist.md)를 확인합니다.
+- **자동 수집 역할 분리:** 진단 SP에는 관리자 역할을 부여하지 않습니다.
+  - **관리자 위임 로그인:** Copilot 인벤토리·평가, Power Platform 환경·DLP, 조건부 접근 읽기
+  - **진단 SP (인증서):** Foundry, Entra, Agent 365, 비용·로그·보안 읽기
+- **실행·종료 코드:** `--require-complete`는 위임 API 사전 검증과 월별 Azure 비용을 포함합니다.
+  - `0` 정상 / `2` 부분 수집·판정 보류(`NOT_CHECKED`는 대상 없음). 미완료 시 `.easm-agent/collection`에 기록하고 이전 보고서를 유지합니다.
+- **위임 앱 재사용:** 조건부 접근·Copilot 평가 앱 설정은 `.easm-agent/report-reader.json`과 `copilot-evaluation-reader.json`에 저장됩니다([API 참고](docs/api-notes.md#관리자-읽기-내보내기)).
+- **PPTX · 채점 규칙:** [템플릿](docs/assessment-report-template.pptx)과 [PPTX 작성 지침](docs/pptx-skill.md)을 따르며 LLM을 호출하지 않습니다.
+  - 문서 증적 없음 최대 2점, 시스템 증적 없음 최대 3점. 프로세스 점수가 실측보다 **1.5점+ 높고 신뢰도 보통 이상**이면 실측 + 1.0으로 보정합니다.
+- **수동 입력 보존:** `--interview-workbook "<수정한 Excel>"` 사용 시 수동 점수·`△`를 유지합니다. 확인 절차는 `2_SE 원천데이터` I열과 [점검 가이드](docs/checklist.md)를 보세요.
 
 </details>
 
-## Step 6. <span style="background-color: #e5dcf7; color: #24292f;">[고객/MS 공동]</span> <span style="background-color: #ddf4ff; color: #24292f;">[Codespaces]</span> / <span style="background-color: #ffe8d6; color: #24292f;">[고객 VM]</span> - 결과 검토·정리
+</details>
+
+<details>
+<summary><b><span style="font-size: 1.25em;">Step 6. <span style="background-color: #e5dcf7; color: #24292f;">[고객/MS 공동]</span> <span style="background-color: #ddf4ff; color: #24292f;">[Codespaces]</span> / <span style="background-color: #ffe8d6; color: #24292f;">[고객 VM]</span> - 결과 검토·정리</span></b></summary>
 
 ### ① 결과 검토
 
@@ -366,9 +383,10 @@ easm-agent deck --output-dir output --customer "<고객사명>"
 
 ### ② 종료 후 정리
 
-- **고객 VM:** `setup.json` 기준으로 Azure·Entra·연동 리소스를 일괄 조회 후 삭제합니다.
-  - **자동 삭제:** 진단 앱·SP·승인 구독 IAM 역할·미사용 Foundry 역할, Entra 위임 읽기 앱(`EASM Report Evidence Reader`, `EASM-Copilot-Evaluation-Reader`), AWS 관리 계정 로그인 시 EASM CloudFormation 스택·StackSet (`--aws-region <리전>` 지정 가능, `--skip-aws`로 제외 가능)
-  - **자동 생성:** Snowflake 정리 SQL (`snowflake-cleanup/easm-agent365-snowflake-cleanup*.sql`)
+- **고객 VM:** `setup.json` 기준으로 EASM 진단·연동 리소스를 일괄 정리합니다.
+  - **Azure · Entra 자동 삭제:** 진단 앱·SP, 승인 구독 IAM 역할, 미사용 Foundry 역할, Entra 위임 읽기 앱 2종
+  - **AWS 자동 삭제:** 관리 계정 로그인 시 EASM CloudFormation 스택·StackSet (`--aws-region`, `--skip-aws` 지원)
+  - **Snowflake SQL 생성:** `snowflake-cleanup/easm-agent365-snowflake-cleanup*.sql`
 
 ```bash
 bash setup.sh cleanup-plan
@@ -377,8 +395,13 @@ bash setup.sh cleanup-apply
 
 - **IAM·Entra 확인:** 승인 구독 IAM 역할을 먼저 회수하고 잔여 앱·SP·동의를 확인합니다.
   - Foundry 역할은 다른 활성·적격 할당이 없을 때만 삭제합니다.
-- **포털·Snowsight 확인:** 지속 동기화가 불필요하면 [연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform)에서 `EASM-*` 연결을 삭제하고, Snowflake는 생성된 정리 SQL을 각 계정 Snowsight(`ACCOUNTADMIN`)에서 실행합니다(AWS만 별도 정리 시 `python3 setup_connected_wif.py cleanup-aws --region <리전> --apply`).
-- **인증·결과 정리:** 고객은 ZIP·인증서·임시 PIM 종료 / MS는 개인키·`certificate-path`·보관 기간 경과 결과 폐기
+- **포털·Snowsight 후속 정리:**
+  - **M365:** 동기화가 불필요하면 [연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform)에서 `EASM-*` 연결 삭제
+  - **Snowflake:** 생성된 정리 SQL을 각 계정 Snowsight(`ACCOUNTADMIN`)에서 실행
+  - **AWS 단독 정리:** `python3 setup_connected_wif.py cleanup-aws --region <리전> --apply`
+- **인증·결과 폐기:** 고객은 ZIP·인증서·임시 PIM 종료 / MS는 개인키·`certificate-path`·보관 기간 경과 결과 삭제
+
+</details>
 
 ## 점검 항목 (System Evidence 41개)
 

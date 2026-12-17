@@ -159,7 +159,7 @@ def test_screenshot_notes_match_the_documented_example() -> None:
     assert "`easmagent-diagnostic`" in readme
     assert "**[" not in readme
     assert "docs/imgs/12-entra-consent.png" in readme
-    step3 = readme.split("## Step 4.", 1)[1].split("## Step 5.", 1)[0]
+    step3 = readme.split("Step 4.", 1)[1].split("Step 5.", 1)[0]
     for image in ("10-reader-role.png", "17-foundry-reader.png", "12-entra-consent.png"):
         assert f"(docs/imgs/{image})" in step3
     assert "[**customer-setup.zip**](docs/downloads/customer-setup.zip)" in step3
@@ -171,7 +171,7 @@ def test_screenshot_notes_match_the_documented_example() -> None:
 
 def test_setup_success_example_masks_identifiers_and_covers_all_grants() -> None:
     readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
-    example = readme.split("## Step 4.", 1)[1].split("## Step 5.", 1)[0]
+    example = readme.split("Step 4.", 1)[1].split("Step 5.", 1)[0]
     assert not re.search(r"\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", example, re.I)
     assert "(docs/imgs/20-customer-setup-success.png)" in example
     assert "```text" not in example
@@ -186,7 +186,7 @@ def test_setup_success_example_masks_identifiers_and_covers_all_grants() -> None
 
 def test_ms_collection_step_uses_unified_script_without_manual_exports() -> None:
     readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
-    step4 = readme.split("## Step 5.", 1)[1].split("## Step 6.", 1)[0]
+    step4 = readme.split("Step 5.", 1)[1].split("Step 6.", 1)[0]
     assert "저장소 루트" in step4
     assert "Step 2에서 사용한 동일 Codespaces 터미널" in step4
     assert "python3 -m scripts.collect_assessment" in step4
@@ -202,7 +202,7 @@ def test_ms_collection_step_uses_unified_script_without_manual_exports() -> None
 def test_cleanup_commands_and_masked_reference_screenshot_are_preserved() -> None:
     root = Path(__file__).parents[1]
     readme = (root / "README.md").read_text(encoding="utf-8")
-    step5 = readme.split("## Step 6.", 1)[1].split("## 점검 항목", 1)[0]
+    step5 = readme.split("Step 6.", 1)[1].split("## 점검 항목", 1)[0]
     for text in ("IAM", "먼저 회수", "다른 활성·적격 할당", "certificate-path", "임시 PIM", "보관 기간"):
         assert text in step5
     assert "bash setup.sh cleanup-plan" in step5 and "bash setup.sh cleanup-apply" in step5
