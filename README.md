@@ -34,13 +34,15 @@ EASM(Enterprise Agent Service Management) 진단-수집 시스템은 **Agent 구
 - **적용 대상:** Amazon Bedrock 또는 Snowflake Cortex 사용 시에만 진행합니다.
 - **인증 방식:** 키 없는 **워크로드 ID 페더레이션(Secretless)** 으로 연동합니다.
 
-### ① 사전 값 복사 및 스크립트 다운로드 (1회)
+### ① 공통 사전 값 복사 및 스크립트 다운로드 (1회)
 
-- [Agent 365 연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → **연결 추가 → 플랫폼**에서 대상 플랫폼을 선택합니다.
-- **연결 대상·지역·제외된 계정**은 아직 입력하지 않고 아래 **워크로드 ID 페더레이션(권장)** → **템플릿 없이 AWS 설정**을 펼칩니다.
-- **ID 공급자 URL**(`https://sts.windows.net/<테넌트 ID>/`)과 **주체(sub)** 를 복사합니다(`--tenant-id`에 URL 전체 또는 GUID만 입력 가능).
+- [Agent 365 연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → **연결 추가 → 플랫폼**에서 `Amazon Bedrock` 또는 `Snowflake AI`를 선택합니다.
+- 상단 입력 항목(연결 대상·지역·계정 등)은 아직 비워 두고 **워크로드 ID 페더레이션(권장)** 아래 섹션을 펼칩니다.
+  - **Amazon Bedrock:** **템플릿 없이 AWS 설정** → `ID 공급자 URL` · `주체(sub)` 복사
+  - **Snowflake AI:** **서비스 사용자가 신뢰하는 값** → `발급자` · `제목` 복사
+- 두 값은 테넌트 공통이므로 한 번만 복사해 AWS·Snowflake 모두에 사용합니다(`--tenant-id`는 URL 전체 또는 GUID 자동 인식).
 
-![Agent 365 워크로드 ID 페더레이션 테넌트 ID 및 주체 ID 복사 위치](docs/portal/imgs/wif-a365-identity.png)
+![Agent 365 워크로드 ID 페더레이션 공통 테넌트 ID 및 주체 ID 복사 예시 (Bedrock 화면, Snowflake는 서비스 사용자가 신뢰하는 값)](docs/portal/imgs/wif-a365-identity.png)
 
 - 터미널(AWS CLI 또는 로컬 Bash)에서 단독 스크립트를 다운로드합니다.
 
