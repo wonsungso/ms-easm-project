@@ -1773,7 +1773,9 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
         statuses = [record for record in observed_records if record.platform == origin]
         if copilot_complete:
             put("1a_플랫폼 기준", f"G{row}", sum(bool(agent.agent_id) for agent in records))
-            put("1a_플랫폼 기준", f"O{row}", entra_counts[row])
+            put("1a_플랫폼 기준", f"O{row}", (
+                entra_counts[row] if origin != "agent_builder" or entra_counts[row] else "미제공"
+            ))
             put("1a_플랫폼 기준", f"P{row}", sum(record.lifecycle_confirmed is True for record in statuses))
             put("1a_플랫폼 기준", f"Q{row}", sum(record.lifecycle_confirmed is not True for record in statuses))
     put("1a_플랫폼 기준", "E7", "Foundry Agent·Entra 읽기")
@@ -1798,6 +1800,8 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
         cells = f"O{start}:O{end}"
         if row == 14:
             put("1a_플랫폼 기준", "O14", '=IF(COUNT(O12:O13)=2,SUM(O12:O13),"미확인")')
+        elif row == 12:
+            put("1a_플랫폼 기준", "O12", '=IF(AND(ISNUMBER(O5),ISNUMBER(O7)),SUM(O5:O7),"미제공·미확인")')
         else:
             put("1a_플랫폼 기준", f"O{row}", f'=IF(COUNT({cells})=ROWS({cells}),SUM({cells}),"미제공·미확인")')
     platform_sheet["G4"].comment = Comment(

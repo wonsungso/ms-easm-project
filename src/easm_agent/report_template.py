@@ -86,23 +86,23 @@ def collection_method(code: str, definition: dict[str, Any] | None) -> str:
 
 
 _COLLECTION_MENUS = {
-    "DS-SY-05": "Power Platform 관리 센터 → Manage → Environments / Security → Data and privacy → Data policy",
-    "DS-SY-07": "Foundry → Models → Deployments / Copilot Studio → Settings / Agent 365 Graph → Bedrock 모델",
-    "DS-SY-08": "Azure Portal → AI 계정 → Networking / Copilot Studio → Settings / Agent 365 Graph → 연결 상세",
-    "DS-SY-09": "Foundry·Copilot Studio → Agents → 대상 → Tools",
-    "DS-SY-10": "Foundry → Agents → 대상 → Tools / Agent 365 Graph → Snowflake endpoint",
-    "BI-SY-13": "Foundry → Evaluations / Copilot Studio → 기존 평가 기록",
-    "BI-SY-15": "Foundry → Guardrails / Models → Deployments",
-    "BI-SY-16": "Foundry → Agent 버전 / Copilot Studio → 게시 기록 / Agent 365 Graph → 연결 버전",
-    "DP-SY-20": "Entra → Agents → Agent identities / Agent blueprints / Agent 365 Graph → 원본 연결",
-    "OE-SY-27": "Azure Portal → AI 계정 → Identity / IAM / Copilot Studio → Settings → 인증",
-    "OE-SY-28": "Azure Portal → Monitor → Alerts → Alert rules",
-    "OE-SY-29": "Azure Portal → Monitor → Alerts → 대상 규칙 → Actions / Action groups",
-    "OE-SY-30": "Azure Portal → AI 계정·Log Analytics / Power Platform → Manage → Environments / Agent 365 Graph → Bedrock 리전",
-    "OE-SY-31": "Entra → Conditional Access → Policies → 대상 정책 → Assignments",
-    "OT-SY-36": "Azure Portal → Cost Management → Cost analysis",
-    "OT-SY-37": "Azure Portal → Defender for Cloud → Environment settings → Defender plans",
-    "OT-SY-38": "Azure Portal → Cost Management → Budgets",
+    "DS-SY-05": "Power Platform 관리 센터 → 관리(Manage) → 환경(Environments) / 보안(Security) → 데이터 및 개인 정보(Data and privacy) → 데이터 정책(Data policy)",
+    "DS-SY-07": "Foundry → 모델(Models) → 배포(Deployments) / Copilot Studio → 설정(Settings) / Agent 365 Graph → Bedrock 모델",
+    "DS-SY-08": "Azure Portal → AI 계정 → 네트워킹(Networking) / Copilot Studio → 설정(Settings) / Agent 365 Graph → 연결 상세",
+    "DS-SY-09": "Foundry·Copilot Studio → 에이전트(Agents) → 대상 → 도구(Tools)",
+    "DS-SY-10": "Foundry → 에이전트(Agents) → 대상 → 도구(Tools) / Agent 365 Graph → Snowflake endpoint",
+    "BI-SY-13": "Foundry → 평가(Evaluations) / Copilot Studio → 기존 평가 기록",
+    "BI-SY-15": "Foundry → 가드레일(Guardrails) / 모델(Models) → 배포(Deployments)",
+    "BI-SY-16": "Foundry → 에이전트(Agents) 버전 / Copilot Studio → 게시 기록 / Agent 365 Graph → 연결 버전",
+    "DP-SY-20": "Entra → 에이전트(Agents) → 에이전트 ID(Agent identities)·청사진(Agent blueprints) / Agent 365 Graph → 원본 연결",
+    "OE-SY-27": "Azure Portal → AI 계정 → ID(Identity) / IAM / Copilot Studio → 설정(Settings) → 인증",
+    "OE-SY-28": "Azure Portal → 모니터(Monitor) → 경고(Alerts) → 경고 규칙(Alert rules)",
+    "OE-SY-29": "Azure Portal → 모니터(Monitor) → 경고(Alerts) → 대상 규칙 → 작업(Actions) / 작업 그룹(Action groups)",
+    "OE-SY-30": "Azure Portal → AI 계정·Log Analytics / Power Platform → 관리(Manage) → 환경(Environments) / Agent 365 Graph → Bedrock 리전",
+    "OE-SY-31": "Entra → 조건부 액세스(Conditional Access) → 정책(Policies) → 대상 정책 → 할당(Assignments)",
+    "OT-SY-36": "Azure Portal → Cost Management → 비용 분석(Cost analysis)",
+    "OT-SY-37": "Azure Portal → Defender for Cloud → 환경 설정(Environment settings) → Defender 플랜(Defender plans)",
+    "OT-SY-38": "Azure Portal → Cost Management → 예산(Budgets)",
 }
 
 
@@ -112,15 +112,23 @@ def collection_menu(code: str, definition: dict[str, Any] | None, *, current: bo
     if definition.get("governance_review"):
         return "승인된 운영 기록 내보내기 → 원천 증적 대조"
     if definition.get("evaluation_version_match"):
-        return "Foundry → Agents의 ID·버전 / Evaluations → 완료 실행"
+        return "Foundry → 에이전트(Agents) ID·버전 / 평가(Evaluations) → 완료 실행"
     if definition.get("registry_check") == "changes":
         return "Agent 365 Graph → 동일 테넌트의 등록부 API 스냅샷 2개 비교"
     if definition.get("registry_check") in EXTERNAL_REGISTRY_CHECKS:
-        return "Agent 365 Graph → 등록 패키지 상세 → Bedrock·Snowflake 연결 정의"
+        return "Microsoft 365 관리 센터 → 에이전트(Agents) → 설정(Settings) → 연결된 플랫폼(Connected platforms) / Agent 365 Graph"
     if definition.get("registry_check") == "catalog_tool_governance":
-        return "Microsoft 365 관리 센터 → Agents → Tools / Agent 365 Graph"
+        return "Microsoft 365 관리 센터 → 에이전트(Agents) → 도구(Tools) / Agent 365 Graph"
+    if definition.get("registry_check") in ("distribution", "audience", "nonblocked_audience"):
+        return "Microsoft 365 관리 센터 → 에이전트(Agents) → 모든 에이전트(All agents) → 대상 → 사용자(Users) / Agent 365 Graph"
+    if definition.get("registry_check") in ("session_activity", "exception_free_sessions"):
+        return "Microsoft 365 관리 센터 → 에이전트(Agents) → 모든 에이전트(All agents) → 대상 → 활성(Activity) / Agent 365 Graph"
+    if definition.get("registry_check") in (
+        "inventory", "provenance", "lifecycle", "block", "owner", "telemetry_coverage", "active_user_adoption",
+    ):
+        return "Microsoft 365 관리 센터 → 에이전트(Agents) → 모든 에이전트(All agents) → 레지스트리(Registry) / Agent 365 Graph"
     if definition.get("registry_check"):
-        return "Microsoft 365 관리 센터 → Agents → All Agents → 대상 → Details / Agent 365 Graph"
+        return "Microsoft 365 관리 센터 → 에이전트(Agents) → 모든 에이전트(All agents) → 대상 → 세부 정보(Details) / Agent 365 Graph"
     return _COLLECTION_MENUS.get(code) or collection_method(code, definition)
 
 

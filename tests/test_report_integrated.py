@@ -1134,6 +1134,27 @@ def test_sample_responses_never_claim_document_or_system_verification(tmp_path: 
     assert all(item.score <= 2 for item in read_assessment(filled).interview_items)
 
 
+def test_agent_builder_entra_agent_id_displays_not_provided_without_breaking_ms_subtotal(tmp_path: Path) -> None:
+    data = collection()
+    data.facts["copilot_inventory_complete"] = True
+    data.copilot_agents = [
+        CopilotAgentEvidence(
+            environment_id="env-1", agent_id="studio-1", display_name="Studio One",
+            platform="copilot_studio", entra_agent_id="11111111-1111-1111-1111-111111111111",
+        ),
+        CopilotAgentEvidence(
+            environment_id="env-1", agent_id="builder-1", display_name="Builder One",
+            platform="agent_builder", entra_agent_id=None,
+        ),
+    ]
+    path = tmp_path / "agent_builder_entra.xlsx"
+    write_workbook(data, [], path)
+    ws = load_workbook(path, data_only=False)["1a_플랫폼 기준"]
+    assert ws["J5"].value == 1
+    assert ws["J6"].value == "미제공"
+    assert ws["J12"].value == '=IF(AND(ISNUMBER(J5),ISNUMBER(J7)),SUM(J5:J7),"미제공·미확인")'
+
+
 def test_collect_package_and_deck_use_the_new_default_without_azure(tmp_path: Path) -> None:
     fixture = ROOT / "tests" / "fixtures" / "three_subscriptions.json"
     with patch("easm_agent.cli.DefaultAzureCredential", side_effect=AssertionError("Azure 호출 금지")):
