@@ -20,6 +20,7 @@ from scripts.setup_connected_wif import (
     build_snowflake_wif_sql,
     load_snowflake_accounts,
     main,
+    parse_aws_regions,
 )
 
 TENANT = "11111111-2222-3333-4444-555555555555"
@@ -121,10 +122,32 @@ def test_snowflake_multi_account_wif_supports_entire_account_and_rejects_overlap
 
 
 def test_cli_generates_aws_org_and_multi_snowflake_artifacts(tmp_path: Path) -> None:
+    assert parse_aws_regions("ap-northeast-2, ap-northeast-1, ap-northeast-2") == ["ap-northeast-2", "ap-northeast-1"]
+    with pytest.raises(ValueError, match="Invalid AWS region"):
+        parse_aws_regions("ap-northeast-2,not_a_region")
+
     aws_out = tmp_path / "aws"
-    assert main(["aws", "--tenant-id", TENANT, "--subject-id", SUBJECT, "--scope", "organization", "--out-dir", str(aws_out)]) == 0
+    assert (
+        main([
+            "aws",
+            "--tenant-id",
+            TENANT,
+            "--subject-id",
+            SUBJECT,
+            "--scope",
+            "organization",
+            "--region",
+            "ap-northeast-2,ap-northeast-1",
+            "--out-dir",
+            str(aws_out),
+        ])
+        == 0
+    )
     assert (aws_out / "easm-agent365-aws-organization-wif.json").is_file()
     assert (aws_out / "easm-agent365-aws-org-target.json").is_file()
+    summary = json.loads((aws_out / "easm-aws-wif-summary.json").read_text(encoding="utf-8"))
+    assert summary["deploy_region"] == "ap-northeast-2"
+    assert summary["agent365_regions"] == ["ap-northeast-2", "ap-northeast-1"]
 
     sf_out = tmp_path / "sf"
     assert main([

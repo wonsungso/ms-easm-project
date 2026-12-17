@@ -684,6 +684,16 @@
     "display_text_editing": "상단 계정 배너는 크롭 제거하고 테넌트·주체 GUID·AWS 계정 ID·스택 ARN·Snowflake 계정 식별자는 불투명 회색(#3b3f46)으로 가렸으며 표시 문구를 임의로 수정하지 않았음",
     "images": [
       {
+        "file": "portal/imgs/wif-a365-identity.png",
+        "size_px": [
+          576,
+          390
+        ],
+        "highlight_count": 2,
+        "account_identifiers_masked": true,
+        "notes": "Agent 365 워크로드 ID 페더레이션(권장) 테넌트 ID(ID 공급자 URL) 및 주체(sub) ID 복사 화면; 식별자 마스킹 및 빨간 네모 표시"
+      },
+      {
         "file": "portal/imgs/wif-aws-cfn.png",
         "captured_on": "2026-12-17",
         "action": "AWS CloudFormation 관리 계정 EASM Secretless 스택 2종 CREATE_COMPLETE 확인",
@@ -736,8 +746,8 @@
         "captured_on": "2026-12-17",
         "action": "Snowflake Snowsight EASM_AGENT365_ROLE·AGENT365_SERVICE OIDC 설정 및 ACTIVE 검증 결과",
         "size_px": [
-          980,
-          669
+          1100,
+          532
         ],
         "highlight_count": 3,
         "account_banner_excluded": true,

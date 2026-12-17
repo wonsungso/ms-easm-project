@@ -37,7 +37,10 @@ EASM(Enterprise Agent Service Management) 진단-수집 시스템은 **Agent 구
 ### ① 사전 값 복사 및 스크립트 다운로드 (1회)
 
 - [Agent 365 연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → **연결 추가 → 플랫폼**에서 대상 플랫폼을 선택합니다.
-- **워크로드 ID 페더레이션(권장)** 의 `<테넌트 ID>`·`<주체(sub) ID>`를 복사합니다.
+- **워크로드 ID 페더레이션(권장)** → **템플릿 없이 AWS 설정**에서 `<테넌트 ID>`·`<주체(sub) ID>`를 복사합니다.
+
+![Agent 365 워크로드 ID 페더레이션 테넌트 ID 및 주체 ID 복사 위치](docs/portal/imgs/wif-a365-identity.png)
+
 - 터미널(AWS CLI 또는 로컬 Bash)에서 단독 스크립트를 다운로드합니다.
 
 ```bash
@@ -49,13 +52,14 @@ curl -fL https://raw.githubusercontent.com/wonsungso/ms-easm-project/main/script
 - AWS Organizations **관리 계정**으로 AWS CLI 로그인 후 명령을 1회 실행합니다.
   - 관리 계정: Entra OIDC, `EASM-Agent365-KeylessSync-Role`
   - 조직 전체: StackSet `EASM-Agent365-OrgSync-Role`
+  - `--region`에 에이전트 배포 리전을 쉼표로 나열합니다(첫 리전에 전역 IAM 스택 1회 배포).
 
 ```bash
 python3 setup_connected_wif.py aws \
   --tenant-id "<테넌트 ID>" \
   --subject-id "<주체(sub) ID>" \
   --scope organization \
-  --region "ap-northeast-2" \
+  --region "ap-northeast-2,ap-northeast-1" \
   --apply
 ```
 
@@ -80,7 +84,7 @@ python3 setup_connected_wif.py aws \
 
 ### ③ Snowflake Cortex - Multi-Account 연동 (계정 전체)
 
-- 대상 계정 목록(1개 또는 복수 계정)으로 계정별 SQL을 일괄 생성합니다.
+- 아래 명령으로 계정별 SQL(`.sql`)과 요약 매니페스트가 자동 생성됩니다.
 
 ```bash
 python3 setup_connected_wif.py snowflake \
@@ -90,8 +94,8 @@ python3 setup_connected_wif.py snowflake \
   --warehouse "<웨어하우스명>"
 ```
 
-- 각 계정 Snowsight에서 생성된 SQL을 **`ACCOUNTADMIN`** 역할로 실행합니다.
-- 마지막 조회 결과에서 `OIDC`·`ACTIVE` 상태를 확인합니다.
+- 각 계정 Snowsight에서 자동 생성된 SQL을 **`ACCOUNTADMIN`** 으로 그대로 실행합니다.
+- 마지막 조회 결과에서 `OIDC`·`ACTIVE` 상태만 확인하면 Snowflake 설정이 끝납니다.
 
 ![Snowflake Snowsight EASM Secretless OIDC 역할·서비스 사용자 적용 확인](docs/portal/imgs/wif-snowflake-snowsight.png)
 

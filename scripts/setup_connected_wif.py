@@ -541,6 +541,26 @@ def load_snowflake_accounts(path: Path) -> list[SnowflakeAccountSpec]:
     return specs
 
 
+_AWS_REGION_RE = re.compile(r"^[a-z]{2}(?:-[a-z]+)+-\d+$")
+
+
+def parse_aws_regions(raw: str | None, *, default: str = "ap-northeast-2") -> list[str]:
+    """Parse one or more comma-separated AWS region names, preserving order."""
+    text = (raw or "").strip() or default
+    regions: list[str] = []
+    for part in text.split(","):
+        region = part.strip()
+        if not region:
+            continue
+        if not _AWS_REGION_RE.fullmatch(region):
+            raise ValueError(f"Invalid AWS region: {region!r} (expected e.g. ap-northeast-2)")
+        if region not in regions:
+            regions.append(region)
+    if not regions:
+        raise ValueError("Provide at least one AWS region (e.g. ap-northeast-2,ap-northeast-1)")
+    return regions
+
+
 def _run_aws_cli(args: list[str], *, profile: str | None = None, region: str | None = None) -> str:
     cmd = ["aws"]
     if profile:
@@ -781,7 +801,11 @@ def main(argv: list[str] | None = None) -> int:
     p_aws.add_argument("--ou-id", action="append", default=[], help="Target AWS Org Root/OU ID for StackSets (repeatable; auto-detects Root if omitted)")
     p_aws.add_argument("--skip-stackset", action="store_true", help="Skip creating/updating the member-account StackSet during --apply")
     p_aws.add_argument("--profile", default=None, help="AWS CLI profile name for --apply")
-    p_aws.add_argument("--region", default="ap-northeast-2", help="AWS region for CloudFormation deployment (IAM roles are global)")
+    p_aws.add_argument(
+        "--region",
+        default="ap-northeast-2",
+        help="Comma-separated AWS regions (e.g. ap-northeast-2,ap-northeast-1); first region deploys global IAM stacks",
+    )
     p_aws.add_argument("--apply", action="store_true", help="Deploy EASM keyless stack (+ org target & StackSet) via AWS CLI")
 
     p_sf = sub.add_parser("snowflake", help="Generate EASM Snowflake Secretless WIF SQL for one or multiple accounts")
@@ -800,6 +824,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "aws":
+        regions = parse_aws_regions(args.region)
+        deploy_region = regions[0]
         cfg = AwsWifConfig(
             tenant_id=args.tenant_id,
             subject_id=args.subject_id,
@@ -820,6 +846,23 @@ def main(argv: list[str] | None = None) -> int:
             target_path = args.out_dir / "easm-agent365-aws-org-target.json"
             target_path.write_text(json.dumps(build_aws_org_target_cfn(cfg), indent=2), encoding="utf-8")
             print(f"Wrote EASM AWS Organization target StackSet template: {target_path}")
+        summary_path = args.out_dir / "easm-aws-wif-summary.json"
+        summary_path.write_text(
+            json.dumps(
+                {
+                    "scope": cfg.scope,
+                    "deploy_region": deploy_region,
+                    "agent365_regions": regions,
+                    "keyless_role_name": cfg.keyless_role_name,
+                    "cross_account_role_name": cfg.cross_account_role_name if cfg.scope == "organization" else None,
+                    "include_observability": cfg.include_observability,
+                },
+                indent=2,
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        print(f"Wrote EASM AWS WIF summary ({', '.join(regions)}): {summary_path}")
         if args.apply:
             result = apply_aws_wif(
                 cfg,
@@ -828,10 +871,12 @@ def main(argv: list[str] | None = None) -> int:
                 mgmt_target_stack_name=args.mgmt_target_stack_name,
                 stackset_name=args.stackset_name,
                 profile=args.profile,
-                region=args.region,
+                region=deploy_region,
                 ou_ids=args.ou_id or None,
                 deploy_stackset=not args.skip_stackset,
             )
+            result["deploy_region"] = deploy_region
+            result["agent365_regions"] = regions
             print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0
 
