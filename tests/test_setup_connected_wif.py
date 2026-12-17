@@ -163,3 +163,120 @@ def test_cli_generates_aws_org_and_multi_snowflake_artifacts(tmp_path: Path) -> 
     manifest = json.loads((sf_out / "easm-snowflake-wif-manifest.json").read_text(encoding="utf-8"))
     assert [a["account"] for a in manifest["accounts"]] == ["org-acct1", "org-acct2"]
     assert all(a["connection_name"].startswith("EASM-Snowflake-") for a in manifest["accounts"])
+
+
+def test_cleanup_aws_wif_plans_without_mutations_and_deletes_in_dependency_order() -> None:
+    from scripts.setup_connected_wif import (
+        DEFAULT_KEYLESS_STACK_NAME,
+        DEFAULT_ORG_TARGET_MGMT_STACK_NAME,
+        DEFAULT_ORG_TARGET_STACKSET_NAME,
+        cleanup_aws_wif,
+    )
+
+    calls: list[list[str]] = []
+    state = {"instances": 2, "stackset": True, "mgmt": True, "keyless": True}
+
+    def fake_runner(args: list[str], *, profile: str | None = None, region: str | None = None) -> str:
+        calls.append(args)
+        if args[:2] == ["sts", "get-caller-identity"]:
+            return json.dumps({"Account": "123456789012"})
+        if args[:2] == ["cloudformation", "describe-stack-set"]:
+            if not state["stackset"]:
+                raise RuntimeError("StackSetNotFoundException: does not exist")
+            return json.dumps({"StackSet": {"Status": "ACTIVE", "PermissionModel": "SERVICE_MANAGED"}})
+        if args[:2] == ["cloudformation", "list-stack-instances"]:
+            if state["instances"] == 0:
+                return json.dumps({"Summaries": []})
+            return json.dumps({
+                "Summaries": [
+                    {"Account": "222222222222", "Region": "ap-northeast-2", "OrganizationalUnitId": "r-abcd"},
+                    {"Account": "333333333333", "Region": "ap-northeast-2", "OrganizationalUnitId": "r-abcd"},
+                ]
+            })
+        if args[:2] == ["cloudformation", "describe-stacks"]:
+            name = args[args.index("--stack-name") + 1]
+            if name == DEFAULT_ORG_TARGET_MGMT_STACK_NAME and state["mgmt"]:
+                return json.dumps({"Stacks": [{"StackStatus": "CREATE_COMPLETE", "Parameters": []}]})
+            if name == DEFAULT_KEYLESS_STACK_NAME and state["keyless"]:
+                return json.dumps({
+                    "Stacks": [{
+                        "StackStatus": "CREATE_COMPLETE",
+                        "Parameters": [{"ParameterKey": "CreateIdentityProvider", "ParameterValue": "Yes"}],
+                    }]
+                })
+            raise RuntimeError(f"Stack with id {name} does not exist")
+        if args[:2] == ["cloudformation", "delete-stack-instances"]:
+            state["instances"] = 0
+            return json.dumps({"OperationId": "op-123"})
+        if args[:2] == ["cloudformation", "describe-stack-set-operation"]:
+            return json.dumps({"StackSetOperation": {"Status": "SUCCEEDED"}})
+        if args[:2] == ["cloudformation", "delete-stack-set"]:
+            state["stackset"] = False
+            return ""
+        if args[:2] == ["cloudformation", "delete-stack"]:
+            name = args[args.index("--stack-name") + 1]
+            if name == DEFAULT_ORG_TARGET_MGMT_STACK_NAME:
+                state["mgmt"] = False
+            elif name == DEFAULT_KEYLESS_STACK_NAME:
+                state["keyless"] = False
+            return ""
+        if args[:2] == ["cloudformation", "wait"]:
+            return ""
+        raise AssertionError(args)
+
+    plan = cleanup_aws_wif(apply=False, region="ap-northeast-2", runner=fake_runner, sleep_fn=lambda _: None)
+    assert plan["status"] == "planned" and plan["resources_found"] == 3
+    assert plan["stackset"]["instances"] == 2 and plan["keyless_stack"]["oidc_provider_managed_by_stack"] is True
+    assert not any("delete" in c[1] for c in calls if len(c) > 1)
+
+    calls.clear()
+    applied = cleanup_aws_wif(apply=True, region="ap-northeast-2", runner=fake_runner, sleep_fn=lambda _: None)
+    assert applied["status"] == "deleted"
+    assert applied["stackset"]["status"] == "deleted"
+    assert applied["mgmt_target_stack"]["status"] == "deleted"
+    assert applied["keyless_stack"]["status"] == "deleted"
+    delete_sequence = [
+        (c[1], c[c.index("--stack-name") + 1] if "--stack-name" in c else DEFAULT_ORG_TARGET_STACKSET_NAME)
+        for c in calls if len(c) > 1 and c[1].startswith("delete-")
+    ]
+    assert delete_sequence == [
+        ("delete-stack-instances", DEFAULT_ORG_TARGET_STACKSET_NAME),
+        ("delete-stack-set", DEFAULT_ORG_TARGET_STACKSET_NAME),
+        ("delete-stack", DEFAULT_ORG_TARGET_MGMT_STACK_NAME),
+        ("delete-stack", DEFAULT_KEYLESS_STACK_NAME),
+    ]
+
+    # Non-EASM stack names are strictly rejected before any AWS call
+    with pytest.raises(ValueError, match="EASM-"):
+        cleanup_aws_wif(apply=True, stack_name="prod-core-vpc", runner=lambda *a, **k: (_ for _ in ()).throw(AssertionError()))
+
+
+def test_snowflake_cleanup_sql_and_manifest_generation(tmp_path: Path) -> None:
+    from scripts.setup_connected_wif import build_snowflake_cleanup_sql, prepare_snowflake_cleanup
+
+    sql = build_snowflake_cleanup_sql(account="org-prod", policy_database="AI_DB", policy_schema="AGENTS")
+    assert "USE ROLE ACCOUNTADMIN;" in sql
+    assert "DROP AUTHENTICATION POLICY IF EXISTS AI_DB.AGENTS.EASM_AGENT365_KEYLESS_POLICY;" in sql
+    assert "DROP USER IF EXISTS AGENT365_SERVICE;" in sql
+    assert "DROP ROLE IF EXISTS EASM_AGENT365_ROLE;" in sql
+
+    with pytest.raises(ValueError, match="EASM_"):
+        build_snowflake_cleanup_sql(role_name="ACCOUNTADMIN")
+    with pytest.raises(ValueError, match="AGENT365_SERVICE"):
+        build_snowflake_cleanup_sql(user_name="ADMIN_USER")
+
+    manifest = tmp_path / "easm-snowflake-wif-manifest.json"
+    manifest.write_text(json.dumps({
+        "accounts": [
+            {"account": "org-a1", "role_name": "EASM_AGENT365_ROLE", "service_user": "AGENT365_SERVICE"},
+            {"account": "org-a2", "role_name": "EASM_AGENT365_ROLE", "service_user": "AGENT365_SERVICE"},
+        ]
+    }), encoding="utf-8")
+    out_dir = tmp_path / "out"
+    planned = prepare_snowflake_cleanup(out_dir, apply=False, manifest_path=manifest)
+    assert planned["status"] == "sql_planned" and len(planned["sql_files"]) == 2
+    assert not out_dir.exists()
+
+    applied = prepare_snowflake_cleanup(out_dir, apply=True, manifest_path=manifest)
+    assert applied["status"] == "sql_generated"
+    assert all(Path(p).is_file() for p in applied["sql_files"])

@@ -38,7 +38,8 @@ case "$command" in
       'Options: --config-file FILE, --certificate-path FILE, --projects-file FILE.' \
       'login: human administrator device-code login; SP authentication is separate.' \
       'plan: no Azure calls. apply: explicit role changes. verify: read-only SP checks.' \
-      'cleanup-plan: read-only deletion preview. cleanup-apply: delete only the recorded diagnostic identity.'
+      'cleanup-plan: read-only deletion preview (Azure diagnostic/reader apps, AWS stacks/StackSet, Snowflake SQL).' \
+      'cleanup-apply: delete recorded EASM diagnostic/reader apps and AWS EASM stacks, and generate Snowflake cleanup SQL.'
     exit 0
     ;;
   *)
@@ -62,7 +63,7 @@ for argument in "$@"; do
 done
 
 if [[ "$command" == cleanup-plan || "$command" == cleanup-apply ]]; then
-  cleanup_options=()
+  cleanup_options=(--include-connected)
   if [[ "$command" == cleanup-apply ]]; then
     cleanup_options+=(--apply)
   fi

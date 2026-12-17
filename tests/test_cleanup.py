@@ -221,6 +221,106 @@ def test_future_eligibility_schedule_also_prevents_role_deletion() -> None:
     assert "roleEligibilitySchedules?" in cli.run.call_args.args[-1]
 
 
+def test_delegated_reader_apps_deleted_when_verified_and_retained_when_unverified(target: dict) -> None:
+    report_app_id = "12345678-1234-4123-8123-123456789001"
+    eval_app_id = "12345678-1234-4123-8123-123456789002"
+
+    class ReaderCLI(FakeCLI):
+        def __init__(self) -> None:
+            super().__init__()
+            self.reader_apps = {
+                "EASM Report Evidence Reader": {
+                    "id": report_app_id, "appId": report_app_id,
+                    "displayName": "EASM Report Evidence Reader",
+                    "signInAudience": "AzureADMyOrg", "isFallbackPublicClient": True,
+                    "passwordCredentials": [], "keyCredentials": [],
+                    "requiredResourceAccess": [{
+                        "resourceAppId": cleanup.GRAPH_APP_ID,
+                        "resourceAccess": [{"id": "a", "type": "Scope"}, {"id": "b", "type": "Scope"}],
+                    }],
+                },
+                "EASM-Copilot-Evaluation-Reader": {
+                    "id": eval_app_id, "appId": eval_app_id,
+                    "displayName": "EASM-Copilot-Evaluation-Reader",
+                    "signInAudience": "AzureADMyOrg", "isFallbackPublicClient": True,
+                    # Unexpected secret must prevent deletion
+                    "passwordCredentials": [{"keyId": "unexpected"}], "keyCredentials": [],
+                    "requiredResourceAccess": [{
+                        "resourceAppId": cleanup.POWER_PLATFORM_APP_ID,
+                        "resourceAccess": [{"id": "c", "type": "Scope"}],
+                    }],
+                },
+            }
+
+        def run(self, *args):
+            if args[:3] == ("ad", "app", "list") and "--filter" in args:
+                flt = args[args.index("--filter") + 1]
+                for name, item in self.reader_apps.items():
+                    if f"displayName eq '{name}'" in flt:
+                        self.calls.append(args)
+                        return [item] if item is not None else []
+            if args[:3] == ("ad", "app", "delete"):
+                target_id = args[args.index("--id") + 1]
+                for name, item in list(self.reader_apps.items()):
+                    if item and item["id"] == target_id:
+                        self.calls.append(args)
+                        self.reader_apps[name] = None
+                        return None
+            return super().run(*args)
+
+    cli = ReaderCLI()
+    plan = cleanup.execute(cli, target, False)
+    assert {r["display_name"]: r["status"] for r in plan["reader_apps"]} == {
+        "EASM Report Evidence Reader": "ready_to_delete",
+        "EASM-Copilot-Evaluation-Reader": "retained_unverified",
+    }
+    assert not cli.mutations
+
+    applied = cleanup.execute(cli, target, True)
+    assert {r["display_name"]: r["status"] for r in applied["reader_apps"]} == {
+        "EASM Report Evidence Reader": "deleted",
+        "EASM-Copilot-Evaluation-Reader": "retained_unverified",
+    }
+    assert cli.reader_apps["EASM Report Evidence Reader"] is None
+    assert cli.reader_apps["EASM-Copilot-Evaluation-Reader"] is not None
+
+
+def test_connected_cleanup_skips_unconfigured_aws_unless_explicit_and_plans_snowflake(tmp_path: Path) -> None:
+    cfg = tmp_path / "setup.json"
+    cfg.write_text("{}", encoding="utf-8")
+
+    # Missing AWS CLI: skipped without explicit flag, fails with explicit flag
+    plan = cleanup.execute_connected_cleanup(cfg, tmp_path, apply=False, aws_which=lambda _: None)
+    assert plan["aws"]["status"] == "skipped_aws_cli_missing"
+    assert plan["snowflake"]["status"] == "sql_planned"
+    assert not (tmp_path / "snowflake-cleanup").exists()
+    assert any("connected-platforms" in item for item in plan["manual_actions"])
+
+    with pytest.raises(RuntimeError, match="AWS CLI가 설치되어 있지 않아"):
+        cleanup.execute_connected_cleanup(
+            cfg, tmp_path, apply=False, aws_region="ap-northeast-2", aws_which=lambda _: None,
+        )
+
+    # Unauthenticated AWS CLI: skipped without explicit flag, raises with explicit flag
+    def failing_sts(args, *, profile=None, region=None):
+        if args[:2] == ["sts", "get-caller-identity"]:
+            raise RuntimeError("Unable to locate credentials")
+        return ""
+
+    skipped = cleanup.execute_connected_cleanup(
+        cfg, tmp_path, apply=True, aws_which=lambda _: "/usr/bin/aws", aws_runner=failing_sts,
+    )
+    assert skipped["aws"]["status"] == "skipped_aws_not_authenticated"
+    assert skipped["snowflake"]["status"] == "sql_generated"
+    assert Path(skipped["snowflake"]["sql_files"][0]).is_file()
+
+    with pytest.raises(RuntimeError, match="Unable to locate credentials"):
+        cleanup.execute_connected_cleanup(
+            cfg, tmp_path, apply=False, aws_region="ap-northeast-2",
+            aws_which=lambda _: "/usr/bin/aws", aws_runner=failing_sts,
+        )
+
+
 def test_role_deletion_waits_for_eventual_consistency_without_repeating_delete(target: dict) -> None:
     cli = FakeCLI()
     cli.delayed_role_reads = 3

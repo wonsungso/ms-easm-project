@@ -13,7 +13,9 @@ import argparse
 import json
 import re
 import subprocess
+import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -35,6 +37,7 @@ _SAFE_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]*$")
 _SAFE_ROLE = re.compile(r"^[A-Za-z0-9+=,.@_-]{1,64}$")
 _SAFE_ORG_ID = re.compile(r"^o-[a-z0-9]{10,32}$")
 _SAFE_ACCOUNT_ID = re.compile(r"^[0-9]{12}$")
+_SAFE_EASM_STACK = re.compile(r"^EASM-[A-Za-z0-9-]{1,120}$")
 
 AWS_READONLY_ACTIONS: tuple[str, ...] = (
     # Region discovery
@@ -793,6 +796,336 @@ def apply_aws_wif(
     return result
 
 
+def validate_easm_stack_name(name: str, label: str = "stack") -> str:
+    """Only allow cleanup of explicitly EASM-prefixed CloudFormation stacks or StackSets."""
+    text = name.strip()
+    if not _SAFE_EASM_STACK.fullmatch(text):
+        raise ValueError(f"EASM 전용 {label} 이름(EASM-* 형식)만 정리할 수 있습니다: {name!r}")
+    return text
+
+
+def _is_cfn_missing_error(exc: Exception) -> bool:
+    text = str(exc)
+    return any(
+        marker in text
+        for marker in ("does not exist", "StackSetNotFoundException", "not found")
+    )
+
+
+def _list_stack_instances(
+    stackset_name: str,
+    *,
+    profile: str | None,
+    region: str,
+    runner: Callable[..., str],
+) -> list[dict[str, Any]]:
+    instances: list[dict[str, Any]] = []
+    next_token: str | None = None
+    while True:
+        args = ["cloudformation", "list-stack-instances", "--stack-set-name", stackset_name, "--output", "json"]
+        if next_token:
+            args.extend(["--next-token", next_token])
+        payload = json.loads(runner(args, profile=profile, region=region))
+        instances.extend(payload.get("Summaries") or [])
+        next_token = payload.get("NextToken")
+        if not next_token:
+            break
+    return instances
+
+
+def _wait_stackset_operation(
+    stackset_name: str,
+    operation_id: str,
+    *,
+    profile: str | None,
+    region: str,
+    runner: Callable[..., str],
+    sleep_fn: Callable[[float], None],
+    max_attempts: int = 60,
+) -> str:
+    for attempt in range(max_attempts):
+        payload = json.loads(
+            runner(
+                [
+                    "cloudformation", "describe-stack-set-operation",
+                    "--stack-set-name", stackset_name,
+                    "--operation-id", operation_id,
+                    "--output", "json",
+                ],
+                profile=profile,
+                region=region,
+            )
+        )
+        status = str((payload.get("StackSetOperation") or {}).get("Status") or "")
+        if status == "SUCCEEDED":
+            return status
+        if status in ("FAILED", "STOPPED"):
+            reason = (payload.get("StackSetOperation") or {}).get("StatusReason") or status
+            raise RuntimeError(f"StackSet {stackset_name} 인스턴스 삭제 실패: {reason}")
+        if attempt + 1 < max_attempts:
+            sleep_fn(min(5.0, 2.0 + attempt))
+    raise RuntimeError(f"StackSet {stackset_name} 작업({operation_id}) 완료 대기 시간 초과")
+
+
+def cleanup_aws_wif(
+    *,
+    apply: bool = False,
+    stack_name: str = DEFAULT_KEYLESS_STACK_NAME,
+    mgmt_target_stack_name: str = DEFAULT_ORG_TARGET_MGMT_STACK_NAME,
+    stackset_name: str = DEFAULT_ORG_TARGET_STACKSET_NAME,
+    profile: str | None = None,
+    region: str = "ap-northeast-2",
+    runner: Callable[..., str] = _run_aws_cli,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> dict[str, Any]:
+    """Plan or delete EASM Secretless (WIF) AWS CloudFormation StackSet and management stacks."""
+    deploy_region = parse_aws_regions(region)[0]
+    stack_name = validate_easm_stack_name(stack_name, "스택")
+    mgmt_target_stack_name = validate_easm_stack_name(mgmt_target_stack_name, "관리 계정 대상 스택")
+    stackset_name = validate_easm_stack_name(stackset_name, "StackSet")
+
+    identity = json.loads(runner(["sts", "get-caller-identity", "--output", "json"], profile=profile, region=deploy_region))
+    account_id = str(identity["Account"])
+
+    # 1. Inspect StackSet and its instances
+    stackset_info: dict[str, Any] = {"name": stackset_name, "status": "already_absent", "instances": 0}
+    permission_model = "SERVICE_MANAGED"
+    instance_ous: list[str] = []
+    instance_accounts: list[str] = []
+    instance_regions: list[str] = []
+    try:
+        ss_payload = json.loads(
+            runner(
+                ["cloudformation", "describe-stack-set", "--stack-set-name", stackset_name, "--output", "json"],
+                profile=profile,
+                region=deploy_region,
+            )
+        )
+        ss = ss_payload.get("StackSet") or {}
+        if ss.get("Status") != "DELETED":
+            permission_model = str(ss.get("PermissionModel") or "SERVICE_MANAGED")
+            instances = _list_stack_instances(stackset_name, profile=profile, region=deploy_region, runner=runner)
+            instance_ous = sorted({str(row["OrganizationalUnitId"]) for row in instances if row.get("OrganizationalUnitId")})
+            instance_accounts = sorted({str(row["Account"]) for row in instances if row.get("Account")})
+            instance_regions = sorted({str(row["Region"]) for row in instances if row.get("Region")})
+            if instances and permission_model == "SERVICE_MANAGED" and not instance_ous:
+                roots = json.loads(
+                    runner(["organizations", "list-roots", "--output", "json"], profile=profile, region=deploy_region)
+                )
+                instance_ous = [str(row["Id"]) for row in roots.get("Roots") or [] if row.get("Id")]
+            stackset_info = {
+                "name": stackset_name,
+                "status": "ready_to_delete",
+                "permission_model": permission_model,
+                "instances": len(instances),
+                "ou_ids": instance_ous,
+                "accounts": instance_accounts,
+                "regions": instance_regions,
+            }
+    except RuntimeError as exc:
+        if not _is_cfn_missing_error(exc):
+            raise
+
+    # 2. Inspect management account stacks (target stack first, then keyless stack)
+    def inspect_stack(name: str) -> dict[str, Any]:
+        try:
+            payload = json.loads(
+                runner(
+                    ["cloudformation", "describe-stacks", "--stack-name", name, "--output", "json"],
+                    profile=profile,
+                    region=deploy_region,
+                )
+            )
+        except RuntimeError as exc:
+            if _is_cfn_missing_error(exc):
+                return {"name": name, "status": "already_absent"}
+            raise
+        stacks = payload.get("Stacks") or []
+        if not stacks or stacks[0].get("StackStatus") == "DELETE_COMPLETE":
+            return {"name": name, "status": "already_absent"}
+        params = {p.get("ParameterKey"): p.get("ParameterValue") for p in stacks[0].get("Parameters") or []}
+        info: dict[str, Any] = {
+            "name": name,
+            "status": "ready_to_delete",
+            "stack_status": stacks[0].get("StackStatus"),
+        }
+        if "CreateIdentityProvider" in params:
+            info["oidc_provider_managed_by_stack"] = params["CreateIdentityProvider"] == "Yes"
+        return info
+
+    mgmt_target_info = inspect_stack(mgmt_target_stack_name)
+    keyless_info = inspect_stack(stack_name)
+
+    found_count = sum(
+        entry["status"] == "ready_to_delete"
+        for entry in (stackset_info, mgmt_target_info, keyless_info)
+    )
+    summary: dict[str, Any] = {
+        "mode": "apply" if apply else "plan",
+        "status": "nothing_to_delete" if found_count == 0 else ("planned" if not apply else "deleted"),
+        "account_id": account_id,
+        "region": deploy_region,
+        "resources_found": found_count,
+        "stackset": stackset_info,
+        "mgmt_target_stack": mgmt_target_info,
+        "keyless_stack": keyless_info,
+    }
+    if not apply:
+        return summary
+
+    # Delete in dependency order: StackSet instances -> StackSet -> mgmt target stack -> keyless stack
+    if stackset_info["status"] == "ready_to_delete":
+        if stackset_info["instances"] > 0:
+            delete_args = [
+                "cloudformation", "delete-stack-instances",
+                "--stack-set-name", stackset_name,
+                "--regions", *(instance_regions or [deploy_region]),
+                "--no-retain-stacks",
+                "--operation-preferences", "FailureTolerancePercentage=100,MaxConcurrentPercentage=100",
+                "--output", "json",
+            ]
+            if permission_model == "SERVICE_MANAGED":
+                if not instance_ous:
+                    raise RuntimeError(f"StackSet {stackset_name}의 대상 OU ID를 확인할 수 없어 삭제를 중단합니다.")
+                delete_args.extend(["--deployment-targets", json.dumps({"OrganizationalUnitIds": instance_ous})])
+            else:
+                if not instance_accounts:
+                    raise RuntimeError(f"StackSet {stackset_name}의 대상 계정 목록을 확인할 수 없어 삭제를 중단합니다.")
+                delete_args.extend(["--accounts", *instance_accounts])
+            op = json.loads(runner(delete_args, profile=profile, region=deploy_region))
+            op_id = str(op.get("OperationId") or "")
+            if not op_id:
+                raise RuntimeError(f"StackSet {stackset_name} 인스턴스 삭제 OperationId가 반환되지 않았습니다.")
+            _wait_stackset_operation(
+                stackset_name, op_id, profile=profile, region=deploy_region, runner=runner, sleep_fn=sleep_fn,
+            )
+            remaining = _list_stack_instances(stackset_name, profile=profile, region=deploy_region, runner=runner)
+            if remaining:
+                raise RuntimeError(f"StackSet {stackset_name}에 잔여 인스턴스 {len(remaining)}건이 남아 있습니다.")
+            stackset_info["delete_operation_id"] = op_id
+            stackset_info["instances"] = 0
+        runner(["cloudformation", "delete-stack-set", "--stack-set-name", stackset_name], profile=profile, region=deploy_region)
+        stackset_info["status"] = "deleted"
+
+    for info in (mgmt_target_info, keyless_info):
+        if info["status"] == "ready_to_delete":
+            runner(["cloudformation", "delete-stack", "--stack-name", info["name"]], profile=profile, region=deploy_region)
+            runner(
+                ["cloudformation", "wait", "stack-delete-complete", "--stack-name", info["name"]],
+                profile=profile,
+                region=deploy_region,
+            )
+            info["status"] = "deleted"
+
+    return summary
+
+
+def build_snowflake_cleanup_sql(
+    *,
+    role_name: str = DEFAULT_SNOWFLAKE_ROLE,
+    user_name: str = DEFAULT_SNOWFLAKE_USER,
+    account: str | None = None,
+    policy_database: str | None = None,
+    policy_schema: str | None = None,
+    auth_policy_name: str = DEFAULT_SNOWFLAKE_AUTH_POLICY,
+) -> str:
+    """Generate idempotent ACCOUNTADMIN cleanup SQL for EASM Agent 365 Snowflake WIF objects."""
+    for label, value in (("role_name", role_name), ("user_name", user_name), ("auth_policy_name", auth_policy_name)):
+        if not _SAFE_IDENT.fullmatch(value):
+            raise ValueError(f"Invalid Snowflake identifier for {label}: {value}")
+    if not role_name.upper().startswith("EASM_"):
+        raise ValueError(f"EASM 전용 Snowflake 역할(EASM_* 형식)만 정리 SQL에 포함할 수 있습니다: {role_name!r}")
+    if user_name != DEFAULT_SNOWFLAKE_USER and not user_name.upper().startswith("EASM_"):
+        raise ValueError(f"AGENT365_SERVICE 또는 EASM_* 사용자만 정리 SQL에 포함할 수 있습니다: {user_name!r}")
+    if (policy_database is None) != (policy_schema is None):
+        raise ValueError("policy_database and policy_schema must be specified together.")
+    if policy_database and policy_schema:
+        for label, value in (("policy_database", policy_database), ("policy_schema", policy_schema)):
+            if not _SAFE_IDENT.fullmatch(value):
+                raise ValueError(f"Invalid Snowflake identifier for {label}: {value}")
+
+    target_desc = f"Snowflake account: {account}" if account else "each connected Snowflake account"
+    lines = [
+        f"-- EASM - Microsoft Agent 365 Secretless (WIF / OIDC) cleanup SQL for {target_desc}",
+        "-- Run in a Snowsight SQL worksheet as ACCOUNTADMIN.",
+        "-- Note: Delete the Snowflake connection in Microsoft 365 Admin Center > Connected platforms first if syncing is no longer needed.",
+        "",
+        "USE ROLE ACCOUNTADMIN;",
+        "",
+        f"ALTER USER IF EXISTS {user_name} UNSET AUTHENTICATION POLICY;",
+    ]
+    if policy_database and policy_schema:
+        lines.append(f"DROP AUTHENTICATION POLICY IF EXISTS {policy_database}.{policy_schema}.{auth_policy_name};")
+    lines.extend([
+        f"DROP USER IF EXISTS {user_name};",
+        f"DROP ROLE IF EXISTS {role_name};",
+        "",
+        "-- Verify cleanup (both queries should return 0 rows):",
+        f"SHOW USERS LIKE '{user_name}';",
+        f"SHOW ROLES LIKE '{role_name}';",
+    ])
+    return "\n".join(lines) + "\n"
+
+
+def prepare_snowflake_cleanup(
+    out_dir: Path,
+    *,
+    apply: bool = False,
+    manifest_path: Path | None = None,
+    accounts: list[str] | None = None,
+    role_name: str = DEFAULT_SNOWFLAKE_ROLE,
+    user_name: str = DEFAULT_SNOWFLAKE_USER,
+) -> dict[str, Any]:
+    """Plan or write idempotent Snowflake cleanup SQL scripts (never connects to Snowflake directly)."""
+    entries: list[dict[str, Any]] = []
+    if manifest_path and manifest_path.is_file():
+        raw = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+        for item in raw.get("accounts") or []:
+            acct = str(item.get("account") or "").strip()
+            if not acct:
+                continue
+            entries.append({
+                "account": acct,
+                "role_name": str(item.get("role_name") or role_name),
+                "user_name": str(item.get("service_user") or user_name),
+            })
+    for acct in accounts or []:
+        text = acct.strip()
+        if text and not any(e["account"].lower() == text.lower() for e in entries):
+            entries.append({"account": text, "role_name": role_name, "user_name": user_name})
+    if not entries:
+        entries.append({"account": None, "role_name": role_name, "user_name": user_name})
+
+    sql_files: list[str] = []
+    if apply:
+        out_dir.mkdir(parents=True, exist_ok=True)
+    for entry in entries:
+        acct = entry["account"]
+        filename = (
+            f"easm-agent365-snowflake-cleanup-{re.sub(r'[^A-Za-z0-9_-]+', '_', acct)}.sql"
+            if acct else "easm-agent365-snowflake-cleanup.sql"
+        )
+        sql_path = out_dir / filename
+        sql_text = build_snowflake_cleanup_sql(
+            role_name=entry["role_name"],
+            user_name=entry["user_name"],
+            account=acct,
+        )
+        if apply:
+            sql_path.write_text(sql_text, encoding="utf-8")
+        sql_files.append(str(sql_path))
+
+    return {
+        "mode": "apply" if apply else "plan",
+        "status": "sql_generated" if apply else "sql_planned",
+        "accounts": [e["account"] or "all_connected_accounts" for e in entries],
+        "role_name": role_name,
+        "user_name": user_name,
+        "sql_files": sql_files,
+        "note": "Snowsight에서 ACCOUNTADMIN 역할로 생성된 SQL을 실행해 AGENT365_SERVICE와 EASM_AGENT365_ROLE을 삭제하세요.",
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Generate or apply EASM Secretless (WIF) setup for Agent 365 AWS Organization and Snowflake Multi-Account."
@@ -836,6 +1169,22 @@ def main(argv: list[str] | None = None) -> int:
     p_sf.add_argument("--enable-auth-policy", action="store_true")
     p_sf.add_argument("--out-dir", type=Path, default=Path(".easm-agent/wif-snowflake"))
 
+    p_caws = sub.add_parser("cleanup-aws", help="Plan or delete EASM AWS Bedrock WIF CloudFormation StackSet and stacks")
+    p_caws.add_argument("--stack-name", default=DEFAULT_KEYLESS_STACK_NAME)
+    p_caws.add_argument("--mgmt-target-stack-name", default=DEFAULT_ORG_TARGET_MGMT_STACK_NAME)
+    p_caws.add_argument("--stackset-name", default=DEFAULT_ORG_TARGET_STACKSET_NAME)
+    p_caws.add_argument("--profile", default=None, help="AWS CLI profile name")
+    p_caws.add_argument("--region", default="ap-northeast-2", help="AWS deployment region where EASM IAM stacks exist")
+    p_caws.add_argument("--apply", action="store_true", help="Delete EASM StackSet instances, StackSet, and management stacks")
+
+    p_csf = sub.add_parser("cleanup-snowflake", help="Generate ACCOUNTADMIN cleanup SQL for EASM Snowflake WIF objects")
+    p_csf.add_argument("--manifest-file", type=Path, default=None, help="Optional easm-snowflake-wif-manifest.json path")
+    p_csf.add_argument("--account", action="append", default=[], help="Snowflake account identifier (repeatable)")
+    p_csf.add_argument("--role-name", default=DEFAULT_SNOWFLAKE_ROLE)
+    p_csf.add_argument("--user-name", default=DEFAULT_SNOWFLAKE_USER)
+    p_csf.add_argument("--out-dir", type=Path, default=Path(".easm-agent/wif-snowflake-cleanup"))
+    p_csf.add_argument("--apply", action="store_true", help="Write cleanup SQL file(s) to --out-dir")
+
     args = parser.parse_args(argv)
 
     if args.command == "aws":
@@ -870,6 +1219,9 @@ def main(argv: list[str] | None = None) -> int:
                     "agent365_regions": regions,
                     "keyless_role_name": cfg.keyless_role_name,
                     "cross_account_role_name": cfg.cross_account_role_name if cfg.scope == "organization" else None,
+                    "stack_name": args.stack_name,
+                    "mgmt_target_stack_name": args.mgmt_target_stack_name if cfg.scope == "organization" else None,
+                    "stackset_name": args.stackset_name if cfg.scope == "organization" else None,
                     "include_observability": cfg.include_observability,
                 },
                 indent=2,
@@ -937,6 +1289,30 @@ def main(argv: list[str] | None = None) -> int:
             encoding="utf-8",
         )
         print(f"Wrote multi-account manifest: {manifest_path}")
+        return 0
+
+    if args.command == "cleanup-aws":
+        result = cleanup_aws_wif(
+            apply=args.apply,
+            stack_name=args.stack_name,
+            mgmt_target_stack_name=args.mgmt_target_stack_name,
+            stackset_name=args.stackset_name,
+            profile=args.profile,
+            region=args.region,
+        )
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.command == "cleanup-snowflake":
+        result = prepare_snowflake_cleanup(
+            args.out_dir,
+            apply=args.apply,
+            manifest_path=args.manifest_file,
+            accounts=args.account,
+            role_name=args.role_name,
+            user_name=args.user_name,
+        )
+        print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0
 
     return 1

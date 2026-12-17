@@ -363,7 +363,9 @@ easm-agent deck --output-dir output --customer "<고객사명>"
 
 ### ② 종료 후 정리
 
-- **고객 VM:** `setup.json` 기준으로 진단 앱·SP·역할을 조회 후 삭제합니다.
+- **고객 VM:** `setup.json` 기준으로 Azure·Entra·연동 리소스를 일괄 조회 후 삭제합니다.
+  - **자동 삭제:** 진단 앱·SP·승인 구독 IAM 역할·미사용 Foundry 역할, Entra 위임 읽기 앱(`EASM Report Evidence Reader`, `EASM-Copilot-Evaluation-Reader`), AWS 관리 계정 로그인 시 EASM CloudFormation 스택·StackSet (`--aws-region <리전>` 지정 가능, `--skip-aws`로 제외 가능)
+  - **자동 생성:** Snowflake 정리 SQL (`snowflake-cleanup/easm-agent365-snowflake-cleanup*.sql`)
 
 ```bash
 bash setup.sh cleanup-plan
@@ -372,8 +374,8 @@ bash setup.sh cleanup-apply
 
 - **IAM·Entra 확인:** 승인 구독 IAM 역할을 먼저 회수하고 잔여 앱·SP·동의를 확인합니다.
   - Foundry 역할은 다른 활성·적격 할당이 없을 때만 삭제합니다.
-- **인증 자료 정리:** 고객은 ZIP·인증서·임시 PIM 종료 / MS는 개인키·`certificate-path` 삭제
-- **결과·연동 정리:** 보관 기간에 따라 결과 폐기, Step 1의 AWS·Snowflake `EASM` 리소스 삭제
+- **포털·Snowsight 확인:** 지속 동기화가 불필요하면 [연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform)에서 `EASM-*` 연결을 삭제하고, Snowflake는 생성된 정리 SQL을 각 계정 Snowsight(`ACCOUNTADMIN`)에서 실행합니다(AWS만 별도 정리 시 `python3 setup_connected_wif.py cleanup-aws --region <리전> --apply`).
+- **인증·결과 정리:** 고객은 ZIP·인증서·임시 PIM 종료 / MS는 개인키·`certificate-path`·보관 기간 경과 결과 폐기
 
 ## 점검 항목 (System Evidence 41개)
 
