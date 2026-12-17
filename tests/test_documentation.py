@@ -68,7 +68,7 @@ def test_screenshot_guide_references_registered_existing_images() -> None:
         for value in re.findall(r"!\[[^\]]*\]\(([^)]+\.png)\)", guide.read_text(encoding="utf-8"))
     }
     assert len(auth_expected) == 17
-    assert len(cp_expected) == 8
+    assert len(cp_expected) == 9
     assert references <= (auth_expected | cp_expected)
     for path in references:
         assert path.is_file(), path

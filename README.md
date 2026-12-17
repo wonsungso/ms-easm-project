@@ -66,18 +66,21 @@ python3 setup_connected_wif.py aws \
   --apply
 ```
 
-- AWS CloudFormation 콘솔에서 배포 완료를 확인합니다.
+- AWS 관리 계정의 CloudFormation 콘솔에서 아래 스택이 배포 완료되었는지 확인합니다.
   - `EASM-Agent365-Bedrock-Keyless` (`CREATE_COMPLETE`)
   - `EASM-Agent365-Bedrock-OrgTarget-Mgmt` (`CREATE_COMPLETE`)
   - StackSet `EASM-Agent365-Bedrock-OrgTarget` (`SUCCEEDED`)
 
 ![AWS CloudFormation EASM Secretless 스택 배포 완료](docs/portal/imgs/wif-aws-cfn.png)
 
-- M365 **연결 추가 → Amazon Bedrock**에서 아래 값을 입력하고 **다음**을 누릅니다.
+- [연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → **연결 추가 → Amazon Bedrock**에서 아래 값을 입력하고 **다음**을 누릅니다.
   - **연결 대상:** `전체 조직` / **계정 간 역할:** `EASM-Agent365-OrgSync-Role`
   - **지역:** 에이전트 배포 리전 전체 선택 (예: Seoul, Tokyo)
   - **인증:** `워크로드 ID 페더레이션(권장)`
-  - **관리 계정 ID** / **수임 역할:** `EASM-Agent365-KeylessSync-Role`
+  - **관리 계정 ID:** `<12자리 AWS 관리 계정 ID>` (예: `123456789012`) / **수임 역할:** `EASM-Agent365-KeylessSync-Role`
+
+![Agent 365 Amazon Bedrock 전체 조직 액세스 및 워크로드 ID 페더레이션 설정](docs/portal/imgs/wif-aws-access.png)
+
 - **구성**에서 연결 이름(`EASM-AWS-Org-Secretless`)을 입력합니다.
 - **`에이전트 관측 가능성 데이터 수집`** 을 체크한 뒤 **다음 → 연결**합니다.
 
@@ -88,6 +91,7 @@ python3 setup_connected_wif.py aws \
 ### ③ Snowflake Cortex - Multi-Account 연동 (계정 전체)
 
 - 아래 명령으로 계정별 SQL(`.sql`)과 요약 매니페스트가 자동 생성됩니다.
+  - **`--warehouse` 확인:** Snowsight 좌측 **Manage → Compute → Warehouses**의 `Name` 열 확인 (예: `COMPUTE_WH`, 생략 시 기본값 `COMPUTE_WH`)
 
 ```bash
 python3 setup_connected_wif.py snowflake \
@@ -102,7 +106,7 @@ python3 setup_connected_wif.py snowflake \
 
 ![Snowflake Snowsight EASM Secretless OIDC 역할·서비스 사용자 적용 확인](docs/portal/imgs/wif-snowflake-snowsight.png)
 
-- M365 **연결 추가 → Snowflake AI**에서 계정별로 연결을 추가합니다.
+- [연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → **연결 추가 → Snowflake AI**에서 계정별로 연결을 추가합니다.
   - **계정 식별자:** `<조직-계정>` / **DB·스키마:** 공란(계정 전체)
   - **인증:** `워크로드 ID 페더레이션(권장)` → **다음 → 연결**
   - 기존 키 연결은 **편집 → 로그인 편집**으로 무중단 전환합니다.

@@ -730,6 +730,18 @@
         "account_identifiers_masked": true
       },
       {
+        "file": "portal/imgs/wif-aws-access.png",
+        "captured_on": "2026-12-17",
+        "action": "Agent 365 Amazon Bedrock 액세스 단계의 전체 조직·계정 간 역할(EASM-Agent365-OrgSync-Role)·지역·워크로드 ID 페더레이션 선택",
+        "size_px": [
+          720,
+          574
+        ],
+        "highlight_count": 4,
+        "account_banner_excluded": true,
+        "account_identifiers_masked": true
+      },
+      {
         "file": "portal/imgs/wif-aws-observability.png",
         "captured_on": "2026-12-17",
         "action": "Agent 365 연결 구성 단계의 에이전트 관측 가능성 데이터 수집 체크 위치",
