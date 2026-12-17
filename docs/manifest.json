@@ -689,9 +689,9 @@
           576,
           390
         ],
-        "highlight_count": 2,
+        "highlight_count": 3,
         "account_identifiers_masked": true,
-        "notes": "Agent 365 워크로드 ID 페더레이션(권장) 테넌트 ID(ID 공급자 URL) 및 주체(sub) ID 복사 화면; 식별자 마스킹 및 빨간 네모 표시"
+        "notes": "Agent 365 워크로드 ID 페더레이션(권장) 템플릿 없이 AWS 설정·테넌트 ID(ID 공급자 URL)·주체(sub) ID 복사 화면; 식별자 마스킹 및 빨간 네모 표시"
       },
       {
         "file": "portal/imgs/wif-aws-cfn.png",

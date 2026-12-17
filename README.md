@@ -37,7 +37,8 @@ EASM(Enterprise Agent Service Management) 진단-수집 시스템은 **Agent 구
 ### ① 사전 값 복사 및 스크립트 다운로드 (1회)
 
 - [Agent 365 연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → **연결 추가 → 플랫폼**에서 대상 플랫폼을 선택합니다.
-- **워크로드 ID 페더레이션(권장)** → **템플릿 없이 AWS 설정**에서 `<테넌트 ID>`·`<주체(sub) ID>`를 복사합니다.
+- **연결 대상·지역·제외된 계정**은 아직 입력하지 않고 아래 **워크로드 ID 페더레이션(권장)** → **템플릿 없이 AWS 설정**을 펼칩니다.
+- **ID 공급자 URL**(`https://sts.windows.net/<테넌트 ID>/`)과 **주체(sub)** 를 복사합니다(`--tenant-id`에 URL 전체 또는 GUID만 입력 가능).
 
 ![Agent 365 워크로드 ID 페더레이션 테넌트 ID 및 주체 ID 복사 위치](docs/portal/imgs/wif-a365-identity.png)
 

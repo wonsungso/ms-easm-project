@@ -106,6 +106,15 @@ def _aws_bedrock_statements(include_observability: bool) -> list[dict[str, Any]]
     return statements
 
 
+def normalize_tenant_id(raw: str) -> str:
+    """Accept either a bare Entra tenant GUID or a full sts.windows.net issuer URL."""
+    text = raw.strip()
+    m = re.fullmatch(r"(?:https?://)?sts\.windows\.net/([^/]+)/?", text, flags=re.IGNORECASE)
+    if m:
+        text = m.group(1)
+    return str(uuid.UUID(text))
+
+
 @dataclass(frozen=True)
 class AwsWifConfig:
     tenant_id: str
@@ -117,6 +126,9 @@ class AwsWifConfig:
     organization_id: str | None = None
     management_account_id: str | None = None
     include_observability: bool = True
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tenant_id", normalize_tenant_id(self.tenant_id))
 
     def validate(self) -> None:
         uuid.UUID(self.tenant_id)
@@ -185,6 +197,9 @@ class SnowflakeWifConfig:
     tenant_id: str
     subject_id: str
     audience: str = DEFAULT_SNOWFLAKE_AUDIENCE
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tenant_id", normalize_tenant_id(self.tenant_id))
 
     def validate(self) -> None:
         uuid.UUID(self.tenant_id)

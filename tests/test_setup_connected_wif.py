@@ -20,6 +20,7 @@ from scripts.setup_connected_wif import (
     build_snowflake_wif_sql,
     load_snowflake_accounts,
     main,
+    normalize_tenant_id,
     parse_aws_regions,
 )
 
@@ -122,6 +123,8 @@ def test_snowflake_multi_account_wif_supports_entire_account_and_rejects_overlap
 
 
 def test_cli_generates_aws_org_and_multi_snowflake_artifacts(tmp_path: Path) -> None:
+    assert normalize_tenant_id(f"https://sts.windows.net/{TENANT}/") == TENANT
+    assert normalize_tenant_id(TENANT) == TENANT
     assert parse_aws_regions("ap-northeast-2, ap-northeast-1, ap-northeast-2") == ["ap-northeast-2", "ap-northeast-1"]
     with pytest.raises(ValueError, match="Invalid AWS region"):
         parse_aws_regions("ap-northeast-2,not_a_region")
@@ -131,7 +134,7 @@ def test_cli_generates_aws_org_and_multi_snowflake_artifacts(tmp_path: Path) -> 
         main([
             "aws",
             "--tenant-id",
-            TENANT,
+            f"https://sts.windows.net/{TENANT}/",
             "--subject-id",
             SUBJECT,
             "--scope",
