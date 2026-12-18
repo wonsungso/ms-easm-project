@@ -97,8 +97,8 @@ SHEET_GUIDES = {
 GUIDE_TEXT = {
     "C5": "API 구성·기록과 제공된 인터뷰·문서 입력을 구분하는 통합 보고서입니다. "
           "26개 API 항목의 충족률·판정, 플랫폼별 수집 범위, 프로세스 점수와 보정 결과를 확인합니다.",
-    "C6": "수동 예시·인터뷰·문서 입력은 실제 API 증적과 별개이며 원문을 보존합니다. "
-          "과거 코드·수치가 포함된 인용은 현행 26개 API 결과로 해석하지 않습니다.",
+    "C6": "인터뷰·문서 실사·수동 점수에는 확인한 값만 입력합니다. "
+          "제공된 수동 입력은 자동 수집 결과와 구분해 보존합니다.",
     "C9": "7개 플랫폼의 관측 Agent·등록 패키지 수와 원본 ID·Entra Agent ID 보유 현황을 확인합니다. "
           "DP-SY-20의 연결 조건·모집단은 별도이며 인벤토리 합계로 대체하지 않습니다.",
     "C10": "2_SE 원천데이터에서 API 분자·분모·추출 시각·미확인 사유를 확인합니다. "
@@ -1047,7 +1047,10 @@ def license_checks(data: Collection, findings: list[Finding]) -> dict[int, str |
         "entra": by_facts("entra_agents_complete", "entra_blueprints_complete"),
         "foundry": by_facts("agent_inventory_complete"),
         "defender": by_codes(("BI-SY-14", "OT-SY-37")),
-        "purview": None,
+        "purview": "Y" if any(
+            read.source == "microsoft365.purview_audit_license" and read.completed and read.object_count
+            for read in data.admin_evidence
+        ) else None,
         "agent365": by_facts("agent365_registry_complete"),
         "cost_management": by_codes(("OT-SY-36", "OT-SY-38")),
     }
@@ -1490,6 +1493,15 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
     for row, verdict in license_overrides.items():
         if verdict is not None:
             put("1_진단 개요", f"B{row}", verdict)
+    put("1_진단 개요", "A28", "Microsoft Purview (Audit 라이선스)")
+    put("1_진단 개요", "D28", "Graph 구독 SKU - 감사 활성화·DSPM for AI 정책 미평가")
+    purview = next((read for read in data.admin_evidence if read.source == "microsoft365.purview_audit_license"), None)
+    if purview is not None:
+        reason = purview.reason or ("not_found" if purview.object_count == 0 else None)
+        detail = f"자동 확인 불가 ({reason}). " if reason else ""
+        book["1_진단 개요"]["B28"].comment = Comment(
+            f"{detail}{purview.detail}\n조회: {purview.observed_at.isoformat()}", "EASM",
+        )
     # The "연계 · 검증" cross-check compared two genuinely different populations (G14 = all MS
     # platforms' Agent ID holders vs DP-SY-20 = Azure Blueprint-linked Foundry agents only), so it
     # could never resolve to "OK" by design - replaced with an informational, non-judgmental readout.

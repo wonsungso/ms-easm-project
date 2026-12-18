@@ -489,7 +489,7 @@ class AdminPortalPage(EvidenceModel):
 class AdminReadResult(EvidenceModel):
     source: Literal[
         "powerplatform.environments", "powerplatform.environment_roles", "powerplatform.dlp_policies",
-        "powerplatform.dataverse_roles",
+        "powerplatform.dataverse_roles", "microsoft365.purview_audit_license",
     ]
     command: str
     module_version: str

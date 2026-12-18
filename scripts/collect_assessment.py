@@ -31,7 +31,9 @@ from scripts.temporary_certificate import TemporaryCertificate
 
 ROOT = Path(__file__).resolve().parents[1]
 Runner = Callable[[list[str], dict[str, str] | None], int]
-FRESH_ADMIN_SOURCES = {"powerplatform.environments", "powerplatform.dlp_policies"}
+FRESH_ADMIN_SOURCES = {
+    "powerplatform.environments", "powerplatform.dlp_policies", "microsoft365.purview_audit_license",
+}
 
 
 def run_child(command: list[str], environment: dict[str, str] | None = None) -> int:
@@ -99,6 +101,7 @@ def export_admin_evidence(
         ]),
         ("export_admin_environments.py", "admin_evidence_files", []),
         ("export_dlp_policies.py", "admin_evidence_files", ["--approved"]),
+        ("export_purview_license.py", "admin_evidence_files", []),
     ):
         target = directory / (script.removesuffix(".py") + ".json")
         labels = {
@@ -106,6 +109,7 @@ def export_admin_evidence(
             "export_report_evidence.py": "조건부 접근",
             "export_admin_environments.py": "Power Platform 환경",
             "export_dlp_policies.py": "DLP 정책",
+            "export_purview_license.py": "Purview Audit 라이선스",
         }
         print(f"  관리자 읽기: {labels[script]} - 인증 안내가 나오면 로그인을 완료하세요.", flush=True)
         status = runner([

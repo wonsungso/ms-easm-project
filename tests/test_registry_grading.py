@@ -168,7 +168,7 @@ def test_automatic_controls_through_collect_and_saved_reports(tmp_path):
     assert all(rows[code][8] == "○" for code in expected)
     assert rows["OT-SY-40"][6] == "미대상"
     with ZipFile(next(run.glob("*.pptx"))) as deck:
-        assert len([name for name in deck.namelist() if name.startswith("ppt/slides/slide")]) == 27
+        assert len([name for name in deck.namelist() if name.startswith("ppt/slides/slide")]) == 15
     book.close()
 
 

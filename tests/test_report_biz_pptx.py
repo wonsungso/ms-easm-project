@@ -31,6 +31,17 @@ from scripts.import_report_template import import_template
 ROOT = Path(__file__).parents[1]
 
 
+@pytest.fixture(scope="module", autouse=True)
+def previous_business_template():
+    from easm_agent import report_pptx
+
+    path = ROOT / "tests" / "fixtures" / "business-assessment-report-template.pptx"
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(report_pptx, "presentation_template_path", lambda: path)
+        monkeypatch.setitem(globals(), "presentation_template_path", lambda: path)
+        yield
+
+
 @pytest.fixture(scope="module")
 def workbook(tmp_path_factory: pytest.TempPathFactory) -> Path:
     directory = tmp_path_factory.mktemp("biz-report")
@@ -51,7 +62,7 @@ def all_text(deck: Presentation) -> str:
     )
 
 
-def test_default_is_the_approved_27_slide_business_template() -> None:
+def test_previous_27_slide_business_template_has_no_private_metadata() -> None:
     path = presentation_template_path()
     deck = Presentation(path)
     assert len(deck.slides) == 27

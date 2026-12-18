@@ -78,6 +78,10 @@ def presentation_template_path() -> Path:
     return path
 
 
+def uses_system_template() -> bool:
+    return len(Presentation(presentation_template_path()).slides) == 15
+
+
 def context_from_workbook(
     workbook: Path, customer: str = DEFAULT_CUSTOMER, metrics: dict[str, ReportMetric] | None = None,
     collection: Collection | None = None,
@@ -981,7 +985,35 @@ def sanitize(slide_element: etree._Element) -> None:
 
 
 def write_presentation(workbook: Path, output: Path, context: DeckContext | None = None) -> None:
-    context = context or context_from_workbook(workbook)
+    source = presentation_template_path().read_bytes()
+    presentation = Presentation(BytesIO(source))
+    slides = list(presentation.slides)
+    if len(slides) == 15:
+        from easm_agent.report_system_data import read_system_report
+        from easm_agent.report_system_pptx import populate_system_deck
+
+        populate_system_deck(slides, read_system_report(workbook), (context or DeckContext()).customer)
+    else:
+        _populate_previous_template(source, slides, workbook, context or context_from_workbook(workbook))
+    changed = {}
+    for slide in slides:
+        if slide.has_notes_slide:
+            sanitize(slide.notes_slide._element)
+            changed[str(slide.notes_slide.part.partname).lstrip("/")] = etree.tostring(
+                slide.notes_slide._element, encoding="UTF-8", xml_declaration=True, standalone=True,
+            )
+        sanitize(slide._element)
+        changed[str(slide.part.partname).lstrip("/")] = etree.tostring(
+            slide._element, encoding="UTF-8", xml_declaration=True, standalone=True,
+        )
+    payload = BytesIO()
+    with ZipFile(BytesIO(source)) as archive, ZipFile(payload, "w") as target:
+        for info in archive.infolist():
+            target.writestr(info, changed.get(info.filename, archive.read(info.filename)))
+    output.write_bytes(payload.getvalue())
+
+
+def _populate_previous_template(source: bytes, slides: list[Slide], workbook: Path, context: DeckContext) -> None:
     from easm_agent.report_biz_pptx import (
         business_notes,
         populate_executive_deck,
@@ -994,9 +1026,6 @@ def write_presentation(workbook: Path, output: Path, context: DeckContext | None
         read_assessment(workbook), context.metrics if context.metrics is not None else workbook_metrics(workbook),
         context.collection, context.customer, context.collected_at,
     )
-    source = presentation_template_path().read_bytes()
-    presentation = Presentation(BytesIO(source))
-    slides = list(presentation.slides)
     if len(slides) == 27:
         populate_executive_deck(slides, data, workbook)
         preserve_business_headings(Presentation(BytesIO(source)).slides, slides, data.name, len(data.items))
@@ -1014,8 +1043,7 @@ def write_presentation(workbook: Path, output: Path, context: DeckContext | None
         build_plan(slides[10], data)
         build_next(slides[11], data)
     else:
-        raise ValueError("보고서 생성기는 승인된 27장 또는 과거 12장 템플릿을 사용합니다.")
-    changed = {}
+        raise ValueError("지원되는 PPT 템플릿 구조(15장 System, 27장 통합 또는 12장)를 확인하세요.")
     manual = read_manual_evidence(workbook) if len(slides) == 27 else None
     for page, slide in enumerate(slides):
         headline = next((
@@ -1027,16 +1055,3 @@ def write_presentation(workbook: Path, output: Path, context: DeckContext | None
             if frame is not None:
                 replace_text(frame, business_notes(data, page, manual) if manual is not None
                              else notes_text(data, page, headline))
-            sanitize(slide.notes_slide._element)
-            changed[str(slide.notes_slide.part.partname).lstrip("/")] = etree.tostring(
-                slide.notes_slide._element, encoding="UTF-8", xml_declaration=True, standalone=True,
-            )
-        sanitize(slide._element)
-        changed[str(slide.part.partname).lstrip("/")] = etree.tostring(
-            slide._element, encoding="UTF-8", xml_declaration=True, standalone=True,
-        )
-    payload = BytesIO()
-    with ZipFile(BytesIO(source)) as archive, ZipFile(payload, "w") as target:
-        for info in archive.infolist():
-            target.writestr(info, changed.get(info.filename, archive.read(info.filename)))
-    output.write_bytes(payload.getvalue())

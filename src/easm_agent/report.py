@@ -171,6 +171,7 @@ def load_result(output: Path) -> dict[str, Any]:
             {key: value for key, value in row.items() if key not in ("window_start", "window_end", "counts")}
             for row in collection["admin_evidence"]
             if str(row.get("source", "")).startswith("powerplatform.")
+            or row.get("source") == "microsoft365.purview_audit_license"
         ]
     return result
 

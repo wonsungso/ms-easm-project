@@ -6,16 +6,18 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
-from easm_agent.azure import BAP_DLP_URL, EvidenceStore
+from easm_agent.azure import BAP_DLP_URL, MSGRAPH, EvidenceStore
 from easm_agent.models import AdminEvidenceExport, AdminReadResult, Collection
 
 ENVIRONMENTS_URL = "https://api.powerplatform.com/environmentmanagement/environments?api-version=2024-10-01"
+PURVIEW_LICENSE_URL = MSGRAPH + "/v1.0/subscribedSkus?$select=capabilityStatus,servicePlans"
 DATAVERSE_ROLES_COMMAND = "Dataverse Web API: systemusers + systemuserroles_association (System Administrator or Environment Maker, interactive users only)"
 COMMANDS = {
     "powerplatform.environments": ENVIRONMENTS_URL,
     "powerplatform.environment_roles": "Get-AdminPowerAppEnvironmentRoleAssignment",
     "powerplatform.dataverse_roles": DATAVERSE_ROLES_COMMAND,
     "powerplatform.dlp_policies": "Get-AdminDlpPolicy",
+    "microsoft365.purview_audit_license": PURVIEW_LICENSE_URL,
 }
 PORTAL_ORIGIN = "https://admin.powerplatform.microsoft.com"
 PORTAL_COMMANDS = {

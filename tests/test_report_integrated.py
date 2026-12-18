@@ -105,6 +105,16 @@ def test_default_template_preserves_manual_structure_without_publishing_live_res
     assert len([
         row for row in book[PROCESS] if re.fullmatch(r"[A-Z]{2}-(?:PR|PE|DA|TE)-\d+", str(row[2].value))
     ]) == 54
+    for name, first, last, columns in (
+        (PROCESS, 5, 58, "EFGHIM"),
+        ("5_문서 실사", 5, 66, "DEFGJ"),
+        ("6_인터뷰 기록", 5, 16, "ABCDEF"),
+    ):
+        assert all(book[name][f"{column}{row}"].value is None
+                   for row in range(first, last + 1) for column in columns)
+    overview = book["1_진단 개요"]
+    assert all(overview[address].value is None for address in ("B5", "B7", "B10", "B17"))
+    assert all(overview[f"{column}{row}"].value is None for row in range(23, 31) for column in "BC")
     assert all(
         book[name]["A1"].font.name == "Microsoft GothicNeo"
         and book[name]["A1"].font.sz == 14 for name in INTEGRATED_SHEETS
@@ -112,6 +122,7 @@ def test_default_template_preserves_manual_structure_without_publishing_live_res
     text = "\n".join(str(cell.value) for sheet in book for row in sheet for cell in row)
     assert not re.search(r"[A-Z]:[\\/]|/subscriptions/|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", text)
     cached = load_workbook(assessment_template_path(), data_only=True)
+    assert all(cached[PROCESS][f"K{row}"].value in (None, "") for row in range(5, 59))
     assert cached[GRADES]["C56"].value == cached[GRADES]["C74"].value == 41
     assert cached[GRADES]["G56"].value == cached[GRADES]["G65"].value == 41
     assert cached[GRADES]["H56"].value == cached[GRADES]["H65"].value == 0
@@ -1162,7 +1173,7 @@ def test_collect_package_and_deck_use_the_new_default_without_azure(tmp_path: Pa
         result = load_result(tmp_path)
         workbook = next(tmp_path.rglob("AI Agent Governance Readiness*.xlsx"))
         presentation = next(tmp_path.rglob("AI Agent Governance Readiness*.pptx"))
-        assert read_assessment(workbook).interview_items[0].score == 4
+        assert all(item.score is None for item in read_assessment(workbook).interview_items)
         assert main(["package", "--output-dir", str(workbook.parent)]) == 0
         assert main(["deck", "--output-dir", str(workbook.parent)]) == 0
     assert presentation.is_file() and result["mode"] == "fixture"
@@ -1184,7 +1195,7 @@ def test_authentication_failure_outputs_both_reports_and_extractable_values(tmp_
     assert all(row["reason"] == "permission_denied" for row in result["findings"] if row["se_code"] not in supplemental)
     assert "private token" not in json.dumps(result)
     cached = load_workbook(workbook, data_only=True)
-    assert cached["7_보고서 산출"]["J11"].value == 2.6
+    assert cached["7_보고서 산출"]["J11"].value == "확인 중"
     assert cached["7_보고서 산출"]["K11"].value == "확인 중"
     values = tmp_path / "values.json"
     assert main(["report-values", "--workbook", str(workbook), "--output", str(values)]) == 0

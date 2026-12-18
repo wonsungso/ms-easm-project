@@ -9,7 +9,10 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
+from easm_agent.azure import AccessError, EvidenceStore
+from easm_agent.collect_admin_evidence import PURVIEW_LICENSE_URL, read_admin_evidence
 from easm_agent.models import AdminEvidenceExport, AdminReadResult, Settings
+from easm_agent.report_integrated import license_checks
 from scripts.collect_assessment import (
     collection_progress,
     export_admin_evidence,
@@ -17,6 +20,7 @@ from scripts.collect_assessment import (
     retain_admin_sources,
     run_collection,
 )
+from scripts.export_purview_license import export_purview_license
 
 TENANT = "00000000-0000-4000-8000-000000000001"
 CLIENT = "00000000-0000-4000-8000-000000000002"
@@ -82,11 +86,14 @@ def test_output_cleanup_refuses_open_office_documents(tmp_path: Path) -> None:
     assert report.is_file() and lock.is_file()
 
 
-def test_fresh_admin_reads_replace_overlaps_without_rewriting_original_evidence(tmp_path: Path) -> None:
+@pytest.mark.parametrize("fresh_source", ["powerplatform.dlp_policies", "microsoft365.purview_audit_license"])
+def test_fresh_admin_reads_replace_overlaps_without_rewriting_original_evidence(
+    tmp_path: Path, fresh_source: str,
+) -> None:
     reads = [AdminReadResult(
         source=source, command="command", module_version="2.0.220", scope="tenant",
         completed=False, observed_at=NOW, object_count=None, reason="feature_unavailable", detail="unavailable",
-    ) for source in ("powerplatform.environments", "powerplatform.environment_roles", "powerplatform.dlp_policies")]
+    ) for source in ("powerplatform.environments", "powerplatform.environment_roles", fresh_source)]
     original = tmp_path / "original.json"
     original.write_text(AdminEvidenceExport(
         schema_version=1, source_type="official_admin_read", tenant_id=TENANT,
@@ -98,6 +105,46 @@ def test_fresh_admin_reads_replace_overlaps_without_rewriting_original_evidence(
     assert [read.source for read in retained.reads] == ["powerplatform.environment_roles"]
     assert retained.exported_at == NOW
     assert original.read_bytes() == before
+
+
+@pytest.mark.parametrize(("sku_status", "plan_status", "expected"), [
+    ("Enabled", "Success", "Y"),
+    ("Suspended", "Success", None),
+    ("Enabled", "PendingActivation", None),
+    ("denied", "Success", None),
+])
+def test_purview_license_only_uses_confirmed_audit_premium(
+    tmp_path: Path, sku_status: str, plan_status: str, expected: str | None,
+) -> None:
+    rows = [
+        {"capabilityStatus": "Enabled", "servicePlans": [
+            {"servicePlanName": "UNRELATED_PLAN", "provisioningStatus": "Success"},
+        ]},
+        {"capabilityStatus": sku_status, "servicePlans": [
+            {"servicePlanName": "M365_ADVANCED_AUDITING", "provisioningStatus": plan_status},
+        ]},
+    ]
+    with patch("scripts.export_purview_license.ReaderHTTP") as reader, patch(
+        "scripts.export_purview_license.DelegatedReaderCredential", return_value=Mock(verified=True),
+    ):
+        graph = reader.return_value.list_graph
+        if sku_status == "denied":
+            graph.side_effect = AccessError("permission_denied", "HTTP 403")
+        else:
+            graph.return_value = rows
+        export = export_purview_license(TENANT, Mock())
+    graph.assert_called_once_with(PURVIEW_LICENSE_URL)
+    target = tmp_path / "purview-license.json"
+    payload = export.model_dump_json()
+    assert "UNRELATED_PLAN" not in payload
+    target.write_text(payload, encoding="utf-8")
+    data = read_admin_evidence(target, TENANT, datetime.now(UTC), EvidenceStore(tmp_path, NOW))
+    assert license_checks(data, [])[28] == expected
+    read = data.admin_evidence[0]
+    if sku_status == "denied":
+        assert read.reason == "permission_denied" and read.object_count is None
+    else:
+        assert read.completed and read.object_count == int(expected == "Y")
 
 
 @pytest.mark.parametrize("collection_status", [0, 1, 2])

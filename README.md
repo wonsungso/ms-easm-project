@@ -371,15 +371,16 @@ python3 -m scripts.collect_assessment --require-complete
 - **산출물 확인 (`output/<타임스탬프>/`):**
   - `raw-data-<타임스탬프>.json` (수집 원본·증적)
   - `AI Agent Governance Readiness 진단 결과 보고서 (프로세스·System 통합)_<수집일>.xlsx`
-  - 같은 이름의 `.pptx` (Excel 기반 27장 보고서, 인터뷰 입력 전 잠정본)
+  - 같은 이름의 `.pptx` (Excel 기반 System 증적 전용 15장 보고서)
+  - 새 수집에는 예시 답변을 넣지 않습니다. 인터뷰 응답·문서 실사·수동 점수는 별도 입력 원본을 지정하지 않으면 미입력으로 남습니다.
 
 ![Codespaces 점검·수집 완료 예시](docs/imgs/21-codespaces-collection-success.png)
 
-### ② 인터뷰 입력 후 PPT 확정
+### ② Excel 수동 입력 및 System PPT 갱신
 
 - Excel의 **`4_프로세스 점수`** 에 점수(F), 증적 `Y`(G/H/I), 근거(M)를 입력합니다.
 - 수동(`△`) 항목은 `2c_수집 매트릭스`를 `△`로 바꾸고 **`3_SE 판정`** J열(`1~5`)을 입력합니다.
-- **같은 이름**으로 저장한 뒤 아래 명령으로 PPTX를 재생성합니다.
+- 수동 점수와 인터뷰는 통합 Excel에만 반영됩니다. 기본 PPTX는 API로 수집한 System 증적만 사용하며, 아래 명령으로 재생성할 수 있습니다.
 
 ```bash
 easm-agent deck --output-dir output --customer "<고객사명>"
@@ -389,7 +390,8 @@ easm-agent deck --output-dir output --customer "<고객사명>"
 <summary>참고 - 통합 수집 동작 · 위임 인증 · 점수 보정 규칙</summary>
 
 - **자동 수집 역할 분리:** 진단 SP에는 관리자 역할을 부여하지 않습니다.
-  - **관리자 위임 로그인:** Copilot 인벤토리·평가, Power Platform 환경·DLP, 조건부 접근 읽기
+  - **관리자 위임 로그인:** Copilot 인벤토리·평가, Power Platform 환경·DLP, 조건부 접근, Microsoft Purview Audit 라이선스 읽기
+  - **Purview:** 테넌트의 Audit Premium 라이선스 신호만 자동 확인합니다. 사용자 할당·감사 활성화·DSPM for AI 정책은 확인하지 않습니다.
   - **진단 SP (인증서):** Foundry, Entra, Agent 365, 비용·로그·보안 읽기
 - **실행·종료 코드:** `--require-complete`는 위임 API 사전 검증과 월별 Azure 비용을 포함합니다.
   - `0` 정상 / `2` 부분 수집·판정 보류(`NOT_CHECKED`는 대상 없음). 미완료 시 `.easm-agent/collection`에 기록하고 이전 보고서를 유지합니다.
@@ -527,8 +529,8 @@ Graph의 **등록 패키지**를 대상으로 하며 미제공 필드는 `null`�
 | 원본 JSON에서 Excel·PPT 재생성(수동 입력 보존, Azure 호출 없음) | `easm-agent package --output-dir "<실행 폴더>"` |
 | 다른 수동 입력 원본으로 재생성 | `easm-agent package --output-dir "<실행 폴더>" --interview-workbook "<수동 입력 원본.xlsx>"` |
 | 수동 입력 원본을 보존하며 새로 수집 | `easm-agent collect --interview-workbook "<수동 입력 원본.xlsx>" --output-dir output` |
-| 인터뷰 점수로 PPT만 갱신 | `easm-agent deck --output-dir output --customer "<고객사명>"` |
-| PPT 표시값·Excel 셀 매핑 추출 | `easm-agent report-values --workbook "<결과.xlsx>" --output "<새 매핑.json>"` |
+| Excel의 System 증적으로 PPT만 갱신 | `easm-agent deck --output-dir output --customer "<고객사명>"` |
+| System 증적·결합 결과와 Excel 근거 추출 | `easm-agent report-values --workbook "<결과.xlsx>" --output "<새 매핑.json>"` |
 
 기본 대상은 최신 실행 폴더이며 `package`는 새 기준·관리자 증적을 판정에 반영할 때 `--reassess`를 지정합니다.
 

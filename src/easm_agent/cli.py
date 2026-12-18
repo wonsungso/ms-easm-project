@@ -91,11 +91,11 @@ def main(argv: list[str] | None = None) -> int:
                          help="재평가에 사용할 고객별 선택 설정 파일")
     package.add_argument("--criteria", type=Path, help="재평가 기준 YAML 경로 - 기본값 config/criteria.yaml")
     package.add_argument("--interview-workbook", type=Path, help="수동 입력 원본 - 생략하면 기존 실행 Excel 입력 보존")
-    values = subparsers.add_parser("report-values", help="PPT 표시값과 역산 Excel 셀 매핑을 JSON으로 추출 - Azure 호출 없음")
+    values = subparsers.add_parser("report-values", help="System PPT의 Excel 증적과 결합 결과를 JSON으로 추출 - Azure 호출 없음")
     values.add_argument("--workbook", type=Path, required=True)
     values.add_argument("--output", type=Path)
     deck = subparsers.add_parser(
-        "deck", help="인터뷰 점수를 기입한 Excel 보고서에서 수집일 기준 PPT 보고서 생성",
+        "deck", help="Excel의 System 증적에서 수집일 기준 PPT 보고서 생성",
     )
     deck.add_argument("--output-dir", type=Path, default=Path("output"), help="실행 폴더 또는 그 상위 output 폴더")
     deck.add_argument("--workbook", type=Path, help="기입이 끝난 Excel 보고서 - 기본값은 실행 결과에 기록된 Excel")
@@ -106,17 +106,9 @@ def main(argv: list[str] | None = None) -> int:
     scratch = contextlib.ExitStack()
     try:
         if args.command == "report-values":
-            from easm_agent.report_integrated import is_integrated
-            from easm_agent.report_system_layout import open_system_workbook
-            from easm_agent.report_values import build_report_values
+            from easm_agent.report_system_data import read_system_report
 
-            book, layout = open_system_workbook(args.workbook)
-            try:
-                if not is_integrated(book):
-                    raise ValueError("System Evidence 통합 결과 Excel이 필요합니다.")
-                payload = build_report_values(book).export(layout=layout)
-            finally:
-                book.close()
+            payload = read_system_report(args.workbook).export()
             rendered = json.dumps(payload, ensure_ascii=False, indent=2)
             if args.output:
                 args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -131,16 +123,15 @@ def main(argv: list[str] | None = None) -> int:
             if source is None:
                 raise ValueError("수집 결과 raw-data JSON을 찾을 수 없습니다.")
             from easm_agent.report import presentation_name, report_workbook
+            from easm_agent.report_pptx import uses_system_template
 
             result = load_result(source.parent)
             collection = Collection.model_validate(result["collection"])
             workbook = args.workbook or report_workbook(source.parent, collection, result)
             if not workbook.is_file():
                 raise FileNotFoundError(f"Excel 보고서를 찾을 수 없습니다: {workbook}")
-            refresh_interview_summary(
-                workbook, Collection.model_validate(result["collection"]),
-                [Finding.model_validate(row) for row in result["findings"]],
-            )
+            if not uses_system_template():
+                refresh_interview_summary(workbook, collection, [Finding.model_validate(row) for row in result["findings"]])
             deck_path = source.parent / presentation_name(collection)
             findings = [Finding.model_validate(row) for row in result["findings"]]
             mode = result.get("mode") or collection.facts.get("data_mode") or "live"
