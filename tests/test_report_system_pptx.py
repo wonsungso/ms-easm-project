@@ -106,6 +106,13 @@ def test_overview_reconciles_with_workbook_aggregates_and_flags_manual_scores(tm
 def test_unverified_platform_results_are_reported_as_unknown_not_as_zero(tmp_path: Path) -> None:
     workbook = tmp_path / "source.xlsx"
     collected_workbook(workbook)
+    book = load_workbook(workbook)
+    evidence = book.create_sheet(EVIDENCE)
+    evidence["A3"] = "플랫폼"
+    for platform, target in (("Copilot Studio", "native-agent"), ("Azure", "account")):
+        for code in ("DS-SY-08", "OE-SY-27"):
+            evidence.append([platform, None, code, None, "충족", None, None, None, "원천 범위", None, None, target])
+    book.save(workbook)
     report = read_system_report(workbook)
 
     def agent(alias: str, platform: str, access: str, auth: str, owner: str = "+") -> Agent:
@@ -121,12 +128,63 @@ def test_unverified_platform_results_are_reported_as_unknown_not_as_zero(tmp_pat
     populate_system_deck(list(deck.slides), report, "고객")
     summary = footnote(deck, 7, 167335)
     assert "공개" in summary.split("\n")[1].split(" - ")[0] and "접근" not in summary.split(" - ")[0]
-    assert "미확인 포함" in summary
-    assert "미확인으로 표시" in footnote(deck, 7, 167975)
-    assert "Copilot Studio ¹⁾" in "\n".join(s.text_frame.text for s in deck.slides[7].shapes if s.has_text_frame)
+    assert "접근 · 인증은 개별 판정 보류 포함" in summary
+    labels = "\n".join(s.text_frame.text for s in deck.slides[7].shapes if s.has_text_frame)
+    assert "Copilot Studio\n×1 · 미충족 1 · 미연결" in labels
+    assert "Foundry\n×1 · 미충족 1 · 계정 확인" in labels
+    headline = footnote(deck, 7, 31839)
+    assert headline.startswith("항목 결과를 Agent 단위로 결합하면 Amazon Bedrock 1개는 책임·신원 · 노출·접근 영역")
+    assert "Copilot Studio 1개 · Foundry 1개는 노출·접근 영역에서 미충족이 함께 나타나" in headline
+    assert "패키지 1개당 항목 수(보류·미대상 제외)" in footnote(deck, 7, 167975)
+    assert "등록부 개별 연결 안 됨" in footnote(deck, 7, 167975)
+    assert footnote(deck, 7, 165901) == footnote(deck, 7, 166015) == "-"
+    assert footnote(deck, 7, 165788) == "0"
+    assert f"{EVIDENCE}!C4:L4" in deck.slides[7].notes_slide.notes_text_frame.text
     exposure = footnote(deck, 9, 177579)
-    assert "인증 미확인 2개" in exposure and "확인된 우선 점검 대상" in exposure
+    assert "개별 결합 1개 · 별도 확인 범위 2개" in exposure
+    assert footnote(deck, 9, 176550) == "개별 판정 보류 2개"
 
+
+
+def test_access_links_keep_foundry_account_results_separate(tmp_path: Path) -> None:
+    workbook = tmp_path / "source.xlsx"
+    collected_workbook(workbook)
+    book = load_workbook(workbook)
+    evidence = book.create_sheet(EVIDENCE)
+    fields = book.create_sheet(FIELDS)
+    evidence["A3"] = fields["A3"] = "플랫폼"
+    account = "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.CognitiveServices/accounts/acct"
+
+    def evidence_row(platform, code, target, status, scope="원천 범위"):
+        evidence.append([platform, None, code, None, status, None, None, None, scope, None, None, target])
+
+    def field_rows(platform, source, target, values):
+        for key, value in values.items():
+            fields.append([platform, None, None, source, key, value, "관측", None, None, None, target])
+
+    for platform, target in (("Microsoft Foundry", "foundry-pkg"), ("Copilot Studio", "copilot-pkg")):
+        evidence_row(platform, "DM-SY-01", target, "충족", "Agent 365 등록 패키지")
+    field_rows("Microsoft Foundry", "Agent365 등록", "foundry-pkg", {"agent_identity_id": "entra-foundry"})
+    field_rows("Microsoft Foundry", "Agent", "agent", {
+        "agent_name": "agent", "subscription_id": "sub", "resource_id": f"{account}/projects/project",
+    })
+    field_rows("Microsoft Entra", "Blueprint", "bp", {
+        "blueprint_id": "bp", "tags": "agentName:agent\nprojectName:project\naccountName:acct\nsubscriptionId:sub",
+    })
+    field_rows("Microsoft Entra", "AgentID", "entra-foundry", {"identity_id": "entra-foundry", "blueprint_id": "bp"})
+    field_rows("Copilot Studio", "Agent365 등록", "copilot-pkg", {"agent_identity_id": "entra-copilot"})
+    field_rows("Copilot Studio", "Copilot Agent", "bot", {"entra_agent_id": "entra-copilot"})
+    evidence_row("Azure", "OE-SY-27", account, "충족")
+    evidence_row("Copilot Studio", "OE-SY-27", "bot", "미충족")
+    book.save(workbook)
+    book.close()
+
+    agents = {agent.platform: agent for agent in read_system_report(workbook).agents}
+    assert agents["Copilot Studio"].states["OE-SY-27"] == "-"
+    foundry = agents["Microsoft Foundry"]
+    assert foundry.account_states["OE-SY-27"] == "+"
+    assert foundry.states["OE-SY-27"] == "?"
+    assert len(foundry.access_refs) == 4
 
 
 def test_system_deck_follows_approved_template_and_api_evidence(tmp_path: Path) -> None:
@@ -143,6 +201,10 @@ def test_system_deck_follows_approved_template_and_api_evidence(tmp_path: Path) 
     assert "MANUAL-QUOTE-MUST-NOT-APPEAR" not in text
     assert "테스트 고객" in text and "2026년 12월 18일" in text
     assert "DM-SY-01" in text and "3_SE 판정!U5:V5" in text
+    assert footnote(deck, 2, 138650) == "등록 패키지 (기준 20개)"
+    assert footnote(deck, 2, 138779) == "18개 항목"
+    assert "L3 80% 이상~90% 미만 · L4 90% 이상~100% 미만" in footnote(deck, 2, 140564)
+    assert footnote(deck, 10, 180225).startswith("미확인\n")
     cells = {shape.text_frame.text: shape for shape in deck.slides[3].shapes
              if shape.has_text_frame and re.fullmatch(r"\d\d", shape.text_frame.text)}
     assert len(cells) == 41

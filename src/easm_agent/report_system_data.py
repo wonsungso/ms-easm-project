@@ -8,10 +8,12 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from statistics import mean
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Literal
 
 from openpyxl import load_workbook
 
+from easm_agent.api_grading import agent_blueprint_ids
 from easm_agent.deck_model import _score, round1
 
 if TYPE_CHECKING:
@@ -48,6 +50,12 @@ MATRIX_CODES = (
     "OE-SY-33", "DS-SY-08", "OE-SY-27", "OT-SY-39", "OT-SY-41",
 )
 MATRIX_LABELS = ("분류", "유형", "설명", "소유자", "Entra ID", "공개 제한", "접근 범위", "인증", "세션", "활성 사용자")
+ACCESS_CODES = ("DS-SY-08", "OE-SY-27")
+NON_REGISTRY_PLATFORMS = {
+    "Azure": "Microsoft Foundry",
+    "Copilot Studio": "Copilot Studio",
+    "Microsoft 365 Copilot Agent Builder": "Microsoft 365 Copilot Agent Builder",
+}
 State = Literal["+", "-", "?", "제외"]
 STATE: dict[str, State] = {"충족": "+", "미충족": "-", "계산 제외": "제외", "미대상": "제외"}
 Number = int | float
@@ -134,6 +142,8 @@ class Agent:
     states: dict[str, State]
     rows: dict[str, int]
     identity_row: int | None
+    account_states: dict[str, State] = field(default_factory=dict)
+    access_refs: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -202,6 +212,7 @@ class SystemReport:
     collected_at: datetime | None
     evidence_count: Number | None
     summary: dict[str, Number | None] = field(default_factory=dict)
+    access_evidence: dict[tuple[str, str], list[int]] = field(default_factory=dict)
 
     def items(self, suffixes: str) -> list[Metric]:
         return [item for item in self.metrics.values() if item.suffix in suffixes.split()]
@@ -226,6 +237,8 @@ class SystemReport:
             ],
             "agent_matrix": [
                 {"alias": agent.alias, "platform": agent.platform, "states": agent.states,
+                 "account_states": agent.account_states,
+                 "access_link_refs": [f"{FIELDS}!E{row}:K{row}" for row in agent.access_refs],
                  "excel_refs": {code: f"{EVIDENCE}!C{row}:L{row}" for code, row in agent.rows.items()},
                  "identity_ref": f"{FIELDS}!E{agent.identity_row}:K{agent.identity_row}" if agent.identity_row else None}
                 for agent in self.agents
@@ -275,18 +288,81 @@ def read_system_report(path: Path) -> SystemReport:
         overview = book["1_진단 개요"]
         moment = overview["B9"].value
         evidence_count = number(overview["B12"].value)
-        return SystemReport(metrics, platforms, _agents(book), moment if isinstance(moment, datetime) else None,
-                            evidence_count, summary)
+        access_evidence: dict[tuple[str, str], list[int]] = defaultdict(list)
+        return SystemReport(metrics, platforms, _agents(book, access_evidence),
+                            moment if isinstance(moment, datetime) else None, evidence_count, summary, access_evidence)
     finally:
         book.close()
 
 
-def _agents(book: Workbook) -> list[Agent]:
+def _access_links(book: Workbook, platforms: dict[str, str]) -> dict[str, tuple[str, str, tuple[int, ...]]]:
+    if FIELDS not in book.sheetnames:
+        return {}
+    fields: dict[tuple[str, str, str], dict[str, tuple[str, int]]] = defaultdict(dict)
+    for row, values in enumerate(book[FIELDS].iter_rows(min_row=4, max_col=11, values_only=True), 4):
+        platform, _, _, source, name, value, status, _, _, _, target = values
+        if (source in ("Agent365 등록", "Copilot Agent", "Agent", "AgentID", "Blueprint")
+                and status == "관측" and all(isinstance(part, str) and part for part in (platform, name, value, target))):
+            fields[platform, source, target][name] = (value, row)
+    blueprints = [
+        SimpleNamespace(blueprint_id=v["blueprint_id"][0], tags=v["tags"][0].splitlines(), row=v["tags"][1])
+        for (_, source, _), v in fields.items() if source == "Blueprint" and {"blueprint_id", "tags"} <= v.keys()
+    ]
+    identity_by_blueprint: dict[str, list[tuple[str, int]]] = defaultdict(list)
+    for (_, source, _), v in fields.items():
+        if source == "AgentID" and {"identity_id", "blueprint_id"} <= v.keys():
+            identity, row = v["identity_id"]
+            identity_by_blueprint[v["blueprint_id"][0].casefold()].append((identity.casefold(), row))
+    blueprint_counts = Counter(bp.blueprint_id.casefold() for bp in blueprints)
+    blueprint_rows = {bp.blueprint_id.casefold(): bp.row for bp in blueprints}
+    candidates: dict[tuple[str, str], list[tuple[str, tuple[int, ...]]]] = defaultdict(list)
+    builder = "Microsoft 365 Copilot Agent Builder"
+    for (platform, source, target), v in fields.items():
+        if source == "Copilot Agent":
+            key = "agent_id" if platform == builder else "entra_agent_id"
+            if key in v:
+                match, row = v[key]
+                candidates[platform, match.casefold()].append((target.casefold(), (row,)))
+        elif platform == "Microsoft Foundry" and source == "Agent" and {
+            "resource_id", "subscription_id", "agent_name",
+        } <= v.keys():
+            resource, resource_row = v["resource_id"]
+            blueprint_ids = agent_blueprint_ids(SimpleNamespace(
+                platform="foundry", resource_id=resource, subscription_id=v["subscription_id"][0],
+                agent_name=v["agent_name"][0],
+            ), blueprints)
+            if len(blueprint_ids) != 1:
+                continue
+            blueprint_id = next(iter(blueprint_ids))
+            matches = identity_by_blueprint[blueprint_id]
+            if len(matches) == blueprint_counts[blueprint_id] == 1:
+                identity, row = matches[0]
+                candidates[platform, identity].append((
+                    resource.casefold().split("/projects/", 1)[0], (resource_row, blueprint_rows[blueprint_id], row),
+                ))
+    keys = {
+        target: fields[platform, "Agent365 등록", target].get("manifest_id" if platform == builder else "agent_identity_id")
+        for target, platform in platforms.items()
+    }
+    counts = Counter((platforms[target], value[0].casefold()) for target, value in keys.items() if value is not None)
+    result = {}
+    for target, value in keys.items():
+        if value is not None:
+            match, row = value
+            key = (platforms[target], match.casefold())
+            if counts[key] == len(candidates[key]) == 1:
+                subject, refs = candidates[key][0]
+                result[target] = ("Azure" if key[0] == "Microsoft Foundry" else key[0], subject, (row, *refs))
+    return result
+
+
+def _agents(book: Workbook, access_evidence: dict[tuple[str, str], list[int]]) -> list[Agent]:
     if EVIDENCE not in book.sheetnames:
         return []
     records: dict[str, dict[str, list[tuple[int, State]]]] = defaultdict(lambda: defaultdict(list))
     policy: dict[str, list[tuple[int, State]]] = defaultdict(list)
     platforms: dict[str, str] = {}
+    access: dict[tuple[str, str, str], list[tuple[int, State]]] = defaultdict(list)
     for row_num, row in enumerate(book[EVIDENCE].iter_rows(min_row=4, max_col=12, values_only=True), 4):
         platform, _, code, _, status, _, _, _, scope, _, _, target = row
         if not isinstance(target, str) or not target or not isinstance(code, str):
@@ -298,6 +374,10 @@ def _agents(book: Workbook) -> list[Agent]:
             records[target][code].append((row_num, state))
             if code == "DM-SY-01" and state != "제외":
                 platforms[target] = str(platform or "플랫폼 미확인")
+        elif code in ACCESS_CODES and state in ("+", "-") and platform in NON_REGISTRY_PLATFORMS:
+            access_evidence.setdefault((NON_REGISTRY_PLATFORMS[platform], code), []).append(row_num)
+            access[platform, target.casefold(), code].append((row_num, state))
+    links = _access_links(book, platforms) if access else {}
     identities: dict[str, list[tuple[str, int]]] = defaultdict(list)
     if policy and platforms and FIELDS in book.sheetnames:
         for index, row in enumerate(book[FIELDS].iter_rows(min_row=4, max_col=11, values_only=True), 4):
@@ -322,5 +402,15 @@ def _agents(book: Workbook) -> list[Agent]:
             if identity_counts[identity] == 1 and len(policy[identity]) == 1:
                 references["OE-SY-31"], states["OE-SY-31"] = policy[identity][0]
                 identity_row = link_row
-        result.append(Agent(f"A{index:02}", platforms[target], states, references, identity_row))
+        account_states: dict[str, State] = {}
+        access_refs: tuple[int, ...] = ()
+        if target in links:
+            platform, subject, access_refs = links[target]
+            for code in ACCESS_CODES:
+                matches = access.get((platform, subject, code), [])
+                if states[code] == "?" and len(matches) == 1:
+                    references[code], status = matches[0]
+                    (account_states if platform == "Azure" else states)[code] = status
+        result.append(Agent(f"A{index:02}", platforms[target], states, references, identity_row,
+                            account_states, access_refs))
     return result

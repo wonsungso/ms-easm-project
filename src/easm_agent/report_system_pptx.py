@@ -22,6 +22,7 @@ from pptx.util import Emu, Inches, Pt
 from easm_agent.deck_model import round1
 from easm_agent.report_pptx import add_bar, replace_text, shape
 from easm_agent.report_system_data import (
+    ACCESS_CODES,
     EVIDENCE,
     GRADES,
     MATRIX_CODES,
@@ -46,7 +47,7 @@ from easm_agent.report_system_text import (
 BLUE, SKY, GRAY, RED, TRACK, MID = "0070C0", "9DC3E6", "D9D9D9", "C00000", "F2F2F2", "A6A6A6"
 LEVEL_STYLE = {1: (RED, "FFFFFF"), 2: (GRAY, "000000"), 3: (SKY, "000000"), 4: (BLUE, "FFFFFF"), 5: (BLUE, "FFFFFF")}
 PROCESS_NOTE = "프로세스 진단 · 문서 실사 결과 미연계"
-FOOTNOTE_LIMIT = "판정 : 충족률 0% L1 · 0% 초과 80% 미만 L2 · 80~90% L3(목표) · 90~100% L4 · 100% L5"
+FOOTNOTE_LIMIT = "충족률: L1 0% · L2 0% 초과~80% 미만 · L3 80% 이상~90% 미만 · L4 90% 이상~100% 미만 · L5 100%"
 AGENT_COLUMNS = ("분류", "유형", "설명", "소유", "ID", "공개", "접근", "인증", "세션", "사용")
 PATTERN_ROWS = (
     (159713, 160021), (160055, 160495), (160541, 161113), (161171, 161875), (161945, 162781),
@@ -64,6 +65,41 @@ UNIT_ROWS = (
     (139220, 139274, 139329, 139385), (139442, 139500, 139559, 139619), (139680, 139742, 139805, 139869),
     (139934, 140000, 140067, 140135),
 )
+
+
+QUESTION_SHORT = dict(zip(QUESTIONS, ("식별", "노출", "신원", "품질", "운영 관측"), strict=True))
+AREAS = (("식별", (0, 1, 2)), ("책임·신원", (3, 4)), ("노출·접근", (5, 6, 7)), ("사용", (8, 9)))
+
+
+def _ro(word: str) -> str:
+    """Attach 로/으로 to a number, percent or Korean word."""
+    last = word[-1]
+    if last.isdigit():
+        return word + ("으로" if last in "036" else "로")
+    if "가" <= last <= "힣":
+        return word + ("로" if (ord(last) - 0xAC00) % 28 in (0, 8) else "으로")
+    return word + "로"
+
+
+def _composite_text(deck: Deck, index: int) -> str:
+    """Composite result; counts that need an account-level rather than a package-level verdict are named as such."""
+    item = deck.composites[index]
+    if not item.evaluated:
+        return item.text
+    base = f"{len(item.yes)}/{item.evaluated}"
+    if not item.unknown:
+        return base
+    account = sum("OE-SY-27" in agent.account_states for agent in deck.agents)
+    return f"{base} · {'계정 기준' if account >= item.unknown else '별도 확인'} {item.unknown} 별도"
+
+
+def _weak_areas(signature: tuple[str, ...]) -> list[str]:
+    names = []
+    for name, columns in AREAS:
+        checked = [signature[i] for i in columns if signature[i] in ("+", "-")]
+        if checked and sum(state == "-" for state in checked) * 2 >= len(checked):
+            names.append(name)
+    return names
 
 
 def _rgb(value: str) -> RGBColor:
@@ -237,9 +273,6 @@ class Deck:
     def nature(self, name: str) -> list[Metric]:
         return [item for item in self.items if item.nature == name]
 
-    def above_target(self) -> bool:
-        return self.avg != "미확인" and float(self.avg[1:]) >= 3
-
     def reconcile(self) -> tuple[list[str], list[str]]:
         """Compare this deck's tallies with the workbook's saved aggregates (3_SE average and distribution)."""
         summary, dist = self.report.summary, self.distribution()
@@ -305,8 +338,8 @@ def _flow(slide: Slide, deck: Deck) -> None:
     low_observed = sum(item.score is not None and item.score < 3 for item in observed)
     strong = bool(records) and record_top >= .8 * len(records) and low_settings >= .3 * max(len(settings), 1)
     if strong:
-        message = ("기록은 자동, 통제는 수동\n시스템은 Agent를 빠짐없이 '기록'하지만 공개 범위 · 신원 정책 · 비용 귀속처럼 "
-                   "사람이 정해야 하는 값이 비어, 기록이 '통제'로 이어지지 않는 상태")
+        message = (f"자동 기록과 설정의 판정 차이\n자동 기록형 {record_top}/{len(records)}개 항목은 L5, "
+                   f"설정·입력형 {low_settings}/{len(settings)}개 항목은 L1~L2. 기록 충족은 통제 작동을 뜻하지 않음")
         close = "→ 보고 결론 : 기록을 통제로 연결하는\n    Step 1~3 개선 방향"
     else:
         message = "자동 기록과 설정 · 입력의 결과가 항목별로 다름\n측정 성격별 판정 분포를 항목 단위로 확인"
@@ -329,28 +362,35 @@ def _flow(slide: Slide, deck: Deck) -> None:
 
 def _platforms(slide: Slide, deck: Deck) -> None:
     report = deck.report
-    supported = [row for row in report.platforms if row[4]]
-    missing = [row for row in report.platforms if not row[4]]
+    missing = [row for row in report.platforms if PATH_LABELS.get(row[3]) == "수집기 미지원"]
+    supported = [row for row in report.platforms if row not in missing]
     rows = []
     for _, name, kind, method, count, items in supported:
         rows.append([platform_short(name), f"{kind.replace(' ', '')} · {PATH_LABELS.get(method, method)}",
-                     f"{count:g}", _fmt(items) + "개"])
+                     _fmt(count), f"{items:g}개" if items is not None else "미확인"])
     if missing:
         names = [row[1].replace(" Enterprise", "") for row in missing]
         names[-1] += " Ent." if missing[-1][1].endswith(" Enterprise") else ""
         rows.append([" · ".join(names), f"{missing[0][2].replace(' ', '')} · {PATH_LABELS.get(missing[0][3], missing[0][3])}",
                      "-", f"{sum(row[5] or 0 for row in missing):g}개"])
     total = sum(row[4] or 0 for row in report.platforms)
-    rows.append([f"합계 ({len(report.platforms)}개 플랫폼)", "Agent 365 등록부 기준", f"{total:g}", f"{len(deck.items)}개"])
+    observed = f"{total:g}" if any(row[4] is not None for row in supported) else "미확인"
+    rows.append(["관측 합계 / 전체 평가", "플랫폼별 관측 합계", observed, f"{len(deck.items)}개"])
     table = _table(slide, 9)
     _resize(table, len(rows) + 1)
+    replace_text(table.cell(0, 2), "관측 수 (Agent·등록 패키지)")
+    replace_text(table.cell(0, 3), "플랫폼별 적용 항목")
     for index, values in enumerate(rows, 1):
         for column, value in enumerate(values):
             replace_text(table.cell(index, column), value)
-    _put(slide, 31839, f"Agent 365 등록부를 공통 기준으로 {len(supported)}개 지원 플랫폼의 Agent(등록 패키지) {total:g}개를 API로 수집했으며, "
+    registered = deck.m("DM-SY-01")
+    registered_count = registered.denominator if registered is not None else None
+    registered_text = f"{registered_count:g}" if registered_count is not None else f"{total:g}"
+    _put(slide, 31839, f"Agent 365 등록부를 공통 기준으로 {len(supported)}개 지원 플랫폼의 Agent(등록 패키지) {registered_text}개를 API로 수집했으며, "
                        f"{len(deck.items)}개 항목의 측정 단위가 {len(UNITS)}종으로 달라 '무엇을 분모로 본 결과인지'를 함께 읽어야 함")
     _put(slide, 138457, f": {len(report.platforms)}개 플랫폼 · {len(deck.items)}개 항목 · {len(UNITS)}종 측정 단위")
     _put(slide, 138530, f"수집 대상 플랫폼 ({len(report.platforms)}개) · 수집 경로")
+    _put(slide, 138609, "측정 대상 범주와 평가 항목 수 (막대)")
     sizes = {name: len(report.items(codes)) for name, codes in UNITS.items()}
     basis = {"등록 Agent": "DM-SY-01", "외부 연결 Agent": "DM-SY-02", "구독 · 비용": "OT-SY-38",
              "Power Platform 환경": "DS-SY-05", "도구 · 커넥터 카탈로그": "BI-SY-19"}
@@ -359,24 +399,28 @@ def _platforms(slide: Slide, deck: Deck) -> None:
         item = deck.m(basis.get(name, ""))
         if item is None or not item.denominator:
             return ""
-        return f" (구독 {item.denominator:g}개 · USD)" if name == "구독 · 비용" else f" ({item.denominator:g}개)"
+        return f" (구독 {item.denominator:g}개 · USD)" if name == "구독 · 비용" else f" (기준 {item.denominator:g}개)"
 
     ordered = sorted(sizes.items(), key=lambda entry: -entry[1])
     top = max(sizes.values())
     for (name, count), (label_id, track_id, fill_id, value_id) in zip(ordered, UNIT_ROWS, strict=True):
-        _put(slide, label_id, f"{name}{detail(name)}")
+        label = "등록 패키지" if name == "등록 Agent" else name
+        _put(slide, label_id, f"{label}{detail(name)}")
         _bar(slide, track_id, fill_id, count / top, BLUE if count == top else MID)
         track = shape(slide, track_id)
-        shape(slide, value_id).left = track.left + int(track.width * count / top) + Inches(.05)
-        _put(slide, value_id, f"{count}개")
+        value = shape(slide, value_id)
+        value.left = track.left + int(track.width * count / top) + Inches(.05)
+        value.width = max(value.width, Inches(.72))
+        _put(slide, value_id, f"{count}개 항목")
     moment, evidence = report.collected_at, report.evidence_count
-    second = (f"2) 수집 {moment:%Y.%m.%d} · 증적 {evidence:,.0f}건(화면 캡처 + CSV) · 측정 항목 = 플랫폼별 수집 대상 항목 수({len(deck.items)}개 중)"
-              if moment and evidence is not None else f"2) 측정 항목 = 플랫폼별 수집 대상 항목 수({len(deck.items)}개 중)")
+    second = "2) 플랫폼별 적용 항목은 서로 중복되므로 합산하지 않음"
+    if moment and evidence is not None:
+        second += f" · 수집 {moment:%Y.%m.%d} · 증적 출처 {evidence:,.0f}건"
     _put(slide, 140564, f"1) {FOOTNOTE_LIMIT}, 조회 실패 · 분모 없음은 '미확인'으로 분리\n{second}")
     _put(slide, 184404, f"결과는 '관측 범위' 기준\n수집기 미지원 {len(missing)}개 플랫폼은 {len(deck.items)}개 중 0개 측정 - "
-                        f"전사 총량이 아닌 등록부에 보이는 {total:g}개의 상태")
-    _put(slide, 184407, f"{len(deck.items)}개 중 {top}개만 같은 분모\n나머지 {len(deck.items) - top}개는 리소스 · 환경 · 카탈로그 · "
-                        "비용 단위 - 단순 합산 대신 관리 질문별로 해석")
+                        "전사 에이전트 총량이나 고유 수가 아님")
+    _put(slide, 184407, f"{sizes['등록 Agent']}개는 등록 패키지 관련 항목\n같은 범주라도 전체 등록부 또는 하위 집합을 사용하므로 "
+                        "각 항목의 충족 수와 분모를 따로 확인")
     _notes(slide, "2. 수집 대상 및 방식", deck,
            [f"{name}: {count}개 항목 ({UNITS[name]})" for name, count in ordered]
            + [f"{code} {name}: {method}, 등록 {_fmt(count)}, 측정 {_fmt(items)}" for code, name, _, method, count, items in report.platforms])
@@ -408,7 +452,7 @@ def _overview(slide: Slide, deck: Deck) -> None:
         else:
             _put(slide, identifier, f"{label}  {count}개" + (f" ({_pct(count, scored)})" if key != "1" else ""))
     unknown = f" · 미확인 {dist['none']}개 제외" if dist["none"] else ""
-    _put(slide, 146700, f"판정 분포 ({deck.scored}개 · 평균 {deck.avg}{unknown})")
+    _put(slide, 146700, f"API 판정 분포 ({deck.scored}개 항목 · 평균 {deck.avg}{unknown})")
     ids = ((147659, 147800, 147942, 148085), (148229, 148374, 148520, 148667), (148815, 148964, 149114, 149265),
            (149417, 149570, 149724, 149879), (150035, 150192, 150350, 150509))
     rows = []
@@ -433,14 +477,21 @@ def _overview(slide: Slide, deck: Deck) -> None:
          else "미충족 항목 없음\n모든 관점의 판정 항목이 L3 이상")
     focus = max(rows, key=lambda row: (row[3], -(row[4] if row[4] is not None else 5)))
     levels = Counter(item.score for item in focus[1])
-    _put(slide, 151319, f"{focus[0]}은 평균 {focus[2]}, {len(focus[1])}개 중 {focus[3]}개 미충족\n"
+    _put(slide, 151319, f"{focus[0]}: 평균 {focus[2]}, {len(focus[1])}개 항목 중 {focus[3]}개 목표 미달\n"
                         f"L5 {levels[5]}개 · L1 {levels[1]}개 등 항목별 편차 - 평균보다 항목 단위로 확인해야 함")
-    _put(slide, 31839, f"{len(deck.items)}개 평균은 {deck.avg}로 목표(L3)를 {'넘지만' if deck.above_target() else '밑돌며'} "
-                       f"L1~L2 {deck.low}개({_pct(deck.low, deck.scored)})가 {', '.join(name for _, name in gapped[:4]) or '특정 관점 없이'} "
-                       "영역에 있어, 종합 점수보다 분포와 관점별 편차로 읽어야 함")
+    areas = " · ".join(QUESTION_SHORT[name] for _, name in gapped[:4])
+    if deck.avg == "미확인":
+        _put(slide, 31839, f"판정된 항목이 없어 {len(deck.items)}개 항목의 평균과 분포를 산출하지 못했으며, 항목별 미확인 사유를 먼저 확인해야 함")
+    elif not deck.low:
+        _put(slide, 31839, f"{len(deck.items)}개 평균은 {_ro(deck.avg)} 목표(L3) 이상이며 L1~L2 항목이 없어, "
+                           "종합 점수와 함께 관점별 분포를 확인해야 함")
+    else:
+        reach = "넘지만" if float(deck.avg[1:]) >= 3 else "밑돌며"
+        _put(slide, 31839, f"{len(deck.items)}개 평균은 {_ro(deck.avg)} 목표(L3)를 {reach} L1~L2 {deck.low}개({_pct(deck.low, deck.scored)})가 "
+                           f"{areas} 영역에 몰려 있어, 종합 점수보다 분포와 관점별 편차로 읽어야 함")
     lines, problems = deck.reconcile()
-    _put(slide, 151650, "1) 칸 번호 = 항목 코드의 SY 번호(예: 03 = DM-SY-03), 단계 평균 = 단계별 최종 판정 평균, 세로 파랑 선 = 목표 L3\n"
-                        "2) 관점 = 41개 항목을 5개 관리 질문으로 재분류한 분석 기준(p.4) · 판정되지 않은 항목은 평균에서 제외"
+    _put(slide, 151650, "1) 칸 = SY 항목 번호 · 평균과 분포는 API 판정 항목만 포함 · 파랑 선 = 목표 L3\n"
+                        "2) 관점은 5개 관리 질문(p.4) · 미충족은 목표 미달(L1~L2), 미확인은 별도"
          + (f" · Excel 집계와 다름: {', '.join(problems)}" if problems else ""))
     _notes(slide, "3. 종합 현황", deck, ["Excel 집계 대조: " + (" | ".join(lines) or "대조할 저장 집계 없음")] + _metric_lines(deck.items))
 
@@ -474,22 +525,30 @@ def _structure(slide: Slide, deck: Deck) -> None:
     strong = bool(records) and top >= .8 * len(records) and weak >= .3 * (len(settings) + len(observed))
     _put(slide, 155645, "→ 보고 포인트 : '기록은 충분, 통제 설정과 사용 관측이 공백' - 관리 질문별로 미충족 항목을 단위 분석(p.8~10)" if strong
          else f"→ 보고 포인트 : 미충족 {deck.low}개 항목을 관리 질문별로 단위 분석(p.8~10)")
-    _put(slide, 31839, f"{len(deck.items)}개 항목은 5개 관리 질문으로 묶이며, 시스템이 자동으로 남기는 '기록형' {len(records)}개는 "
-                       f"{'모두 L5' if top == len(records) else f'L5가 {top}개'}이고, '설정형'과 '관측형'의 L1~L2는 {weak}개임")
+    manual = len(settings) + len(observed)
+    lead = f"{len(deck.items)}개 항목은 5개 관리 질문으로 묶이며, 시스템이 자동으로 남기는 '기록형' {len(records)}개는 "
+    if records and top == len(records) and weak * 10 >= manual * 3:
+        _put(slide, 31839, f"{lead}모두 L5인 반면 사람이 정하는 '설정형'과 '관측형'은 {manual}개 중 {weak}개가 L1~L2로 미충족이 몰려 있음")
+    else:
+        done = "모두 L5" if records and top == len(records) else f"{top}개가 L5"
+        _put(slide, 31839, f"{lead}{done}이고, '설정형'과 '관측형' {manual}개 중 L1~L2는 {weak}개임")
     _put(slide, 155733, "1) 칸 = 항목 약칭(코드 · 정의는 Appendix A1~A3), 색 = 판정 수준 · 측정 성격은 System 항목의 수집 특성에 따른 분석 분류\n"
                         "2) 흰색 칸 = 조회 실패 · 분모 없음(미확인), 평균 · 미충족 집계에서 제외")
     _notes(slide, "4. 41개 항목 구조", deck, _metric_lines(deck.items))
 
 
 def _chain(slide: Slide, deck: Deck) -> None:
+    _put(slide, 35778, "I. 통제 체인 : 앞 고리의 기록이 없으면 뒤 통제를 확인할 수 없음")
     boxes = (156188, 156473, 156767, 157070, 157382, 157703)
     chips = (156282, 156570, 156867, 157173, 157488, 157812)
-    for (_, entries), box_id, chip_id in zip(CHAIN, boxes, chips, strict=True):
+    broken = []
+    for (stage, entries), box_id, chip_id in zip(CHAIN, boxes, chips, strict=True):
         found = [(label, deck.m(code), code) for label, code in entries]
         _put(slide, box_id, "\n".join([f"{label}  {_short(item)}" for label, item, _ in found] + [_codes([code for *_, code in found])]))
         scores = [_score(item) for _, item, _ in found]
         chip = shape(slide, chip_id)
         if 1 in scores:
+            broken.append(stage)
             _put(slide, chip_id, "단절")
             _paint(chip, RED, "FFFFFF")
         elif None in scores:
@@ -501,25 +560,30 @@ def _chain(slide: Slide, deck: Deck) -> None:
         else:
             _put(slide, chip_id, "부분")
             _paint(chip, GRAY, "000000")
+    chain_lead = "항목은 '등록 → 식별 → 책임 · 신원 → 접근 통제 → 사용 관측 → 비용'의 통제 체인으로 이어지며, 앞 고리의 기록이 없으면 뒤 통제를 확인할 수 없어"
+    _put(slide, 31839, f"{chain_lead} L1이 있는 {', '.join(broken)} 고리를 관계로 읽어야 함" if broken
+         else f"{chain_lead} 고리별 항목을 함께 읽어야 미충족의 원인 후보가 보임")
     identity, policy = deck.m("DP-SY-23"), deck.m("OE-SY-31")
     block, public = deck.m("BI-SY-14"), deck.m("OE-SY-33")
     metrics, sessions, users = deck.m("OE-SY-32"), deck.m("OT-SY-39"), deck.m("OT-SY-41")
-    risk, gap = deck.composites[1], deck.composites[2]
     rows = [
         (f"Entra ID {_short(identity)} → 조건부 접근 {_short(policy)}",
-         "ID는 있으나 정책 대상 아님" if _ratio(identity) and not _ratio(policy) else "앞 항목과 뒤 통제의 충족 범위 비교"),
+         "명시 정책 대상 0개" if _ratio(identity) and _ratio(policy) == 0 else "ID 연결과 정책 대상 비교"),
         (f"차단 기록 {_short(block)} ↔ 공개 제한 {_short(public)}",
-         "수단은 있으나 적용 안 함" if (_score(block) or 0) >= 4 and (_score(public) or 5) <= 2 else "수단 기록과 적용 범위 비교"),
-        (f"소유자 · 신원 동시 공백 {risk.text} · 공개 우선 점검 {gap.text}", "같은 Agent에 공백이 겹치는지 확인 (p.7)"),
+         "차단 상태 기록과 공개 제한은 별개"),
+        (f"소유자 · 신원 모두 없음 {_composite_text(deck, 1)}", "같은 Agent에서 미충족이 겹치는지 확인 (p.7)"),
         (f"지표 {_short(metrics)} ↔ 세션 {_short(sessions)} · 사용자 {_short(users)}",
-         "지표는 있으나 실사용 미확인" if (_score(metrics) or 0) >= 4 and (_score(users) or 5) <= 2 else "같은 사실을 다른 항목으로 확인"),
+         "지표 제공과 사용자 관측은 별개"),
     ]
     table = _table(slide, 4)
     replace_text(table.cell(0, 2), "대표 조합 → 결과")
+    replace_text(table.cell(1, 1), "앞 항목과 뒤 항목의 범위를 비교")
+    replace_text(table.cell(3, 1), "같은 Agent에 미충족이 겹치면 증폭")
+    _swap(slide, 184423, "겹친 공백 해소", "겹친 미충족 해소")
     for index, (example, reading) in enumerate(rows, 1):
         replace_text(table.cell(index, 2), example)
         replace_text(table.cell(index, 3), reading)
-    _put(slide, 158035, "1) 정착 = 체인 내 항목 모두 L5, 부분 = L2~L3 혼재, 단절 = 0% 항목 포함 · 괄호는 항목 코드\n"
+    _put(slide, 158035, "1) 정착 = 모두 L5, 단절 = L1 포함, 미확인 = L1 없이 판정 불가 포함, 부분 = 그 외\n"
                         "2) 미확인 = 조회 실패 · 분모 없음, 항목별 분모(Agent · 환경 · 카탈로그)가 다름")
     _notes(slide, "5. 항목 간 관계", deck, _metric_lines([deck.m(code) for _, entries in CHAIN for _, code in entries])
            + _composite_lines(deck, slice(1, 3)))
@@ -529,26 +593,39 @@ def _single(slide: Slide, deck: Deck) -> None:
     def example(items: list[Metric], limit: int) -> str:
         return " · ".join(f"{DICTIONARY[item.code][0]} {item.short}" for item in items[:limit]) or "해당 항목 없음"
 
-    settled = [item for item in deck.items if item.score == 5]
+    zero = [i for i in deck.items if i.score == 1]
+    partial = [i for i in deck.items if i.score in (2, 3, 4)]
+    full = [i for i in deck.items if i.score == 5]
+    _put(slide, 31839, f"단일 항목은 0% 충족 {len(zero)}개 · 부분 충족 {len(partial)}개 · 전부 충족 {len(full)}개로 "
+                       "'무엇이 미충족인가'를 보여 주고, 복합 지표는 미충족이 겹치는 대상과 경로를 특정해 "
+                       "'어떤 위험이고 무엇부터 점검하나'를 보여 줌")
+    settled = full
     preferred = [item for code in ("DM-SY-01", "BI-SY-12", "OE-SY-26", "BI-SY-14", "BI-SY-16")
                  for item in [deck.m(code)] if item is not None and item.score == 5]
-    _put(slide, 158610, f"기준 · 설정 자체가 없음\n예) {example([i for i in deck.items if i.score == 1], 4)}\n→ 정책 · 기준 수립 (즉시 조치 대상)")
-    _put(slide, 158847, f"플랫폼 · 담당자별로 기준이 다름\n예) {example([i for i in deck.items if i.score in (2, 3)], 3)}\n→ 입력 기준 표준화 · 필수값 지정")
-    _put(slide, 159088, f"자동 기록 또는 기본값으로 충족\n예) {example(preferred or settled, 3)}\n→ 유의 : 기록 존재 ≠ 통제 작동")
+    _put(slide, 158493, "0% · L1 = 충족 대상 0")
+    _put(slide, 158610, f"관측 대상에서 충족 기준을 만족한 사례 없음\n예) {example([i for i in deck.items if i.score == 1], 4)}\n→ 미충족 근거 검토")
+    _put(slide, 158728, "0% 초과~100% 미만 · L2~L4 = 부분 충족")
+    _put(slide, 158847, f"관측 대상 일부가 평가 기준 충족\n예) {example([i for i in deck.items if i.score in (2, 3, 4)], 3)}\n→ 미충족 대상과 설정 확인")
+    _put(slide, 158967, "100% · L5 = 관측 대상 모두 충족")
+    _put(slide, 159088, f"해당 항목의 평가 기준 충족\n예) {example(preferred or settled, 3)}\n→ 유의 : 기록 존재 ≠ 통제 작동")
     c = deck.composites
     meanings = (
-        f"완결 {len(c[0].yes)}개 외에는 식별 정보 부족" if c[0].yes else "용도 · 위험 판단 정보 없음",
-        "사고 시 책임자 공백" if c[1].yes else "공백 동시 발생 없음 (확인된 범위)",
-        "우선 점검 대상 특정 (p.9)" if c[2].yes else "우선 점검 대상 없음 (확인된 범위)",
-        "ID는 있으나 정책 대상 아님" if c[3].yes else "정책 대상 포함 확인",
-        f"활성 사용자 미관측 {c[4].evaluated - len(c[4].yes)}개" if c[4].evaluated else "세션 관측 Agent 없음",
+        "세 가지 기록 모두 충족",
+        "소유자와 신원 연결 기록이 모두 없음",
+        "공개·소유자·인증 점검",
+        "활성 정책에 명시되지 않은 ID",
+        "사용자 1명 이상 관측",
     )
-    results = [item.text for item in c[:4]] + [f"{c[4].text}" + (f" ({_pct(len(c[4].yes), c[4].evaluated)})" if c[4].evaluated else "")]
+    results = [_composite_text(deck, i) for i in range(4)] + [f"{c[4].text}" + (f" ({_pct(len(c[4].yes), c[4].evaluated)})" if c[4].evaluated else "")]
     cost_a, cost_b = deck.m("OT-SY-38"), deck.m("OT-SY-36")
-    results.append(f"{_short(cost_a)} vs {_short(cost_b)}")
-    meanings += ("Agent별 가치 판단 불가" if (_score(cost_a) or 0) >= 4 and (_score(cost_b) or 5) <= 2 else "총액 통제와 Agent 귀속 단위 비교",)
+    results.append(f"구독 {_short(cost_a)} · 금액 {_short(cost_b)}")
+    meanings += ("구독 수와 비용 금액 비율은 별개",)
     table = _table(slide, 6)
-    replace_text(table.cell(0, 2), "결과")
+    replace_text(table.cell(0, 2), "일치/판정 가능 (또는 단위 표기)")
+    for row, name in ((2, "소유자 · 신원 기록 없음"), (3, "공개 우선 점검 후보"),
+                      (4, "정책 명시 대상 미포함"), (5, "활성 사용자 관측 비율")):
+        replace_text(table.cell(row, 0), name)
+    replace_text(table.cell(5, 1), "사용자 양수 ÷ 세션·사용자 확인")
     for index, (result, meaning) in enumerate(zip(results, meanings, strict=True), 1):
         replace_text(table.cell(index, 2), result)
         replace_text(table.cell(index, 3), meaning)
@@ -560,17 +637,35 @@ def _single(slide: Slide, deck: Deck) -> None:
 def _patterns(agents: list[Agent]) -> list[tuple[str, tuple[str, ...], list[Agent]]]:
     groups: dict[tuple[str, tuple[str, ...]], list[Agent]] = defaultdict(list)
     for agent in agents:
-        groups[(platform_short(agent.platform), tuple(agent.states.get(code, "?") for code in MATRIX_CODES))].append(agent)
+        signature = tuple(f"계정{agent.account_states[code]}" if code in agent.account_states
+                          else agent.states.get(code, "?") for code in MATRIX_CODES)
+        groups[(platform_short(agent.platform), signature)].append(agent)
     return sorted(((name, signature, members) for (name, signature), members in groups.items()),
                   key=lambda row: (-row[1].count("-"), -len(row[2]), row[0]))
 
 
-def _describe(pattern: tuple[str, tuple[str, ...], list[Agent]]) -> str:
+def _access_label(
+    pattern: tuple[str, tuple[str, ...], list[Agent]], report: SystemReport,
+) -> tuple[str, int]:
+    name, signature, members = pattern
+    separate = sum(
+        state == "?" and all((agent.platform, code) in report.access_evidence for agent in members)
+        for code, state in zip(MATRIX_CODES, signature, strict=True) if code in ACCESS_CODES
+    )
+    label = "소속 계정 기준" if any(state.startswith("계정") for state in signature) else ""
+    if not label and separate:
+        label = "계정 단위 확인" if name == "Foundry" else "수집 완료·미연결"
+    return label, signature.count("?") - separate
+
+
+def _describe(pattern: tuple[str, tuple[str, ...], list[Agent]], report: SystemReport) -> str:
     name, signature, members = pattern
     missing = [AGENT_COLUMNS[i] for i, state in enumerate(signature) if state == "-"]
-    unknown = [AGENT_COLUMNS[i] for i, state in enumerate(signature) if state == "?"]
-    return (f"{name} {len(members)}개 : 공백 {len(missing)}개\n" + (f"미충족 {' · '.join(missing)}" if missing else "미충족 없음")
-            + (f" / 미확인 {' · '.join(unknown)}" if unknown else ""))
+    label, unknown = _access_label(pattern, report)
+    each = "각각 " if len(members) > 1 else ""
+    return (f"{name} {len(members)}개 : {each}{len(missing)}개 항목 미충족\n"
+            + (f"미충족 항목: {' · '.join(missing)}" if missing else "미충족 항목 없음")
+            + (f" / {label}" if label else "") + (f" / 미확인 {unknown}개" if unknown else ""))
 
 
 def _matrix(slide: Slide, deck: Deck) -> None:
@@ -582,16 +677,18 @@ def _matrix(slide: Slide, deck: Deck) -> None:
     for target in (t for t in slide.shapes if _is_oval(t)):
         row = max(index for index, top in enumerate(label_tops) if target.top >= top - Inches(.05))
         grid[row].append(target)
-    foundry_note = False
+    access_labels: set[str] = set()
     for index, (label_id, separator_id) in enumerate(PATTERN_ROWS):
         if index >= len(shown):
             _drop(slide, [label_id, separator_id, *[oval.shape_id for oval in grid[index]]])
             continue
         name, signature, members = shown[index]
-        gaps, unknown = signature.count("-"), signature.count("?")
-        marker = " ¹⁾" if "?" in signature[6:8] else ""
-        foundry_note = foundry_note or bool(marker)
-        _put(slide, label_id, f"{name}{marker}\n×{len(members)} · 공백 {gaps}" + (f" · 미확인 {unknown}" if unknown else ""))
+        label, unknown = _access_label(shown[index], deck.report)
+        if label:
+            access_labels.add(label)
+        short_label = {"수집 완료·미연결": "미연결", "계정 단위 확인": "계정 확인", "소속 계정 기준": "계정 기준"}.get(label, "")
+        details = " · ".join(filter(None, (short_label, f"미확인 {unknown}" if unknown else "")))
+        _put(slide, label_id, f"{name}\n×{len(members)} · 미충족 {signature.count('-')}" + (f" · {details}" if details else ""))
         middle = shape(slide, label_id).top + Inches(.20)
         for column, (target, state) in enumerate(zip(sorted(grid[index], key=lambda t: t.left), signature, strict=True)):
             size = Inches(.10) if state == "제외" else Inches(.16)
@@ -600,43 +697,77 @@ def _matrix(slide: Slide, deck: Deck) -> None:
             if state == "?":
                 _paint(target, "FFFFFF", line=MID)
                 continue
-            _paint(target, {"+": BLUE, "-": RED}.get(state, GRAY))
+            _paint(target, {"+": BLUE, "-": RED, "계정+": BLUE, "계정-": RED}.get(state, GRAY))
             target.line.fill.background()
     totals = [sum(agent.states.get(code) == "+" for agent in agents) for code in MATRIX_CODES]
-    for identifier, count in zip(COUNT_IDS, totals, strict=True):
-        _put(slide, identifier, str(count))
-        _paint(shape(slide, identifier), ink=RED if agents and count * 4 < len(agents) else "000000")
-    _put(slide, 167210, "공백 = 미충족 수 · ○ = 미확인")
-    _put(slide, 159461, f": {len(agents)}개 Agent × 핵심 10개 항목")
+    unchecked = [any(agent.states.get(code, "?") == "?" and code not in agent.account_states for agent in agents)
+                 for code in MATRIX_CODES]
+    for identifier, count, pending in zip(COUNT_IDS, totals, unchecked, strict=True):
+        withheld = count == 0 and pending
+        _put(slide, identifier, "-" if withheld else str(count))
+        ink = MID if withheld else RED if agents and count * 4 < len(agents) else "000000"
+        _paint(shape(slide, identifier), ink=ink)
+    for identifier in (166481, 166720, 166963):
+        shape(slide, identifier)._element.spPr.prstGeom.set("prst", "ellipse")
+    _put(slide, 167210, "○ = 미확인" if any(unchecked) else "")
+    if "소속 계정 기준" in access_labels:
+        _put(slide, 165131, "개별 충족 수")
+    _put(slide, 159461, f": 등록 패키지 {len(agents)}개 × 10개 항목")
     _put(slide, 35778, f"I. Agent × 핵심 항목 결합 ({len(shown)}개 패턴)")
     complete = sum(all(agent.states.get(code) == "+" for code in MATRIX_CODES) for agent in agents)
-    unchecked = [any(agent.states.get(code) == "?" for agent in agents) for code in MATRIX_CODES]
     empty = [AGENT_COLUMNS[i] for i, count in enumerate(totals) if count == 0 and not unchecked[i]]
     partial = [AGENT_COLUMNS[i] for i, flag in enumerate(unchecked) if flag]
-    _put(slide, 167335, f"모든 항목을 충족한 Agent {complete}개\n" + (
-        f"{' · '.join(empty)}은 충족한 Agent가 0개 - 개별 조치보다 공통 기준(필수값 · 공유 기본값)이 먼저" if empty
-        else "충족 Agent 수가 낮은 항목부터 공통 기준을 확인") + (f" / {' · '.join(partial)}은 미확인 포함" if partial else ""))
+    _put(slide, 167335, f"10개 항목 모두 충족 확인: {complete}개\n" + (
+        f"{' · '.join(empty)}의 충족 Agent는 0개 - 공통 기준부터 점검" if empty
+        else "충족 Agent 수가 낮은 항목부터 공통 기준을 확인") + (f" / {' · '.join(partial)}은 개별 판정 보류 포함" if partial else ""))
     picks = shown[:2] + ([shown[-1] if len(shown) > 3 else shown[2]] if len(shown) > 2 else [])
     for identifier, pattern in zip((167461, 167588, 167716), picks, strict=False):
-        _put(slide, identifier, _describe(pattern))
+        _put(slide, identifier, _describe(pattern, deck.report))
     _drop(slide, (167461, 167588, 167716)[len(picks):])
-    lead = ", ".join(f"{pattern[0]} {len(pattern[2])}개(공백 {pattern[1].count('-')})" for pattern in shown[:2])
-    _put(slide, 31839, f"항목 결과를 Agent 단위로 결합하면 {lead} 순으로 공백이 겹쳐 우선 점검 대상이 드러남" if shown
+    groups: dict[str, dict[str, int]] = {}
+    for name, signature, members in shown:
+        areas = _weak_areas(signature)
+        if "-" in signature and areas:
+            label = "모든 영역" if len(areas) == len(AREAS) else f"{' · '.join(areas)} 영역"
+            groups.setdefault(label, {})
+            groups[label][name] = groups[label].get(name, 0) + len(members)
+    lead = ", ".join(f"{' · '.join(f'{name} {count}개' for name, count in names.items())}는 {label}"
+                     for label, names in list(groups.items())[:2])
+    _put(slide, 31839, f"항목 결과를 Agent 단위로 결합하면 {lead}에서 미충족이 함께 나타나 우선 점검 대상이 드러남" if lead
+         else "등록 패키지별로 함께 미충족한 영역은 확인되지 않았으며, 개별 판정과 별도 범위를 구분해 확인해야 함" if shown
          else "Agent 단위 결합 근거가 없어 항목 결과만 확인")
-    mark = (f"1) 접근 · 인증은 Azure AI 계정(Foundry) · Copilot 환경 단위로 평가되며 대상 식별자가 등록 패키지와 달라 연결하지 않고 미확인으로 표시 - 공식 판정은 "
-            f"DS-SY-08 {_short(deck.m('DS-SY-08'))} · OE-SY-27 {_short(deck.m('OE-SY-27'))}\n" if foundry_note else "")
+    _put(slide, 167845, "→ 미충족 항목을 기준으로\n    점검 대상·담당자 지정")
+    scopes = []
+    if "수집 완료·미연결" in access_labels:
+        scopes.append("Copilot: 원본 Agent 수집 완료·등록부 개별 연결 안 됨")
+    if "계정 단위 확인" in access_labels:
+        scopes.append("Foundry: Azure AI 계정 단위 확인")
+    if "소속 계정 기준" in access_labels:
+        scopes.append("Foundry의 접근·인증은 연결된 Azure AI 계정 결과(계정 기준)이며, 개별 미충족·충족 수에서 제외")
     hidden = len(patterns) - len(shown)
-    _put(slide, 167975, f"{mark}{'2' if mark else '1'}) 열 항목의 코드 · 정의는 Appendix A1~A3 참조"
-         + (f" · 그 외 {hidden}개 패턴은 노트 참조" if hidden else ""))
+    footnote = ("미충족 수는 패키지 1개당 항목 수(보류·미대상 제외) · - = 보류 포함으로 충족 수 미표시"
+                if any(unchecked) else "미충족은 패키지당 항목 수(계정 기준·미대상 제외)")
+    if scopes:
+        footnote = (f"1) 접근·인증: {' / '.join(scopes)}\n2) {footnote} · 전체 판정: "
+                    f"접근 {_short(deck.m('DS-SY-08'))}, 인증 {_short(deck.m('OE-SY-27'))}")
+    _put(slide, 167975, footnote + (f" · 그 외 {hidden}개 패턴은 노트 참조" if hidden else ""))
     notes = [f"{name} x{len(members)}: " + " · ".join(f"{code}={state}" for code, state in zip(MATRIX_CODES, signature, strict=True))
              + f" | 별칭 {', '.join(agent.alias for agent in members)}" for name, signature, members in patterns]
     for agent in agents:
         references = ", ".join(f"{code}->{EVIDENCE}!C{row}:L{row}" for code, row in agent.rows.items())
-        notes.append(f"{agent.alias} · {agent.platform} | {references}")
+        links = ", ".join(f"8a_수집 Raw 데이터!E{row}:K{row}" for row in agent.access_refs)
+        notes.append(f"{agent.alias} · {agent.platform} | {references}" + (f" | 연결 근거: {links}" if links else ""))
+    for (platform, code), rows in deck.report.access_evidence.items():
+        references = ", ".join(f"{EVIDENCE}!C{row}:L{row}" for row in rows)
+        notes.append(f"{platform} · {code} | 개별 등록 패키지에 반영하지 않은 원천 판정: {references}")
     _notes(slide, "7. Agent 단위 결합", deck, notes)
 
 
 def _format(slide: Slide, deck: Deck) -> None:
+    _put(slide, 171863, "관련 문항은 연계 후보로 표시 · 원인 확인에는 별도 증적 필요")
+    table = _table(slide, 4)
+    replace_text(table.cell(2, 2), "공개 우선 점검 후보")
+    replace_text(table.cell(4, 2), "활성 사용자 관측 비율")
     _swap(slide, 170045, " ('노출 · 접근 : 통제 미구현')", "")
     _swap(slide, 174339, "예시는 p.9", "사례는 p.9")
     _notes(slide, "8. 단위 분석 포맷", deck, ["단위 분석 후보 6종은 관리 질문별 핵심 항목과 대표 복합 지표를 연결한 고정 구성입니다."])
@@ -667,7 +798,10 @@ def _exposure(slide: Slide, deck: Deck) -> None:
     known = [agent for agent in agents if agent.states.get("OE-SY-33") in ("+", "-")]
     no_owner = [agent for agent in public if agent.states.get("OE-SY-24") == "-"]
     no_auth = [agent for agent in public if agent.states.get("OE-SY-27") == "-"]
-    unknown_auth = sum(agent.states.get("OE-SY-27") == "?" for agent in public)
+    auth_applicable = sum(agent.states.get("OE-SY-27") != "제외" for agent in public)
+    auth_known = sum(agent.states.get("OE-SY-27") in ("+", "-") for agent in public)
+    account_only = sum("OE-SY-27" in agent.account_states for agent in public)
+    unknown_auth = auth_applicable - auth_known - account_only
     unknown_public = total - len(known)
     focus = deck.composites[2]
     _bar(slide, 175935, 175992, len(public) / total if total else None, MID)
@@ -676,9 +810,15 @@ def _exposure(slide: Slide, deck: Deck) -> None:
     _put(slide, 176050, (f"{len(public)}개 (전부)" if known and len(public) == len(known) and not unknown_public
                          else f"{len(public)}개 / 확인 {len(known)}개") + (f" · 미확인 {unknown_public}" if unknown_public else ""))
     _put(slide, 176292, f"{len(no_owner)}개" + (f" - {_by_platform(no_owner)}" if no_owner else ""))
-    _put(slide, 176550, f"{len(no_auth)}개" + (f" - {_by_platform(no_auth)}" if no_auth else "")
-         + (f" · 미확인 {unknown_auth}" if unknown_auth else ""))
-    _put(slide, 176617, f"→ 우선 점검 대상 {len(focus.yes)}개")
+    _put(slide, 175824, "④ 복합 지표 : 공개 우선 점검 후보 ²⁾")
+    _put(slide, 176355, "∧ 인증 구성 미충족")
+    auth_result = f"{len(no_auth)}/{auth_known}개" if auth_known else "개별 판정 보류" if auth_applicable else "미대상"
+    if unknown_auth:
+        auth_result += f" · 보류 {unknown_auth}개" if auth_known else f" {unknown_auth}개"
+    if account_only:
+        auth_result = f"{len(no_auth)}/{auth_known}개 · 계정 기준 {account_only}개 별도" if auth_known else f"계정 기준 {account_only}개 별도"
+    _put(slide, 176550, auth_result)
+    _put(slide, 176617, f"→ 우선 점검 대상 {len(focus.yes)}개" if focus.evaluated else "→ 우선 점검 대상 보류")
     for identifier in (177040, 177265):
         _put(slide, identifier, f"{_trim(shape(slide, identifier).text_frame.text)} - {PROCESS_NOTE}")
     _unlinked(slide, (176895, 177114))
@@ -686,31 +826,44 @@ def _exposure(slide: Slide, deck: Deck) -> None:
     ready = (_score(block) or 0) >= 4 and (_score(target) or 0) >= 4
     open_gap = all((_score(item) or 5) <= 2 for item in (public_item, catalog, dlp))
     if ready and open_gap:
-        _put(slide, 177420, f"⑥ 수단은 갖췄으나 통제 적용은 비어 있음\n차단 상태 {_short(block)} · 대상 구분 {_short(target)} 기록 대비 "
+        _put(slide, 177420, f"⑥ 차단 상태 기록과 통제 적용은 별개\n차단 상태 {_short(block)} · 대상 구분 {_short(target)} 기록 대비 "
                             f"공개 제한 {_short(public_item)} · 커넥터 통제 {_short(catalog)} · DLP {_short(dlp)}")
-        _put(slide, 177499, f"수단은 이미 갖춰져 있음\n차단 상태 {_short(block)} · 대상 구분 {_short(target)} 기록 - 정책 설정으로 개선 가능한 영역")
+        _put(slide, 177499, "기록 ≠ 실제 차단\n차단 상태나 대상 구분이 기록되어도 실제 차단이나 통제 효과를 확인한 것은 아님")
         _put(slide, 177742, "→ 갖춰진 수단을 정책 적용으로\n    연결하는 것이 1순위")
     else:
         _put(slide, 177420, f"⑥ 수단 · 적용 현황\n차단 상태 {_short(block)} · 대상 구분 {_short(target)} / 공개 제한 {_short(public_item)} · "
                             f"커넥터 통제 {_short(catalog)} · DLP {_short(dlp)}")
         _put(slide, 177499, f"수단 항목 현황\n차단 상태 {_label(block)} · 대상 구분 {_label(target)}")
         _put(slide, 177742, "→ 미충족 항목부터 정책 적용\n    범위를 확인")
-    pending = f" (인증 미확인 {unknown_auth}개 별도)" if unknown_auth else ""
     if focus.evaluated:
-        _put(slide, 177579, f"확인된 우선 점검 대상 {len(focus.yes)}개\n전체 공개 Agent 중 소유자 없음 {len(no_owner)}개 · "
-                            f"인증 없음 {len(no_auth)}개" + (f" - 인증 미확인 {unknown_auth}개는 판정에서 제외" if unknown_auth else ""))
+        other = f" · 별도 확인 범위 {focus.unknown}개" if focus.unknown else ""
+        _put(slide, 177579, f"확인된 우선 점검 대상 {len(focus.yes)}개\n개별 결합 {focus.evaluated}개{other}")
     else:
         _put(slide, 177579, "우선 점검 대상 미확인\n결합 근거가 부족해 대상을 특정하지 못함")
-    first = (f"우선 {len(focus.yes)}개 : 소유자 · 인증 지정 후 {'재승인' if unknown_auth else '공개 범위 재승인'}" if focus.yes
+    first = (f"우선 {len(focus.yes)}개 : 소유자·인증 기록과 공개 범위 검토" if focus.yes
              else "우선 대상 : 확인된 범위에서는 없음" if focus.evaluated else "우선 대상 : 결합 근거 확보 후 확인")
-    _put(slide, 177660, f"⑦ 시사점 · 개선 방향\nStep 1(즉시) : 공유 범위 기본값 제한 · 커넥터 허용목록 · DLP 적용\n{first}"
-         + (f" (미확인 {unknown_auth})" if unknown_auth else ""))
-    _put(slide, 31839, f"전체 공개 제한 {_short(public_item)} · 커넥터 공개 통제 {_short(catalog)} · DLP 적용 환경 {_short(dlp)}로 노출 · 접근 통제를 확인했고, "
-                       f"전체 공개 Agent 중 소유자 · 인증 공백이 겹친 {len(focus.yes) if focus.evaluated else '미확인'}개를 우선 점검 대상으로 확인{pending}")
+    _put(slide, 177660, f"⑦ 시사점 · 개선 방향\nStep 1: 공유 제한·커넥터 허용목록·DLP 검토\n{first}")
+    focus_agents = [agent for agent in agents if agent.alias in focus.yes]
+    if not public:
+        opening = f"전체 공개 제한이 {_short(public_item)}이고"
+    else:
+        all_public = bool(known) and len(public) == len(known) and not unknown_public
+        opening = f"Agent {len(public)}개{' 모두' if all_public else ''} 전체 공개이고"
+    if catalog is not None and dlp is not None and catalog.numerator == 0 and dlp.numerator == 0:
+        limits = f"커넥터 {_fmt(catalog.denominator)}개 · DLP 환경 {_fmt(dlp.denominator)}개에 제한이 없으며"
+    else:
+        limits = f"커넥터 통제 {_short(catalog)} · DLP 환경 {_short(dlp)}이며"
+    if focus.evaluated and focus.yes:
+        picked = f"개별 판정이 가능한 {focus.evaluated}개 중 소유자 또는 인증 기록이 없는 {len(focus.yes)}개({_by_platform(focus_agents)})를 우선 점검해야 하는 상태"
+    elif focus.evaluated:
+        picked = f"개별 판정이 가능한 {focus.evaluated}개에서는 소유자 또는 인증 기록이 없는 대상이 확인되지 않은 상태"
+    else:
+        picked = "우선 점검 대상은 결합 근거가 부족해 특정하지 못한 상태"
+    _put(slide, 31839, f"{opening} {limits}, {picked}")
     _put(slide, 174340, ": 수단 · 적용 · 우선 점검 대상")
     _swap(slide, 31921, "예시 ", "")
-    _put(slide, 177825, "1) 전체 공개(OE-SY-33)는 검토 후보이며 정책 위반을 뜻하지 않음 - 승인 적합성은 별도 확인\n"
-                        "2) 공개된 고위험 후보 = 전체 공개 ∧ (소유자 미지정 ∨ 인증 미구성) Agent · 연결 불가 항목은 미확인으로 분리")
+    _put(slide, 177825, "1) 비율 = 충족/측정 대상. 분모: 등록 패키지·카탈로그 항목·환경·플랫폼별 구성 대상\n"
+                        "2) 후보 = 전체 공개 + (소유자 또는 인증 기록 미충족). 복합 막대 = 등록 패키지 기준 · 후보는 정책 위반이 아님")
     _notes(slide, "9. 단위 분석 ① 노출 · 접근", deck,
            _metric_lines([deck.m(code) for code, *_ in EXPOSURE_ROWS]) + _composite_lines(deck, slice(2, 3))
            + [f"{agent.alias} · {agent.platform}: 공개 {agent.states.get('OE-SY-33')}, 소유자 {agent.states.get('OE-SY-24')}, "
@@ -737,17 +890,16 @@ def _usage(slide: Slide, deck: Deck) -> None:
          + (f" → 나머지 {rest:g}개는 예외 발생 또는 미확인" if rest is not None else ""))
     real, quality = deck.composites[4], deck.composites[5]
     cost_a, cost_b = deck.m("OT-SY-38"), deck.m("OT-SY-36")
-    _put(slide, 180225, f"{len(real.yes)}/{real.evaluated}\n실사용 확인율\n활성 사용자 ÷ 세션 관측" + (f" · 미확인 {real.unknown}" if real.unknown else ""))
-    _put(slide, 180334, f"{len(quality.yes)}/{quality.evaluated}\n운영 품질 (예외 0)\n예외 0 Agent ÷ 세션 관측"
-         + (f" · 미확인 {quality.unknown}" if quality.unknown else ""))
-    _put(slide, 180444, f"{_short(cost_a)} vs {_short(cost_b)}\n비용 귀속 격차\n예산 경보(OT-SY-38) vs 귀속(OT-SY-36)")
+    _put(slide, 180225, f"{real.text}\n활성 사용자 관측 패키지\n세션 관측·사용자 확인 대상 기준")
+    _put(slide, 180334, f"{quality.text}\n예외 지표가 0인 패키지\n세션 관측·예외 확인 대상 기준")
+    _put(slide, 180444, f"{_short(cost_a)} · {_short(cost_b)}\n예산 경보 / Agent 비용 귀속\n왼쪽: 구독 수 · 오른쪽: 비용 금액 비율")
     _unlinked(slide, (180780, 181125, 181479))
     for text_id in (181009, 181360, 181720):
         _put(slide, text_id, f"{_trim(shape(slide, text_id).text_frame.text)} - {PROCESS_NOTE}")
-    _put(slide, 181965, (f"⑥ 세션 ≠ 사용 : 실사용 확인율 {len(real.yes)}/{real.evaluated}\n세션이 관측된 {real.evaluated}개 중 "
-                         f"{real.evaluated - len(real.yes)}개는 활성 사용자 0 - 테스트 · 자동 호출인지 확인 필요") if real.evaluated
-         else "⑥ 세션 ≠ 사용 : 실사용 확인율 미확인\n세션 관측 대상이 없어 활성 사용자와 대조하지 못함")
-    _put(slide, 182089, (f"세션 관측 Agent 중 {quality.evaluated - len(quality.yes)}/{quality.evaluated}에서 예외 발생\n"
+    _put(slide, 181965, (f"⑥ 활성 사용자 관측: {real.text}\n세션과 사용자 지표를 모두 확인한 등록 패키지 기준. "
+                         "세션 수를 실제 사용자 수로 해석하지 않음") if real.evaluated
+         else "⑥ 활성 사용자 관측 비율 미확인\n비율을 계산할 수 있는 결합 증적 없음")
+    _put(slide, 182089, (f"예외 지표 양수: 확인된 {quality.evaluated}개 중 {quality.evaluated - len(quality.yes)}개\n"
                          f"예외 지표 0은 {len(quality.yes)}개 - 발생 여부 기준이며 원인 · 오류율은 추정하지 않음") if quality.evaluated
          else "예외 지표 미확인\n세션 관측 Agent의 예외 지표가 확인되지 않음")
     if (_score(cost_a) or 0) >= 4 and (_score(cost_b) or 5) <= 2:
@@ -755,12 +907,20 @@ def _usage(slide: Slide, deck: Deck) -> None:
                             "확대 시 비용 증가 원인을 Agent별로 추적 불가")
     else:
         _put(slide, 182214, f"총액 통제 ↔ Agent 귀속\n구독 예산 · 경보 {_label(cost_a)}, AI 비용의 Agent 귀속 {_short(cost_b)} ({_label(cost_b)})")
+    pct = cost_b.percent if cost_b is not None else "미확인"
     weak = (_score(users) or 5) <= 2 or (_score(cost_b) or 5) <= 2
-    _put(slide, 31839, f"운영 지표는 {_short(metrics)}에서 수집되고 30일 세션은 {_short(sessions)}, 활성 사용자는 {_short(users)}에서 관측되며 "
-                       f"AI 비용의 Agent 귀속은 {_short(cost_b)}로, '누가 얼마나 쓰고 얼마가 드는지'를 "
-                       f"{'판단할 근거가 부족한 상태' if weak else '확인할 수 있는 상태'}")
+    served = _fmt(metrics.numerator if metrics else None)
+    everything = metrics is not None and metrics.numerator == metrics.denominator and bool(metrics.denominator)
+    _put(slide, 31839, (f"운영 지표는 {served}개{' 모두' if everything else ''} 수집되지만 30일 세션은 {_fmt(sessions.numerator if sessions else None)}개, "
+                        f"활성 사용자는 {_fmt(users.numerator if users else None)}개에서만 관측되고 AI 비용의 Agent 귀속은 {_ro(pct)}, "
+                        "'누가 얼마나 쓰고 얼마가 드는지'를 판단하기 어려운 상태") if weak
+         else (f"운영 지표는 {served}개{' 모두' if everything else ''} 수집되고 30일 세션은 {_fmt(sessions.numerator if sessions else None)}개, "
+               f"활성 사용자는 {_fmt(users.numerator if users else None)}개에서 관측되며 AI 비용의 Agent 귀속은 {_ro(pct)}, "
+               "사용과 비용을 Agent 단위로 확인할 수 있는 상태"))
     _put(slide, 177994, ": 수집 · 사용 · 비용 귀속")
-    _put(slide, 178167, f"③ 핵심 · 연계 항목 현황 : 관측 깔때기 (등록 Agent {total:g}개)" if total else "③ 핵심 · 연계 항목 현황 : 관측 깔때기")
+    _put(slide, 178167, "③ 등록 패키지 기준 관측 현황 (막대는 단계 전환율 아님)")
+    _put(slide, 178255, "등록 패키지 수")
+    _put(slide, 179389, "활성 사용자가 있는 패키지")
     _swap(slide, 31921, "예시 ", "")
     _swap(slide, 182340, "비용 배분(Chargeback)", "비용 배분")
     amount = f"{cost_b.denominator:.4g}" if cost_b is not None and cost_b.denominator is not None else "미확인"
@@ -802,10 +962,22 @@ def _headline(indexes: tuple[int, ...], deck: Deck) -> str:
     parts = []
     for index in indexes:
         name, members = deck.groups[index]
-        avg, gaps, _ = band(members)
+        top = [item for item in members if item.score == 5]
+        automatic = [item for item in top if item.nature == "자동 기록형"]
         missing = [item for item in members if item.score is not None and item.score < 3]
-        parts.append(f"{name} {len(members)}개는 평균 {avg}, L5 {sum(item.score == 5 for item in members)}개 · 미충족 {gaps}개"
-                     + (f"({_names(missing, 4)})" if 0 < len(missing) <= 4 else ""))
+        if len(top) == len(members):
+            part = f"{name} {len(members)}개는 모두 L5"
+        elif not top:
+            part = f"{name} {len(members)}개는 L5가 없고"
+        else:
+            how = "시스템이 자동으로 기록해 L5" if len(automatic) == len(top) else "L5"
+            part = f"{name} {len(members)}개 중 {len(top)}개는 {how}"
+        if missing:
+            shown = _names(missing, 3) + (" 등" if len(missing) > 3 else "")
+            part += f"{'' if not top and len(top) != len(members) else '이며'}, {shown} {len(missing)}개가 미충족"
+        elif len(top) != len(members):
+            part += "이고, 목표 미달(L1~L2) 항목은 없음"
+        parts.append(part)
     return ", ".join(parts) + " - 항목별로 '보는 것'과 '유의점'을 함께 읽어야 함"
 
 
