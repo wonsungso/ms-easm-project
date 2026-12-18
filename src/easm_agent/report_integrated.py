@@ -1980,6 +1980,7 @@ def populate_integrated(book: Workbook, data: Collection, findings: list[Finding
         put("7_보고서 산출", f"E{report_row}", unit)
         put("7_보고서 산출", f"F{report_row}", source)
         put("7_보고서 산출", f"G{report_row}", f"=D{report_row}")
+    put("7_보고서 산출", "F80", f"{GRADES}!A45:A49")
     report["D84"].number_format = EXTRACTED_FORMAT
     report["G84"] = '=IF(ISNUMBER(D84),TEXT(D84,"yyyy-mm-dd hh:mm:ss")&" KST","수집 시각 미확인")'
     put("7_보고서 산출", "F18", f"{GRADES}!D41")

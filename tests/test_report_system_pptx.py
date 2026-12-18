@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from zipfile import ZipFile
@@ -12,11 +13,14 @@ from easm_agent.report_pptx import DeckContext, presentation_template_path, writ
 from easm_agent.report_system_data import (
     EVIDENCE,
     FIELDS,
+    MATRIX_CODES,
     PLATFORMS,
     RAW,
+    Agent,
     composites,
     read_system_report,
 )
+from easm_agent.report_system_pptx import populate_system_deck
 
 
 def system_workbook(path: Path) -> None:
@@ -53,26 +57,76 @@ def deck_text(deck: Presentation) -> str:
     return "\n".join(parts)
 
 
-def collected_workbook(path: Path) -> None:
+def collected_workbook(path: Path, *, manual_final: bool = False) -> None:
     book = load_workbook(TEMPLATE_WORKBOOK)
     grades, raw = book["3_SE 판정"], book[RAW]
     ratios = {1: 0, 2: .5, 3: .85, 4: .95, 5: 1}
-    index = 0
+    index, scores = 0, []
     for row in range(5, grades.max_row + 1):
         code = grades.cell(row, 1).value
         if not (isinstance(code, str) and re.fullmatch(r"[A-Z]{2}-SY-\d{2}", code)):
             continue
         score = index % 5 + 1
+        scores.append(score)
         index += 1
         grades.cell(row, 21).value, grades.cell(row, 22).value = score, ratios[score]
+        grades.cell(row, 11).value = score
         for raw_row in range(5, raw.max_row + 1):
             if raw.cell(raw_row, 1).value == code:
                 raw.cell(raw_row, 6).value, raw.cell(raw_row, 7).value = ratios[score] * 20, 20
                 raw.cell(raw_row, 8).value = "개"
+    if manual_final:
+        grades["K5"] = 5
+    grades["D56"] = sum(scores) / len(scores)
+    for row, level in zip(range(69, 73), (1, 2, 3, 4), strict=True):
+        grades.cell(row, 3).value = sum(s == level or (level == 4 and s >= 4) for s in scores)
     book["1_진단 개요"]["B9"] = datetime(2026, 12, 18, 9)
     book["1_진단 개요"]["B12"] = 1504
     book.create_sheet("수동메모")["A1"] = "MANUAL-QUOTE-MUST-NOT-APPEAR"
     book.save(path)
+
+
+def footnote(deck: Presentation, page: int, shape_id: int) -> str:
+    return next(s.text_frame.text for s in deck.slides[page].shapes if s.shape_id == shape_id)
+
+
+def test_overview_reconciles_with_workbook_aggregates_and_flags_manual_scores(tmp_path: Path) -> None:
+    clean, manual = tmp_path / "clean.xlsx", tmp_path / "manual.xlsx"
+    collected_workbook(clean)
+    collected_workbook(manual, manual_final=True)
+    for source, expected in ((clean, False), (manual, True)):
+        write_presentation(source, tmp_path / "out.pptx")
+        deck = Presentation(tmp_path / "out.pptx")
+        assert ("Excel 집계와 다름" in footnote(deck, 3, 151650)) is expected
+        notes = deck.slides[3].notes_slide.notes_text_frame.text
+        assert "Excel 집계 대조: 평균" in notes
+        assert ("수동 점수 반영으로 Excel 최종 판정과 API 등급이 다른 항목: DM-SY-01" in notes) is expected
+
+
+def test_unverified_platform_results_are_reported_as_unknown_not_as_zero(tmp_path: Path) -> None:
+    workbook = tmp_path / "source.xlsx"
+    collected_workbook(workbook)
+    report = read_system_report(workbook)
+
+    def agent(alias: str, platform: str, access: str, auth: str, owner: str = "+") -> Agent:
+        states = dict.fromkeys(MATRIX_CODES, "+")
+        states.update({"OE-SY-33": "-", "DS-SY-08": access, "OE-SY-27": auth, "OE-SY-24": owner})
+        return Agent(alias, platform, states, {}, None)
+
+    report = replace(report, agents=[
+        agent("A01", "Copilot Studio", "?", "?"), agent("A02", "Microsoft Foundry", "?", "?"),
+        agent("A03", "Amazon Bedrock", "-", "제외", owner="-"),
+    ])
+    deck = Presentation(presentation_template_path())
+    populate_system_deck(list(deck.slides), report, "고객")
+    summary = footnote(deck, 7, 167335)
+    assert "공개" in summary.split("\n")[1].split(" - ")[0] and "접근" not in summary.split(" - ")[0]
+    assert "미확인 포함" in summary
+    assert "미확인으로 표시" in footnote(deck, 7, 167975)
+    assert "Copilot Studio ¹⁾" in "\n".join(s.text_frame.text for s in deck.slides[7].shapes if s.has_text_frame)
+    exposure = footnote(deck, 9, 177579)
+    assert "인증 미확인 2개" in exposure and "확인된 우선 점검 대상" in exposure
+
 
 
 def test_system_deck_follows_approved_template_and_api_evidence(tmp_path: Path) -> None:

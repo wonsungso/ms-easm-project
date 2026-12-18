@@ -23,6 +23,7 @@ from easm_agent.deck_model import round1
 from easm_agent.report_pptx import add_bar, replace_text, shape
 from easm_agent.report_system_data import (
     EVIDENCE,
+    GRADES,
     MATRIX_CODES,
     QUESTIONS,
     STAGES,
@@ -239,6 +240,27 @@ class Deck:
     def above_target(self) -> bool:
         return self.avg != "미확인" and float(self.avg[1:]) >= 3
 
+    def reconcile(self) -> tuple[list[str], list[str]]:
+        """Compare this deck's tallies with the workbook's saved aggregates (3_SE average and distribution)."""
+        summary, dist = self.report.summary, self.distribution()
+        scores = [item.score for item in self.items if item.score is not None]
+        lines, problems = [], []
+        average = summary.get("average")
+        if average is not None and scores:
+            lines.append(f"평균 {mean(scores):.2f} / Excel {GRADES}!D56 {average:.2f}")
+            if abs(average - mean(scores)) > .01:
+                problems.append("평균")
+        for key, label in (("L1", "1"), ("L2", "2"), ("L3", "3"), ("L45", "45")):
+            if summary.get(key) is not None:
+                lines.append(f"{key} {dist[label]} / Excel {summary[key]:g}")
+                if summary[key] != dist[label]:
+                    problems.append(key)
+        diverged = [item.code for item in self.items if item.final is not None and item.score is not None and item.final != item.score]
+        if diverged:
+            lines.append(f"수동 점수 반영으로 Excel 최종 판정과 API 등급이 다른 항목: {', '.join(diverged)}")
+            problems.append("수동 점수 반영 " + str(len(diverged)) + "개")
+        return lines, problems
+
 
 def _notes(slide: Slide, title: str, deck: Deck, lines: list[str]) -> None:
     if not slide.has_notes_slide:
@@ -416,9 +438,11 @@ def _overview(slide: Slide, deck: Deck) -> None:
     _put(slide, 31839, f"{len(deck.items)}개 평균은 {deck.avg}로 목표(L3)를 {'넘지만' if deck.above_target() else '밑돌며'} "
                        f"L1~L2 {deck.low}개({_pct(deck.low, deck.scored)})가 {', '.join(name for _, name in gapped[:4]) or '특정 관점 없이'} "
                        "영역에 있어, 종합 점수보다 분포와 관점별 편차로 읽어야 함")
+    lines, problems = deck.reconcile()
     _put(slide, 151650, "1) 칸 번호 = 항목 코드의 SY 번호(예: 03 = DM-SY-03), 단계 평균 = 단계별 최종 판정 평균, 세로 파랑 선 = 목표 L3\n"
-                        "2) 관점 = 41개 항목을 5개 관리 질문으로 재분류한 분석 기준(p.4) · 판정되지 않은 항목은 평균에서 제외")
-    _notes(slide, "3. 종합 현황", deck, _metric_lines(deck.items))
+                        "2) 관점 = 41개 항목을 5개 관리 질문으로 재분류한 분석 기준(p.4) · 판정되지 않은 항목은 평균에서 제외"
+         + (f" · Excel 집계와 다름: {', '.join(problems)}" if problems else ""))
+    _notes(slide, "3. 종합 현황", deck, ["Excel 집계 대조: " + (" | ".join(lines) or "대조할 저장 집계 없음")] + _metric_lines(deck.items))
 
 
 def _structure(slide: Slide, deck: Deck) -> None:
@@ -565,7 +589,7 @@ def _matrix(slide: Slide, deck: Deck) -> None:
             continue
         name, signature, members = shown[index]
         gaps, unknown = signature.count("-"), signature.count("?")
-        marker = " ¹⁾" if "Foundry" in name and "?" in signature[6:8] else ""
+        marker = " ¹⁾" if "?" in signature[6:8] else ""
         foundry_note = foundry_note or bool(marker)
         _put(slide, label_id, f"{name}{marker}\n×{len(members)} · 공백 {gaps}" + (f" · 미확인 {unknown}" if unknown else ""))
         middle = shape(slide, label_id).top + Inches(.20)
@@ -586,10 +610,12 @@ def _matrix(slide: Slide, deck: Deck) -> None:
     _put(slide, 159461, f": {len(agents)}개 Agent × 핵심 10개 항목")
     _put(slide, 35778, f"I. Agent × 핵심 항목 결합 ({len(shown)}개 패턴)")
     complete = sum(all(agent.states.get(code) == "+" for code in MATRIX_CODES) for agent in agents)
-    empty = [AGENT_COLUMNS[i] for i, count in enumerate(totals) if count == 0]
+    unchecked = [any(agent.states.get(code) == "?" for agent in agents) for code in MATRIX_CODES]
+    empty = [AGENT_COLUMNS[i] for i, count in enumerate(totals) if count == 0 and not unchecked[i]]
+    partial = [AGENT_COLUMNS[i] for i, flag in enumerate(unchecked) if flag]
     _put(slide, 167335, f"모든 항목을 충족한 Agent {complete}개\n" + (
         f"{' · '.join(empty)}은 충족한 Agent가 0개 - 개별 조치보다 공통 기준(필수값 · 공유 기본값)이 먼저" if empty
-        else "충족 Agent 수가 낮은 항목부터 공통 기준을 확인"))
+        else "충족 Agent 수가 낮은 항목부터 공통 기준을 확인") + (f" / {' · '.join(partial)}은 미확인 포함" if partial else ""))
     picks = shown[:2] + ([shown[-1] if len(shown) > 3 else shown[2]] if len(shown) > 2 else [])
     for identifier, pattern in zip((167461, 167588, 167716), picks, strict=False):
         _put(slide, identifier, _describe(pattern))
@@ -597,7 +623,7 @@ def _matrix(slide: Slide, deck: Deck) -> None:
     lead = ", ".join(f"{pattern[0]} {len(pattern[2])}개(공백 {pattern[1].count('-')})" for pattern in shown[:2])
     _put(slide, 31839, f"항목 결과를 Agent 단위로 결합하면 {lead} 순으로 공백이 겹쳐 우선 점검 대상이 드러남" if shown
          else "Agent 단위 결합 근거가 없어 항목 결과만 확인")
-    mark = (f"1) Foundry의 접근 · 인증은 등록 패키지와 Azure AI 계정을 잇는 식별자가 없어 미확인으로 표시 - 공식 판정은 "
+    mark = (f"1) 접근 · 인증은 Azure AI 계정(Foundry) · Copilot 환경 단위로 평가되며 대상 식별자가 등록 패키지와 달라 연결하지 않고 미확인으로 표시 - 공식 판정은 "
             f"DS-SY-08 {_short(deck.m('DS-SY-08'))} · OE-SY-27 {_short(deck.m('OE-SY-27'))}\n" if foundry_note else "")
     hidden = len(patterns) - len(shown)
     _put(slide, 167975, f"{mark}{'2' if mark else '1'}) 열 항목의 코드 · 정의는 Appendix A1~A3 참조"
@@ -669,14 +695,18 @@ def _exposure(slide: Slide, deck: Deck) -> None:
                             f"커넥터 통제 {_short(catalog)} · DLP {_short(dlp)}")
         _put(slide, 177499, f"수단 항목 현황\n차단 상태 {_label(block)} · 대상 구분 {_label(target)}")
         _put(slide, 177742, "→ 미충족 항목부터 정책 적용\n    범위를 확인")
+    pending = f" (인증 미확인 {unknown_auth}개 별도)" if unknown_auth else ""
     if focus.evaluated:
-        _put(slide, 177579, f"우선 점검 대상 {len(focus.yes)}개 특정\n전체 공개 Agent 중 소유자 없음 {len(no_owner)}개 · 인증 없음 {len(no_auth)}개")
+        _put(slide, 177579, f"확인된 우선 점검 대상 {len(focus.yes)}개\n전체 공개 Agent 중 소유자 없음 {len(no_owner)}개 · "
+                            f"인증 없음 {len(no_auth)}개" + (f" - 인증 미확인 {unknown_auth}개는 판정에서 제외" if unknown_auth else ""))
     else:
         _put(slide, 177579, "우선 점검 대상 미확인\n결합 근거가 부족해 대상을 특정하지 못함")
-    _put(slide, 177660, f"⑦ 시사점 · 개선 방향\nStep 1(즉시) : 공유 범위 기본값 제한 · 커넥터 허용목록 · DLP 적용\n"
-                        f"우선 {len(focus.yes) if focus.evaluated else '확인된'}개 : 소유자 · 인증 지정 후 공개 범위 재승인")
+    first = (f"우선 {len(focus.yes)}개 : 소유자 · 인증 지정 후 {'재승인' if unknown_auth else '공개 범위 재승인'}" if focus.yes
+             else "우선 대상 : 확인된 범위에서는 없음" if focus.evaluated else "우선 대상 : 결합 근거 확보 후 확인")
+    _put(slide, 177660, f"⑦ 시사점 · 개선 방향\nStep 1(즉시) : 공유 범위 기본값 제한 · 커넥터 허용목록 · DLP 적용\n{first}"
+         + (f" (미확인 {unknown_auth})" if unknown_auth else ""))
     _put(slide, 31839, f"전체 공개 제한 {_short(public_item)} · 커넥터 공개 통제 {_short(catalog)} · DLP 적용 환경 {_short(dlp)}로 노출 · 접근 통제를 확인했고, "
-                       f"전체 공개 Agent 중 소유자 · 인증 공백이 겹친 {len(focus.yes) if focus.evaluated else '미확인'}개를 우선 점검 대상으로 특정")
+                       f"전체 공개 Agent 중 소유자 · 인증 공백이 겹친 {len(focus.yes) if focus.evaluated else '미확인'}개를 우선 점검 대상으로 확인{pending}")
     _put(slide, 174340, ": 수단 · 적용 · 우선 점검 대상")
     _swap(slide, 31921, "예시 ", "")
     _put(slide, 177825, "1) 전체 공개(OE-SY-33)는 검토 후보이며 정책 위반을 뜻하지 않음 - 승인 적합성은 별도 확인\n"

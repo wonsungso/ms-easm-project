@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from statistics import mean
@@ -40,6 +40,7 @@ UNITS = {
     "Power Platform 환경": "05",
     "도구 · 커넥터 카탈로그": "19",
 }
+SUMMARY_ROWS = {"L1": "L1", "L2": "L2", "L3": "L3", "L4~L5": "L45", "N/A": "NA"}
 RECORDS = set("01 02 06 07 11 12 14 16 18 21 22 25 26 32 34 35".split())
 OBSERVATION = {"39", "40", "41"}
 MATRIX_CODES = (
@@ -81,6 +82,7 @@ class Metric:
     purpose: str
     limit: str
     reason: str
+    final: int | None = None
 
     @property
     def suffix(self) -> str:
@@ -199,6 +201,7 @@ class SystemReport:
     agents: list[Agent]
     collected_at: datetime | None
     evidence_count: Number | None
+    summary: dict[str, Number | None] = field(default_factory=dict)
 
     def items(self, suffixes: str) -> list[Metric]:
         return [item for item in self.metrics.values() if item.suffix in suffixes.split()]
@@ -207,8 +210,10 @@ class SystemReport:
         return {
             "schema_version": 1,
             "method": "System PPT -> Excel evidence; saved API grades only",
+            "excel_summary": self.summary,
             "system_table": [
-                {"code": item.code, "title": item.title, "score": item.score, "ratio": item.ratio,
+                {"code": item.code, "title": item.title, "score": item.score, "final_score": item.final,
+                 "ratio": item.ratio,
                  "numerator": item.numerator, "denominator": item.denominator, "unit": item.unit,
                  "nature": item.nature, "reason": item.reason, "limits": item.limit,
                  "excel_refs": item.reference.split(", ")}
@@ -240,8 +245,13 @@ def read_system_report(path: Path) -> SystemReport:
             if isinstance(row[0], str) and CODE.fullmatch(row[0])
         }
         metrics: dict[str, Metric] = {}
+        summary: dict[str, Number | None] = {}
         for i, row in enumerate(book[GRADES].iter_rows(min_row=5, max_col=26, values_only=True), 5):
             code = row[0]
+            if row[0] == "전체" and row[1] == "등급 대상 항목":
+                summary["average"] = number(row[3])
+            elif row[0] in SUMMARY_ROWS and row[1] and i >= 60:
+                summary[SUMMARY_ROWS[row[0]]] = number(row[2])
             if not isinstance(code, str) or not CODE.fullmatch(code):
                 continue
             if code in metrics:
@@ -252,7 +262,7 @@ def read_system_report(path: Path) -> SystemReport:
             metrics[code] = Metric(
                 code, str(row[3] or code), i, raw_index, score, number(row[21]) if score is not None else None,
                 n, d, str(values[14] or values[7] or ""), number(row[13]),
-                str(values[11] or ""), str(row[12] or values[11] or ""), str(row[23] or ""),
+                str(values[11] or ""), str(row[12] or values[11] or ""), str(row[23] or ""), _score(row[10]),
             )
         if not metrics:
             raise ValueError(f"{GRADES}: System Evidence 항목을 찾을 수 없습니다.")
@@ -266,7 +276,7 @@ def read_system_report(path: Path) -> SystemReport:
         moment = overview["B9"].value
         evidence_count = number(overview["B12"].value)
         return SystemReport(metrics, platforms, _agents(book), moment if isinstance(moment, datetime) else None,
-                            evidence_count)
+                            evidence_count, summary)
     finally:
         book.close()
 
