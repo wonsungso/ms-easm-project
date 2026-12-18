@@ -15,12 +15,13 @@ def import_template(source: Path, destination: Path) -> None:
     content = source.read_bytes()
     presentation = Presentation(BytesIO(content))
     count = len(presentation.slides)
-    if count not in (12, 27):
-        raise ValueError("승인된 27장 또는 과거 12장 보고서 원본이 필요합니다.")
-    expected = (
-        ((0, 4), (5, 23790), (16, 28605), (26, 40874)) if count == 27
-        else ((0, 23789), (1, 43667), (5, 28605), (11, 40874))
-    )
+    if count not in (12, 15, 27):
+        raise ValueError("승인된 15장 System, 27장 통합 또는 과거 12장 보고서 원본이 필요합니다.")
+    expected = {
+        27: ((0, 4), (5, 23790), (16, 28605), (26, 40874)),
+        15: ((0, 44723), (3, 151650), (7, 167975), (12, 183119), (13, 183669)),
+        12: ((0, 23789), (1, 43667), (5, 28605), (11, 40874)),
+    }[count]
     for page, shape_id in expected:
         if not any(shape.shape_id == shape_id for shape in presentation.slides[page].shapes):
             raise ValueError("보고서 원본의 도형 계약이 일치하지 않습니다.")

@@ -32,11 +32,11 @@ QUESTIONS = {
     "운영 관측 · 비용": "28 29 30 32 36 38 39 40 41",
 }
 UNITS = {
-    "등록 패키지 및 하위 집합": "01 03 04 06 12 14 17 18 23 24 25 26 32 33 35 39 40 41",
-    "플랫폼별 구성 대상": "07 08 09 10 13 15 16 27 28 29 30",
-    "외부 연결 패키지": "02 11 21 22 34",
-    "원본 연결 · Entra Agent ID": "20 31",
-    "Azure 구독 · 비용 (별도 단위)": "36 37 38",
+    "등록 Agent": "01 03 04 06 12 14 17 18 23 24 25 26 32 33 35 39 40 41",
+    "Azure · Copilot 구성 대상": "07 08 09 10 13 15 27 28 29 30",
+    "외부 연결 Agent": "02 11 21 22 34",
+    "플랫폼 원천 Agent · ID": "16 20 31",
+    "구독 · 비용": "36 37 38",
     "Power Platform 환경": "05",
     "도구 · 커넥터 카탈로그": "19",
 }
@@ -104,6 +104,25 @@ class Metric:
             return "미확인"
         pair = f"{self.numerator:g}/{self.denominator:g}"
         return f"{pair} {self.unit}" if self.unit else pair
+
+    @property
+    def short(self) -> str:
+        """Compact result: n/N for counts, a percentage for currency or other units."""
+        if self.numerator is None or self.denominator is None or self.denominator <= 0:
+            return "미확인"
+        if self.unit in ("", "개"):
+            return f"{self.numerator:g}/{self.denominator:g}"
+        return f"{round(self.numerator / self.denominator * 100)}%"
+
+    @property
+    def percent(self) -> str:
+        if self.numerator is None or self.denominator is None or self.denominator <= 0:
+            return "미확인"
+        return f"{round(self.numerator / self.denominator * 100)}%"
+
+    @property
+    def label(self) -> str:
+        return f"L{self.score}" if self.score is not None else "미확인"
 
 
 @dataclass(frozen=True)
@@ -176,7 +195,7 @@ def composites(agents: list[Agent]) -> list[Composite]:
 @dataclass(frozen=True)
 class SystemReport:
     metrics: dict[str, Metric]
-    platforms: list[tuple[str, str, str, Number | None, Number | None]]
+    platforms: list[tuple[str, str, str, str, Number | None, Number | None]]
     agents: list[Agent]
     collected_at: datetime | None
     evidence_count: Number | None
@@ -239,7 +258,7 @@ def read_system_report(path: Path) -> SystemReport:
             raise ValueError(f"{GRADES}: System Evidence 항목을 찾을 수 없습니다.")
         metrics = dict(sorted(metrics.items(), key=lambda entry: entry[1].suffix))
         platforms = [
-            (str(row[0]), str(row[1]), str(row[3]), number(row[5]), number(row[11]))
+            (str(row[0]), str(row[1]), str(row[2] or ""), str(row[3] or ""), number(row[5]), number(row[11]))
             for row in book[PLATFORMS].iter_rows(min_row=5, max_row=11, max_col=12, values_only=True)
             if isinstance(row[0], str) and re.fullmatch(r"P[1-7]", row[0])
         ]
