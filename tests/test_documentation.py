@@ -16,17 +16,19 @@ def test_checklist_covers_current_items_with_portal_paths_and_screenshots() -> N
 
     docs = Path(__file__).parents[1] / "docs"
     text = (docs / "checklist.md").read_text(encoding="utf-8")
-    sections = re.findall(r"^## ([A-Z]{2}-SY-\d{2}) [^\n]+\n(.*?)(?=^<a id=|\Z)", text, re.M | re.S)
+    sections = re.findall(r"^## ([A-Z]{2}-SY-\d{2}) ([^\n]+)\n(.*?)(?=^<a id=|\Z)", text, re.M | re.S)
     definitions = load_criteria()["items"]
-    assert [code for code, _ in sections] == list(definitions)
+    assert [code for code, _, _ in sections] == list(definitions)
     readme = (docs.parent / "README.md").read_text(encoding="utf-8")
-    summary_menus = {
-        row.split("]", 1)[0].removeprefix("| ["): row.split("|")[4].strip()
+    summary_rows = {
+        row.split("]", 1)[0].removeprefix("| ["): [field.strip() for field in row.split("|")[3:5]]
         for row in readme.splitlines() if re.match(r"^\| \[[A-Z]{2}-SY-\d+\]", row)
     }
-    for code, body in sections:
-        assert f"- **수집도구 메뉴:** {summary_menus[code]}\n" in body, code
-        assert summary_menus[code] == collection_menu(code, definitions[code], current=True), code
+    for code, title, body in sections:
+        summary_title, menu = summary_rows[code]
+        assert title == summary_title == definitions[code]["title"], code
+        assert f"- **수집도구 메뉴:** {menu}\n" in body, code
+        assert menu == collection_menu(code, definitions[code], current=True), code
         table = body.split("| 플랫폼 | 확인 절차 (Excel I열) |\n| --- | --- |\n", 1)[1].split("\n\n", 1)[0]
         rows = [tuple(field.strip() for field in line.strip("|").split("|")) for line in table.splitlines()]
         procedures = tuple((re.sub(r"^\[([^]]+)\]\([^)]+\)$", r"\1", name), route) for name, route in rows)

@@ -52,7 +52,7 @@ report_items:
     metric: catalog.publish_request_approval
     limit: 반환된 requestType=publish 요청의 상태. Agent 생성 승인이나 전체 이력이 아니며 보류·거부는 통제 미준수를 뜻하지 않음
   OE-SY-31: &se30
-    title: 조건부 접근의 명시적 Agent ID 대상 구성
+    title: 조건부 액세스의 명시적 Agent ID 대상 구성
     metric: identity.conditional_access
     limit: enabled 정책의 명시적 대상 구성만 확인. 미확인 All·속성 필터는 보류하며 실제 토큰 집행을 증명하지 않음
   OE-SY-32: &se31
@@ -245,7 +245,7 @@ items:
     rules: *coverage_rules
   DM-SY-02:
     classification: graded
-    title: 연결 원본 생성 시각 기록
+    title: 외부 연결 에이전트의 원본 플랫폼 생성 시각 기록
     scope: partial
     metric: registry_source_created_at_ratio
     registry_check: source_created_at
@@ -293,7 +293,7 @@ items:
     rules: *coverage_rules
   DS-SY-05:
     classification: graded
-    title: 데이터 정책(DLP) 적용 환경
+    title: Power Platform 환경의 데이터 정책(DLP) 적용
     scope: partial
     metric: data_policy_environment_ratio
     numerator: 데이터 정책(DLP)이 적용된 Power Platform 환경 수
@@ -382,7 +382,7 @@ items:
   DS-SY-08:
     classification: graded
     connected_inventory_check: access_record
-    title: 플랫폼별 접근 범위 구성
+    title: Azure·Copilot·외부 연결 Agent의 접근 범위 제한 구성
     scope: partial
     metric: network_boundary_ratio
     numerator: 비공개 접근·인증·전체 공개 제한을 충족한 대상 수
@@ -475,7 +475,7 @@ items:
     agent_denominator: true
   DS-SY-10:
     classification: graded
-    title: 외부 도구·Agent HTTPS 연결 구성
+    title: 외부 도구·Agent URL의 HTTPS 사용(인증정보 미포함)
     scope: partial
     metric: https_endpoint_ratio
     numerator: 인증정보 없는 HTTPS로 연결된 외부 도구·Agent URL 수
@@ -521,7 +521,7 @@ items:
     agent_denominator: true
   DS-SY-11:
     classification: graded
-    title: 이기종 원본 실행 유형·엔진 식별
+    title: 외부 연결 Agent의 실행 유형·엔진 식별
     scope: partial
     metric: registry_source_execution_type_ratio
     registry_check: source_execution_type
@@ -771,7 +771,7 @@ items:
     rules: *coverage_rules
   DP-SY-20:
     classification: graded
-    title: 플랫폼별 Agent ID·청사진·원본 연결
+    title: Azure·Copilot Agent의 Entra 청사진 또는 외부 원본 ID 연결
     scope: partial
     metric: agent_identity_link_ratio
     numerator: Entra 청사진(Azure·Copilot) 또는 원본 ID(외부)가 연결된 Agent 수
@@ -823,7 +823,7 @@ items:
     agent_denominator: true
   DP-SY-21:
     classification: graded
-    title: 연결 내 원본 Agent 중복 방지
+    title: 외부 연결 Agent 원본 ID 중복 등록 여부
     scope: partial
     metric: registry_source_identity_unique_ratio
     registry_check: source_identity_unique
@@ -839,7 +839,7 @@ items:
     rules: *coverage_rules
   DP-SY-22:
     classification: graded
-    title: 이기종 원본 시각 순서 검증
+    title: 외부 연결 Agent의 원본 생성·수정·수집 시각 순서 검증
     scope: partial
     metric: source_time_order_ratio
     registry_check: source_time_order
@@ -871,7 +871,7 @@ items:
     rules: *coverage_rules
   OE-SY-24:
     classification: graded
-    title: Agent 책임 주체 지정 기록
+    title: 등록 Agent 소유자 지정 기록
     short_title: 등록부 소유자
     scope: partial
     metric: registry_owner_ratio
@@ -928,7 +928,7 @@ items:
     rules: *coverage_rules
   OE-SY-27:
     classification: graded
-    title: 플랫폼별 인증·권한 구성
+    title: Azure·Copilot Agent의 인증 구성(관리 ID·키 비활성)
     scope: partial
     metric: identity_configuration_ratio
     numerator: 관리 ID·키 비활성(Azure) 또는 인증(Copilot)이 구성된 대상 수
@@ -943,11 +943,11 @@ items:
     complete_subscriptions:
     - proposal_identity_complete
     levels:
-      L1: 플랫폼별 인증·권한 구성 확인 비율 0%
-      L2: 플랫폼별 인증·권한 구성 확인 비율 0% 초과~80% 미만
-      L3: 플랫폼별 인증·권한 구성 확인 비율 80% 이상~90% 미만
-      L4: 플랫폼별 인증·권한 구성 확인 비율 90% 이상~100% 미만
-      L5: 플랫폼별 인증·권한 구성 확인 비율 100%
+      L1: 플랫폼별 인증 구성 확인 비율 0%
+      L2: 플랫폼별 인증 구성 확인 비율 0% 초과~80% 미만
+      L3: 플랫폼별 인증 구성 확인 비율 80% 이상~90% 미만
+      L4: 플랫폼별 인증 구성 확인 비율 90% 이상~100% 미만
+      L5: 플랫폼별 인증 구성 확인 비율 100%
     rules:
     - level: L5
       when:
@@ -1109,7 +1109,7 @@ items:
           eq: 0
   OE-SY-31:
     classification: graded
-    title: 조건부 접근의 명시적 Agent ID 대상 구성
+    title: 조건부 액세스의 명시적 Agent ID 대상 구성
     scope: partial
     metric: identity.conditional_access
     requires: report_evidence
@@ -1170,7 +1170,7 @@ items:
     rules: *coverage_rules
   OT-SY-35:
     classification: graded
-    title: Agent 등록정보 생성·갱신 시각 관리
+    title: 등록 Agent 생성·수정·수집 시각 순서 정합성
     short_title: 생성·갱신 시각
     scope: partial
     metric: registry_timestamp_ratio
@@ -1339,7 +1339,7 @@ items:
     rules: *coverage_rules
   OT-SY-40:
     classification: graded
-    title: 세션 관측 Agent의 예외 지표 0 확인
+    title: 세션이 관측된 Agent의 예외 지표 0 기록
     scope: partial
     metric: exception_free_sessions_ratio
     registry_check: exception_free_sessions

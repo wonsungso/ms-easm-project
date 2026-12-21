@@ -55,7 +55,7 @@
 | 한계 | 등록부 관리 범위이며 원본 플랫폼 전체 Agent 수·실행 성공을 뜻하지 않음 |
 
 <a id="dm-sy-02"></a>
-## DM-SY-02 연결 원본 생성 시각 기록
+## DM-SY-02 외부 연결 에이전트의 원본 플랫폼 생성 시각 기록
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → 에이전트(Agents) → 설정(Settings) → 연결된 플랫폼(Connected platforms) / Agent 365 Graph
 
@@ -128,7 +128,7 @@
 | 한계 | 공식 허용 목록의 거버넌스 유형 기록 여부만 확인. 위험 등급 판정이나 정책 승인을 뜻하지 않음 |
 
 <a id="ds-sy-05"></a>
-## DS-SY-05 데이터 정책(DLP) 적용 환경
+## DS-SY-05 Power Platform 환경의 데이터 정책(DLP) 적용
 
 - **수집도구 메뉴:** Power Platform 관리 센터 → 관리(Manage) → 환경(Environments) / 보안(Security) → 데이터 및 개인 정보(Data and privacy) → 데이터 정책(Data policy)
 
@@ -202,7 +202,7 @@
 | 한계 | Copilot은 모델 레이블·오케스트레이션, Bedrock은 Agent 365 정의의 mac.modelInfo만 확인. 실제 모델 버전·정책 승인·퇴역 대응 아님 |
 
 <a id="ds-sy-08"></a>
-## DS-SY-08 플랫폼별 접근 범위 구성
+## DS-SY-08 Azure·Copilot·외부 연결 Agent의 접근 범위 제한 구성
 
 - **수집도구 메뉴:** Azure Portal → AI 계정 → 네트워킹(Networking) / Copilot Studio → 설정(Settings) / Agent 365 Graph → 연결 상세
 
@@ -253,7 +253,7 @@
 ![DS-SY-09 Foundry Tools 진입 위치 - MCP 승인 값은 도구 상세 확인](portal/imgs/checklist/DS-SY-09.png)
 
 <a id="ds-sy-10"></a>
-## DS-SY-10 외부 도구·Agent HTTPS 연결 구성
+## DS-SY-10 외부 도구·Agent URL의 HTTPS 사용(인증정보 미포함)
 
 - **수집도구 메뉴:** Foundry → 에이전트(Agents) → 대상 → 도구(Tools) / Agent 365 Graph → Snowflake endpoint
 
@@ -278,7 +278,7 @@
 | 한계 | 엔드포인트 업무 승인·상대 서버 신뢰·인증 성공을 뜻하지 않음 |
 
 <a id="ds-sy-11"></a>
-## DS-SY-11 이기종 원본 실행 유형·엔진 식별
+## DS-SY-11 외부 연결 Agent의 실행 유형·엔진 식별
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → 에이전트(Agents) → 설정(Settings) → 연결된 플랫폼(Connected platforms) / Agent 365 Graph
 
@@ -495,7 +495,7 @@
 | 한계 | 카탈로그 수준 차단 또는 전체 허용 제한 구성만 확인. 개별 커넥터의 실제 호출 차단·승인 적정성은 별도 확인 |
 
 <a id="dp-sy-20"></a>
-## DP-SY-20 플랫폼별 Agent ID·청사진·원본 연결
+## DP-SY-20 Azure·Copilot Agent의 Entra 청사진 또는 외부 원본 ID 연결
 
 - **수집도구 메뉴:** Entra → 에이전트(Agents) → 에이전트 ID(Agent identities)·청사진(Agent blueprints) / Agent 365 Graph → 원본 연결
 
@@ -520,7 +520,7 @@
 | 한계 | 외부 원본 연결은 Entra Agent ID·청사진·실행 인증 연결을 뜻하지 않음. Agent Builder 신원 필드 미적용은 제외 |
 
 <a id="dp-sy-21"></a>
-## DP-SY-21 연결 내 원본 Agent 중복 방지
+## DP-SY-21 외부 연결 Agent 원본 ID 중복 등록 여부
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → 에이전트(Agents) → 설정(Settings) → 연결된 플랫폼(Connected platforms) / Agent 365 Graph
 
@@ -544,7 +544,7 @@
 | 한계 | 등록부에서 관측된 조합의 중복만 검사. 등록 차단 기능이나 원본 플랫폼 전체의 중복 방지를 증명하지 않음 |
 
 <a id="dp-sy-22"></a>
-## DP-SY-22 이기종 원본 시각 순서 검증
+## DP-SY-22 외부 연결 Agent의 원본 생성·수정·수집 시각 순서 검증
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → 에이전트(Agents) → 설정(Settings) → 연결된 플랫폼(Connected platforms) / Agent 365 Graph
 
@@ -592,7 +592,7 @@
 | 한계 | 등록부에 기록된 Agent ID 연결 여부만 확인. 실제 실행 인증·조건부 접근·청사진 연결은 별도 항목에서 확인 |
 
 <a id="oe-sy-24"></a>
-## OE-SY-24 Agent 책임 주체 지정 기록
+## OE-SY-24 등록 Agent 소유자 지정 기록
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → 에이전트(Agents) → 모든 에이전트(All agents) → 레지스트리(Registry) / Agent 365 Graph
 
@@ -664,7 +664,7 @@
 | 한계 | 등록부 변경 이력이며 실행 로그·동기화 작업 감사 로그가 아님. 목록 제외는 원본 삭제 증거가 아님 |
 
 <a id="oe-sy-27"></a>
-## OE-SY-27 플랫폼별 인증·권한 구성
+## OE-SY-27 Azure·Copilot Agent의 인증 구성(관리 ID·키 비활성)
 
 - **수집도구 메뉴:** Azure Portal → AI 계정 → ID(Identity) / IAM / Copilot Studio → 설정(Settings) → 인증
 
@@ -764,7 +764,7 @@
 | 한계 | Copilot은 관리 환경 지역, Bedrock은 Agent 365 정의의 mac.region만 확인. 실제 모델 처리 지역·로그 보존 준수·법적 삭제 아님 |
 
 <a id="oe-sy-31"></a>
-## OE-SY-31 조건부 접근의 명시적 Agent ID 대상 구성
+## OE-SY-31 조건부 액세스의 명시적 Agent ID 대상 구성
 
 - **수집도구 메뉴:** Entra → 조건부 액세스(Conditional Access) → 정책(Policies) → 대상 정책 → 할당(Assignments)
 
@@ -860,7 +860,7 @@
 | 한계 | 연결 정의의 원본 리소스 식별 범위만 확인. 실제 런타임 상태나 DB 접근 권한을 뜻하지 않음 |
 
 <a id="ot-sy-35"></a>
-## OT-SY-35 Agent 등록정보 생성·갱신 시각 관리
+## OT-SY-35 등록 Agent 생성·수정·수집 시각 순서 정합성
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → 에이전트(Agents) → 모든 에이전트(All agents) → 대상 → 세부 정보(Details) / Agent 365 Graph
 
@@ -980,7 +980,7 @@
 | 한계 | 0은 보고된 기간의 세션 없음. 휴면·폐기·성과를 판단하지 않음 |
 
 <a id="ot-sy-40"></a>
-## OT-SY-40 세션 관측 Agent의 예외 지표 0 확인
+## OT-SY-40 세션이 관측된 Agent의 예외 지표 0 기록
 
 - **수집도구 메뉴:** Microsoft 365 관리 센터 → 에이전트(Agents) → 모든 에이전트(All agents) → 대상 → 활성(Activity) / Agent 365 Graph
 

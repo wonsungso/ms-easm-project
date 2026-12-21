@@ -504,7 +504,11 @@ def _structure(slide: Slide, deck: Deck) -> None:
         raise ValueError("보고서 원본의 항목 칩이 달라졌습니다.")
     by_suffix = {item.suffix: item for item in deck.items}
     for label, suffix in CHIPS.items():
-        _level(chips[label], by_suffix[suffix].score)
+        item = by_suffix[suffix]
+        short_name = DICTIONARY[item.code][0]
+        if short_name != label:
+            replace_text(chips[label], short_name)
+        _level(chips[label], item.score)
     for (_, members), identifier in zip(deck.groups, (152412, 152993, 153528, 154095, 155138), strict=True):
         avg, gaps, _ = band(members)
         _put(slide, identifier, f"{avg}\n미충족 {gaps}/{len(members)}")
