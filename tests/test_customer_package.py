@@ -72,3 +72,12 @@ def test_downloaded_archive_plan_runs_without_repository(tmp_path: Path) -> None
     )
     assert help_result.returncode == 0, help_result.stderr
     assert "--apply" in help_result.stdout and "--config-file" in help_result.stdout
+    reader_help = subprocess.run(
+        [executable, "setup.sh", "report-reader", "--help"], cwd=customer,
+        env={**os.environ, "EASM_AGENT_PYTHON": sys.executable, "PYTHONIOENCODING": "utf-8",
+             "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True, text=True, encoding="utf-8", check=False,
+    )
+    assert reader_help.returncode == 0, reader_help.stderr
+    assert "--include-copilot-evaluations" in reader_help.stdout
+    assert not (customer / "report-reader.json").exists()

@@ -672,6 +672,42 @@
         "settings_modified": false,
         "consent_or_license_modified": false,
         "verification_limit": "등록부 UI의 실제 표시 확인. 진단 SP의 공개 Agent 365 API 호출 성공을 입증하지 않음"
+      },
+      {
+        "file": "imgs/24-entra-new-user.png",
+        "captured_on": "2026-12-21",
+        "source": "실제 Microsoft Entra 관리 센터 - 사용자 > 모든 사용자 > 새 사용자 메뉴",
+        "capture_element": "portal_control_crop",
+        "action": "Step 4 EASM 전용 사용자 만들기 클릭 위치 안내",
+        "size_px": [
+          470,
+          192
+        ],
+        "highlight_count": 1,
+        "highlight_color": "#c50f1f",
+        "highlight_method": "새 사용자 만들기 메뉴 항목에 빨간 테두리",
+        "account_identifiers_masked": true,
+        "tenant_name_masked": true,
+        "settings_modified": false,
+        "verification_limit": "메뉴 위치 안내 화면이며 사용자 생성 실행을 입증하지 않음. 계정 배너·사용자 목록은 크롭으로 제외"
+      },
+      {
+        "file": "imgs/25-entra-add-assignment.png",
+        "captured_on": "2026-12-21",
+        "source": "실제 Microsoft Entra 관리 센터 - 역할 및 관리자 > 전역 읽기 권한자 > 할당",
+        "capture_element": "portal_control_crop",
+        "action": "Step 4 전역 읽기 권한자 할당 추가 클릭 위치 안내",
+        "size_px": [
+          700,
+          247
+        ],
+        "highlight_count": 1,
+        "highlight_color": "#c50f1f",
+        "highlight_method": "할당 추가 버튼에 빨간 테두리",
+        "account_identifiers_masked": true,
+        "tenant_name_masked": true,
+        "settings_modified": false,
+        "verification_limit": "버튼 위치 안내 화면이며 역할 할당 실행을 입증하지 않음. 계정 배너·할당된 사용자 목록은 크롭으로 제외"
       }
     ]
   },

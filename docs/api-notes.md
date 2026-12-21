@@ -393,8 +393,8 @@ easm-agent collect --setup-file .easm-agent\setup.json --report-cost-history --r
 
 | 구분 | 계약 |
 | --- | --- |
-| 전달물 | [고객 ZIP](downloads/customer-setup.zip)(`setup.sh`·`setup_account.py`·`foundry-reader.json`·`cleanup_account.py`)과 별도 전달하는 공개 인증서. 설정·개인키·수집기는 제외. 갱신은 `python -m scripts.package_customer_setup` |
-| 고객 실행 | Python 3.11 이상·Azure CLI·Bash만 필요하며 완료한 `setup.json`만 반환. 관리자 인증 정보는 전달하지 않고 개인키는 MS가 보관. `verify`는 MS 저장소에서만 실행 |
+| 전달물 | [고객 ZIP](downloads/customer-setup.zip)(`setup.sh`·`setup_account.py`·`foundry-reader.json`·`cleanup_account.py`·`setup_connected_platform.py`·`setup_report_reader.py`)과 별도 전달하는 공개 인증서. 설정·개인키·수집기는 제외. 갱신은 `python -m scripts.package_customer_setup` |
+| 고객 실행 | Python 3.11 이상·Azure CLI·Bash만 필요. `setup.sh report-reader`가 위임 읽기 앱 2종을 준비하고 `setup.json` 옆에 `report-reader.json`·`copilot-evaluation-reader.json`을 기록하며, 이 세 파일(비밀 없음)만 반환. 관리자 인증 정보는 전달하지 않고 개인키는 MS가 보관. `verify`는 MS 저장소에서만 실행 |
 | `apply` | Client ID로 SP를 조회해 앱 이름·Client ID·SP 개체 ID를 검증. 실패 시 쓰기 전 중단하며 이름 대체·새 SP 생성 금지 |
 | Azure·Foundry·Graph 권한 | README Step 4의 표와 동일. Foundry 역할은 승인 구독에 할당해 기존·이후 프로젝트에 상속(`--foundry-project-scopes`로 제한 가능). Owner·Contributor·Foundry User 부여 금지 |
 | Graph 동의 | `requiredResourceAccess`와 appRoleAssignments를 일치시키되 기존 타 API 권한은 보존. 활성 Privileged Role Administrator 또는 Global Administrator 필요(Global Reader 불가). PIM 활성화 후 `bash setup.sh login --login-resource graph`로 재실행. 오류 본문·토큰은 출력하지 않음 |

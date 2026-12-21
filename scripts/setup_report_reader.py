@@ -8,7 +8,12 @@ import time
 import uuid
 from pathlib import Path
 
-from scripts.setup_account import GRAPH_APP_ID, AzureCLI
+try:
+    from scripts.setup_account import GRAPH_APP_ID, AzureCLI
+except ModuleNotFoundError as exc:
+    if exc.name != "scripts":
+        raise
+    from setup_account import GRAPH_APP_ID, AzureCLI  # type: ignore[no-redef]
 
 NAME = "EASM Report Evidence Reader"
 SCOPES = ("AgentIdentity.Read.All", "Policy.Read.All")

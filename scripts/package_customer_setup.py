@@ -7,7 +7,10 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("setup.sh", "setup_account.py", "foundry-reader.json", "cleanup_account.py", "setup_connected_platform.py")
+FILES = (
+    "setup.sh", "setup_account.py", "foundry-reader.json", "cleanup_account.py", "setup_connected_platform.py",
+    "setup_report_reader.py",
+)
 ARCHIVE = ROOT / "docs" / "downloads" / "customer-setup.zip"
 
 

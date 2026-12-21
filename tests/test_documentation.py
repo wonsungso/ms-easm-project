@@ -67,7 +67,7 @@ def test_screenshot_guide_references_registered_existing_images() -> None:
         (guide.parent / value).resolve()
         for value in re.findall(r"!\[[^\]]*\]\(([^)]+\.png)\)", guide.read_text(encoding="utf-8"))
     }
-    assert len(auth_expected) == 17
+    assert len(auth_expected) == 19
     assert len(cp_expected) == 11
     assert references <= (auth_expected | cp_expected)
     for path in references:
@@ -113,7 +113,7 @@ def test_captured_images_are_real_pngs_with_highlight_metadata() -> None:
         assert data[12:16] == b"IHDR"
         width, height = struct.unpack(">II", data[16:24])
         assert width >= 300 and height >= (
-            120 if image.get("capture_element") == "confirmation_dialog" else 300
+            120 if image.get("capture_element") in ("confirmation_dialog", "portal_control_crop") else 300
         )
         if image.get("capture_element") in ("customer_terminal", "codespaces_terminal"):
             assert image["highlight_count"] == 0 and image["highlight_not_applicable"]

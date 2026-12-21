@@ -26,10 +26,10 @@ case "$command" in
   plan) mode="--dry-run" ;;
   apply) mode="--apply" ;;
   verify) mode="--verify" ;;
-  cleanup-plan|cleanup-apply) mode="" ;;
+  cleanup-plan|cleanup-apply|report-reader) mode="" ;;
   help|-h|--help)
     printf '%s\n' \
-      'Customer: bash setup.sh <login|plan|apply|cleanup-plan|cleanup-apply> [options]' \
+      'Customer: bash setup.sh <login|plan|apply|report-reader|cleanup-plan|cleanup-apply> [options]' \
       'MS repository: bash scripts/setup.sh <login|plan|apply|verify> [options]' \
       "Default config: $config_file (no secrets)." \
       'Defaults: Reader, Cost Management Reader, Log Analytics Reader, Security Reader,' \
@@ -37,6 +37,8 @@ case "$command" in
       'Optional: --agent365-reader grants CopilotPackages.Read.All with administrator consent.' \
       'Options: --config-file FILE, --certificate-path FILE, --projects-file FILE.' \
       'login: human administrator device-code login; SP authentication is separate.' \
+      'report-reader: prepare the two secret-free delegated read-only apps; writes report-reader.json and' \
+      '  copilot-evaluation-reader.json next to setup.json for the EASM operator.' \
       'plan: no Azure calls. apply: explicit role changes. verify: read-only SP checks.' \
       'cleanup-plan: read-only deletion preview (Azure diagnostic/reader apps, AWS stacks/StackSet, Snowflake SQL).' \
       'cleanup-apply: delete recorded EASM diagnostic/reader apps and AWS EASM stacks, and generate Snowflake cleanup SQL.'
@@ -70,6 +72,13 @@ if [[ "$command" == cleanup-plan || "$command" == cleanup-apply ]]; then
   exec "$python_command" "$script_dir/cleanup_account.py" \
     --config-file "$config_file" --result-file "$(dirname -- "$config_file")/cleanup-result.json" \
     "${cleanup_options[@]}" "$@"
+fi
+
+if [[ "$command" == report-reader ]]; then
+  tenant_id="$("$python_command" -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8-sig"))["tenant_id"])' "$config_file")"
+  exec "$python_command" "$script_dir/setup_report_reader.py" \
+    --tenant-id "$tenant_id" --apply --include-copilot-evaluations \
+    --output "$(dirname -- "$config_file")/report-reader.json" "$@"
 fi
 
 exec "$python_command" "$script_dir/setup_account.py" \

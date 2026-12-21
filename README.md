@@ -3,9 +3,10 @@
 EASM(Enterprise Agent Service Management) 진단-수집 시스템은 **Agent 구성·기록을 읽기 전용으로 수집**해 Excel·PPT·JSON을 만듭니다. 
 진단 앱은 쓰기·삭제·비밀 조회를 하지 않습니다.
 
-> **사전 필요 권한**
-> - **M365 · Azure:** Step 1(연결된 플랫폼 등록)·Step 3~4(진단 앱·권한 설정)는 **Privileged Role Administrator** 또는 **Global Administrator** 권한이 필요합니다.
-> - **이기종 연동:** AWS Organizations 관리 계정 / Snowflake `ACCOUNTADMIN` 권한이 별도로 필요합니다.
+> **고객 사전 준비**
+> - **Azure · Microsoft Entra:** Step 1·3·4는 **Global Administrator** 또는 **Privileged Role Administrator** 권한이 필요합니다.
+> - **AWS · Snowflake 사용 시:** Step 1에서 AWS Organizations 관리 계정 / Snowflake `ACCOUNTADMIN` 권한이 필요합니다.
+> - **MS 수집 담당자:** 고객이 Step 4에서 만든 EASM 전용 사용자(Global Reader - 전역 읽기 권한자)로 수집합니다.
 
 - [항목별 수동 확인 가이드](docs/checklist.md): 41개 항목의 평가 기준, 수동 확인 절차, Bedrock·Snowflake 등 포털 스크린샷
 - [API 참고](docs/api-notes.md): API·권한·평가 기준·이기종 문제 해결
@@ -24,20 +25,18 @@ EASM(Enterprise Agent Service Management) 진단-수집 시스템은 **Agent 구
 
 ## 진행 순서
 
-1. **고객 · M365 관리 센터:** Bedrock·Snowflake 사용 시 연결·동기화
-2. **MS · Codespaces:** 인증서 생성, ZIP·공개 인증서 전달
+1. **고객 · M365 관리 센터:** Bedrock·Snowflake를 쓰는 경우에만 연결
+2. **MS · Codespaces:** 인증서 생성 후 ZIP·공개 인증서를 고객에게 전달
 3. **고객 · Azure Portal:** 진단 앱 등록, 공개 인증서 업로드
-4. **고객 · VM Bash:** 읽기 권한 설정, `setup.json` 반환
+4. **고객 · 터미널·Entra:** 읽기 권한 부여, EASM 전용 사용자 만들기, 파일 3개를 MS에 전달
 5. **MS · Codespaces 및 Excel:** 수집, 인터뷰 점수 입력, PPT 확정
 6. **고객/MS:** 결과 검토, 권한·키·데이터 정리
 
 <details>
 <summary><a id="step-1"></a><b><span style="font-size: 1.25em;">Step 1. <span style="background-color: #dcffe4; color: #24292f;">[고객사 담당자]</span> <span style="background-color: #d6f5f2; color: #24292f;">[M365 Admin Center]</span> - Agent 365 Connected platforms</span></b></summary>
 
-- **적용 대상:** Amazon Bedrock 또는 Snowflake Cortex 사용 시에만 진행합니다.
-- **인증 방식:**
-  - **Amazon Bedrock:** 30일 활동(Activity/Observability) 수집을 위해 **저장된 자격 증명(Stored credential)** 을 기본으로 사용합니다.
-  - **Snowflake Cortex:** 전체 계정 연동과 키 없는 인증을 위해 **워크로드 ID 페더레이션(WIF / Secretless)** 을 기본으로 사용합니다.
+- **적용 대상:** Amazon Bedrock 또는 Snowflake Cortex를 쓰는 경우에만 진행합니다. 쓰지 않으면 Step 2로 이동합니다.
+- **인증 방식:** Bedrock은 **저장된 자격 증명(Stored credential)**, Snowflake는 키 없는 **워크로드 ID 페더레이션(WIF / Secretless)** 을 사용합니다.
 
 ### ① 단독 스크립트 다운로드 (1회)
 
@@ -216,11 +215,13 @@ cd "$cert_dir"
 </details>
 
 <details>
-<summary><b><span style="font-size: 1.25em;">Step 4. <span style="background-color: #dcffe4; color: #24292f;">[고객사 담당자]</span> <span style="background-color: #ffe8d6; color: #24292f;">[고객 VM]</span> - 읽기 권한 설정</span></b></summary>
+<summary><b><span style="font-size: 1.25em;">Step 4. <span style="background-color: #dcffe4; color: #24292f;">[고객사 담당자]</span> <span style="background-color: #ffe8d6; color: #24292f;">[고객 VM]</span> - 읽기 권한 설정 · EASM 전용 사용자</span></b></summary>
 
-- **사전 준비:** Python 3.11+·Azure CLI·Bash 환경에서 PIM 관리자 권한을 활성화합니다.
-  - 필요 권한: **Privileged Role Administrator** 또는 **Global Administrator**
-- **ZIP 압축 해제:** [**customer-setup.zip**](docs/downloads/customer-setup.zip)을 내려받아 압축 해제합니다.
+- **준비:** Python 3.11+·Azure CLI가 있는 Bash 터미널에서 **Global Administrator** 또는 **Privileged Role Administrator**(PIM이면 먼저 활성화)로 진행합니다.
+
+### ① 도구 내려받기
+
+- [**customer-setup.zip**](docs/downloads/customer-setup.zip)을 내려받아 압축을 풉니다.
 
 ```bash
 curl -fL https://raw.githubusercontent.com/wonsungso/ms-easm-project/main/docs/downloads/customer-setup.zip -o customer-setup.zip
@@ -228,7 +229,9 @@ python3 -m zipfile -e customer-setup.zip customer-setup
 cd customer-setup
 ```
 
-- **`setup.json` 작성:** Tenant ID, 승인 구독 ID, Client ID(개체 ID 아님)를 입력합니다.
+### ② 설정 파일 만들기
+
+- `<...>` 부분만 바꿉니다. Client ID는 Step 3의 **애플리케이션(클라이언트) ID**입니다.
 
 ```bash
 cat > setup.json <<'EOF'
@@ -246,16 +249,39 @@ cat > setup.json <<'EOF'
 EOF
 ```
 
-- **권한 부여:** 로그인 후 읽기 권한(Azure·Foundry·Graph)을 일괄 적용합니다.
+### ③ 읽기 권한 부여
+
+- 아래 3줄을 순서대로 실행합니다. 읽기 권한만 부여하며 리소스는 만들지 않습니다.
 
 ```bash
 bash setup.sh login
 bash setup.sh apply --agent365-reader
+bash setup.sh report-reader
 ```
 
-- **완료 확인:** `확인됨`과 `setup.json` 저장을 확인한 뒤 **`setup.json`만 MS에 전달**합니다.
+- `확인됨`이 표시되면 완료입니다.
 
 ![고객 VM 권한 설정 성공 결과 예시](docs/imgs/20-customer-setup-success.png)
+
+### ④ EASM 전용 사용자 만들기
+
+- MS 담당자가 수집에 사용할 계정입니다. 기존 직원 계정을 쓰지 않습니다.
+- [Microsoft Entra 관리 센터](https://entra.microsoft.com) → **사용자 → 모든 사용자 → 새 사용자 → 새 사용자 만들기**에서 사용자를 만듭니다(예: `easm-reader@<고객 도메인>`).
+
+![새 사용자 메뉴에서 새 사용자 만들기 선택](docs/imgs/24-entra-new-user.png)
+
+- **역할 및 관리자 → Global Reader (전역 읽기 권한자) → 할당 추가**에서 그 사용자를 선택합니다. PIM 적격 할당이면 수집 전에 활성화합니다.
+
+![전역 읽기 권한자 역할의 할당 추가 버튼](docs/imgs/25-entra-add-assignment.png)
+
+- 다른 역할(Global Administrator, Azure 구독 IAM 등)은 부여하지 않습니다. 암호는 승인된 방법으로 MS 담당자에게 직접 전달합니다.
+
+### ⑤ MS에 전달
+
+- `customer-setup` 폴더의 **파일 3개**를 승인된 채널로 전달합니다.
+  - `setup.json`
+  - `report-reader.json`
+  - `copilot-evaluation-reader.json`
 
 <details>
 <summary>참고 - 부여 권한 전체 목록 · Azure CLI 설치 · 오류 대응</summary>
@@ -265,6 +291,8 @@ bash setup.sh apply --agent365-reader
 | Azure | `Reader`, `Cost Management Reader`, `Log Analytics Reader`, `Security Reader` | 승인 구독 |
 | Foundry 사용자 지정 역할 | `EASMAgent Foundry Evidence Reader v2` | 승인 구독(프로젝트 상속) |
 | Graph 애플리케이션 권한 | `AgentIdentity.Read.All`, `AgentIdentityBlueprint.Read.All`, `Application.Read.All`, `CopilotPackages.Read.All` | 테넌트(관리자 동의) |
+| 위임 읽기 앱 2종(`report-reader`) | 조건부 액세스용 `AgentIdentity.Read.All`·`Policy.Read.All`(관리자 동의), Copilot 평가용 `CopilotStudio.MakerOperations.Read`(수집 사용자 동의). 비밀·인증서 없음 | 테넌트 / 수집 사용자 |
+| EASM 전용 사용자 | Entra `Global Reader`(전역 읽기 권한자) | 테넌트 |
 
 - **Azure CLI 설치 (Ubuntu/Debian):** 없는 경우 설치 후 `bash setup.sh login`을 재실행합니다([공식 안내](https://learn.microsoft.com/cli/azure/install-azure-cli-linux?pivots=apt)).
 
@@ -333,16 +361,12 @@ bash setup.sh apply --agent365-reader
 
 ### ① 자동 수집 실행
 
-- **고객 VM:** Step 4에서 생성된 `setup.json` 내용을 복사합니다.
-
-```bash
-cat setup.json
-```
-
+- **전달받은 파일:** 고객이 Step 4에서 보낸 `setup.json`, `report-reader.json`, `copilot-evaluation-reader.json`을 사용합니다.
 - **Codespaces:** **Step 2에서 사용한 동일 Codespaces 터미널**의 저장소 루트에서 실행합니다.
-- **`setup.json` 저장:** 편집기에 붙여 넣고 **Ctrl+S 저장 → 터미널 Enter**를 누릅니다.
-- **인증 입력:** 기기 코드로 로그인한 뒤 `[입력 대기]`에서 개인키 암호를 입력합니다.
+- **설정 저장:** `report-reader.json`·`copilot-evaluation-reader.json`은 저장소의 `.easm-agent/`에 저장합니다. `setup.json`은 편집기에 붙여 넣고 **Ctrl+S 저장 → 터미널 Enter**를 누릅니다.
+- **인증 입력:** Azure CLI와 수집 중 표시되는 위임 로그인은 모두 고객이 만든 **EASM 전용 사용자**로 진행합니다. `[입력 대기]`에서 진단 SP 인증서의 개인키 암호를 입력합니다.
   - Step 2 인증서 경로는 자동으로 찾으며, Windows는 `python3` 대신 `python`을 사용합니다.
+- **첫 수집 전 확인:** Power Platform 환경·DLP와 Copilot 평가 이력이 고객 기준 목록과 맞는지 대조합니다. Global Reader (전역 읽기 권한자) 만으로 전체 범위가 보장되지는 않습니다.
 
 ```bash
 (
@@ -357,11 +381,8 @@ read -r -p "setup.json을 Ctrl+S로 저장한 뒤 여기서 Enter를 누르세�
 tenant_id="$(python3 -c 'import json, uuid; print(uuid.UUID(json.load(open(".easm-agent/setup.json", encoding="utf-8-sig"))["tenant_id"]))')"
 python3 -m scripts.certificate_path
 
-# 고객 테넌트에 이미 로그인했다면 생략
+# Step 4의 EASM 전용 사용자로 로그인 (동일 계정·테넌트 세션이 있으면 생략)
 az login --tenant "$tenant_id" --use-device-code --allow-no-subscriptions
-
-# 승인된 관리자가 조건부 접근·평가 읽기 앱 준비 (기존 동일 구성 재사용)
-python3 -m scripts.setup_report_reader --tenant-id "$tenant_id" --apply --include-copilot-evaluations
 
 # 통합 수집·보고서 생성 실행
 python3 -m scripts.collect_assessment --require-complete
@@ -390,7 +411,7 @@ easm-agent deck --output-dir output --customer "<고객사명>"
 <summary>참고 - 통합 수집 동작 · 위임 인증 · 점수 보정 규칙</summary>
 
 - **자동 수집 역할 분리:** 진단 SP에는 관리자 역할을 부여하지 않습니다.
-  - **관리자 위임 로그인:** Copilot 인벤토리·평가, Power Platform 환경·DLP, 조건부 접근, Microsoft Purview Audit 라이선스 읽기
+  - **EASM 전용 사용자 위임 로그인:** Copilot 인벤토리·평가, Power Platform 환경·DLP, 조건부 액세스, Microsoft Purview Audit 라이선스 읽기
   - **Purview:** 테넌트의 Audit Premium 라이선스 신호만 자동 확인합니다. 사용자 할당·감사 활성화·DSPM for AI 정책은 확인하지 않습니다.
   - **진단 SP (인증서):** Foundry, Entra, Agent 365, 비용·로그·보안 읽기
 - **실행·종료 코드:** `--require-complete`는 위임 API 사전 검증과 월별 Azure 비용을 포함합니다.
@@ -415,10 +436,11 @@ easm-agent deck --output-dir output --customer "<고객사명>"
 
 ### ② 종료 후 정리
 
-- **고객 VM:** `setup.json` 기준으로 EASM 진단·연동 리소스를 일괄 정리합니다.
-  - **Azure · Entra 자동 삭제:** 진단 앱·SP, 승인 구독 IAM 역할, 미사용 Foundry 역할, Entra 위임 읽기 앱 2종
-  - **AWS 자동 삭제:** 관리 계정 로그인 시 EASM CloudFormation 스택·StackSet (`--aws-region`, `--skip-aws` 지원)
-  - **Snowflake SQL 생성:** `snowflake-cleanup/easm-agent365-snowflake-cleanup*.sql`
+#### 고객이 할 일
+
+- **리소스 일괄 정리:** Step 4의 `customer-setup` 폴더에서 아래 두 명령을 실행합니다.
+  - 삭제 대상: 진단 앱·SP, 승인 구독 IAM 역할, 미사용 Foundry 역할, 위임 읽기 앱 2종, AWS `EASM-*` 스택·StackSet(`--skip-aws`로 제외 가능)
+  - Snowflake는 정리 SQL(`snowflake-cleanup/`)이 만들어지며, 각 계정 Snowsight(`ACCOUNTADMIN`)에서 직접 실행합니다.
 
 ```bash
 bash setup.sh cleanup-plan
@@ -427,11 +449,14 @@ bash setup.sh cleanup-apply
 
 - **IAM·Entra 확인:** 승인 구독 IAM 역할을 먼저 회수하고 잔여 앱·SP·동의를 확인합니다.
   - Foundry 역할은 다른 활성·적격 할당이 없을 때만 삭제합니다.
-- **포털·Snowsight 후속 정리:**
-  - **M365:** 동기화가 불필요하면 [연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform)에서 `EASM-*` 연결 삭제
-  - **Snowflake:** 생성된 정리 SQL을 각 계정 Snowsight(`ACCOUNTADMIN`)에서 실행
-  - **AWS 단독 정리:** `python3 setup_connected_platform.py cleanup-aws --region <리전> --apply`
-- **인증·결과 폐기:** 고객은 ZIP·인증서·임시 PIM 종료 / MS는 개인키·`certificate-path`·보관 기간 경과 결과 삭제
+- **EASM 전용 사용자:** Global Reader (전역 읽기 권한자) 역할을 회수하고, 계정은 고객 보존 정책에 따라 비활성화하거나 삭제합니다.
+- **M365 연결:** 동기화가 불필요하면 [연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform)에서 `EASM-*` 연결을 삭제합니다.
+- **AWS 단독 정리:** `python3 setup_connected_platform.py cleanup-aws --region <리전> --apply`
+- **마무리:** ZIP·인증서·임시 PIM을 종료합니다.
+
+#### MS가 할 일
+
+- 개인키·`certificate-path`와 보관 기간이 지난 결과를 삭제합니다.
 
 </details>
 
