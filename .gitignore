@@ -9,6 +9,7 @@ __pycache__/
 *.egg-info/
 evidence/
 output/
+/local/
 /copilot-inventory.json
 /dlp-policies.json
 .env
