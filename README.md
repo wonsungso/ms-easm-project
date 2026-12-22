@@ -117,13 +117,14 @@ python3 setup_connected_platform.py aws \
 
 ### ③ Snowflake Cortex - Multi-Account 연동 (WIF / Secretless · 계정 전체)
 
-- [연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → **연결 추가 → 플랫폼 → Snowflake AI**를 엽니다.
-  - **워크로드 ID 페더레이션(권장) → 서비스 사용자가 신뢰하는 값**에서 `발급자`(`--tenant-id`)·`제목`(`--subject-id`)을 복사합니다(URL 전체 또는 GUID 자동 인식).
+- [연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → **연결 추가 → 플랫폼 → Snowflake AI**에서 아래 값을 입력합니다.
+  - **계정 식별자:** `<조직-계정>` / **DB·스키마:** 공란(계정 전체)
+  - **웨어하우스:** Snowsight **Manage → Compute → Warehouses**에서 확인한 이름
+  - **인증:** **워크로드 ID 페더레이션(권장)** → [서비스 사용자가 신뢰하는 값](docs/portal/imgs/wif-snowflake-trust.png)에서 **발급자**(`--tenant-id`)·**제목**(`--subject-id`) 복사. **대상 그룹**이 기본값과 다르면 `--audience`로 지정합니다.
 
-![Agent 365 워크로드 ID 페더레이션 공통 테넌트 ID 및 주체 ID 복사 예시 (Bedrock 화면, Snowflake는 서비스 사용자가 신뢰하는 값)](docs/portal/imgs/wif-a365-identity.png)
+![Snowflake 신규 연결의 계정 범위, 웨어하우스, WIF 선택 화면](docs/portal/imgs/wif-snowflake.png)
 
-- 아래 명령으로 계정별 SQL(`.sql`)과 요약 매니페스트가 자동 생성됩니다.
-  - **`--warehouse` 확인:** Snowsight 좌측 **Manage → Compute → Warehouses**의 `Name` 열 확인 (예: `COMPUTE_WH`, 생략 시 기본값 `COMPUTE_WH`)
+- 같은 웨어하우스 이름으로 아래 명령을 실행해 계정별 WIF SQL을 생성합니다.
 
 ```bash
 python3 setup_connected_platform.py snowflake \
@@ -133,17 +134,16 @@ python3 setup_connected_platform.py snowflake \
   --warehouse "<웨어하우스명>"
 ```
 
-- 각 계정 Snowsight에서 자동 생성된 SQL을 **`ACCOUNTADMIN`** 으로 그대로 실행합니다.
-- 마지막 조회 결과에서 `OIDC`·`ACTIVE` 상태만 확인하면 Snowflake 설정이 끝납니다.
+- 각 계정의 Snowsight SQL 워크시트에서 생성된 SQL을 **`ACCOUNTADMIN`** 역할로 실행합니다. 권한 부여가 성공했는지 확인하고 마지막 조회에서 `OIDC`·`ACTIVE` 상태를 확인합니다.
 
 ![Snowflake Snowsight EASM Secretless OIDC 역할·서비스 사용자 적용 확인](docs/portal/imgs/wif-snowflake-snowsight.png)
 
-- [연결된 플랫폼](https://admin.cloud.microsoft/#/agents/all/connected-platforms?type=Platform) → **연결 추가 → Snowflake AI**에서 계정별로 연결을 추가합니다.
-  - **계정 식별자:** `<조직-계정>` / **DB·스키마:** 공란(계정 전체)
-  - **인증:** `워크로드 ID 페더레이션(권장)` → **다음 → 연결**
-  - 기존 RSA 키 연결이 있으면 삭제 후 WIF 연결로 재생성합니다.
+- **액세스 → 다음 → 구성**에서 연결 이름과 자동 가져오기 방식을 지정하고 **에이전트 관측 가능성 데이터 수집**을 선택합니다. **다음 → 검토**에서 계정 전체, WIF, **가시성**을 확인한 뒤 **연결**합니다.
+  - **연결 이름 예:** `EASM-Snowflake-Example-Secretless` (`Example`을 계정별 별칭으로 변경)
+  - **설명 예(선택):** `계정 전체 WIF 연결 및 에이전트 관측 가능성 데이터 수집`
+  - 기존 계정 전체 연결과 같은 계정에 중복 연결을 만들 수 없습니다.
 
-![Snowflake AI 전체 계정 및 워크로드 ID 페더레이션(Secretless) 설정 화면](docs/portal/imgs/wif-snowflake.png)
+![Snowflake 구성 화면의 연결 이름·설명 입력 예시와 관측 가능성 체크박스](docs/portal/imgs/wif-snowflake-observability.png)
 
 ### ④ 최종 동기화 확인
 

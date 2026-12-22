@@ -827,13 +827,38 @@
       },
       {
         "file": "portal/imgs/wif-snowflake.png",
-        "captured_on": "2026-12-17",
-        "action": "Agent 365 Snowflake AI 계정 전체 및 워크로드 ID 페더레이션(권장) 연결 설정",
+        "captured_on": "2026-12-22",
+        "action": "Agent 365 Snowflake AI 신규 연결의 계정 전체 범위, 웨어하우스 및 WIF 설정",
         "size_px": [
-          720,
-          573
+          745,
+          620
         ],
-        "highlight_count": 2,
+        "highlight_count": 3,
+        "account_banner_excluded": true,
+        "account_identifiers_masked": true
+      },
+      {
+        "file": "portal/imgs/wif-snowflake-trust.png",
+        "captured_on": "2026-12-22",
+        "action": "Agent 365 Snowflake AI 신규 연결의 서비스 사용자 신뢰 값 확인",
+        "capture_element": "portal_control_crop",
+        "size_px": [
+          539,
+          175
+        ],
+        "highlight_count": 1,
+        "account_banner_excluded": true,
+        "account_identifiers_masked": true
+      },
+      {
+        "file": "portal/imgs/wif-snowflake-observability.png",
+        "captured_on": "2026-12-22",
+        "action": "Agent 365 기존 Snowflake AI 연결 구성에 저장하지 않은 이름·설명 예시 및 관측 가능성 체크 위치",
+        "size_px": [
+          443,
+          510
+        ],
+        "highlight_count": 3,
         "account_banner_excluded": true,
         "account_identifiers_masked": true
       },

@@ -70,7 +70,7 @@ def test_screenshot_guide_references_registered_existing_images() -> None:
         for value in re.findall(r"!\[[^\]]*\]\(([^)]+\.png)\)", guide.read_text(encoding="utf-8"))
     }
     assert len(auth_expected) == 19
-    assert len(cp_expected) == 11
+    assert len(cp_expected) == 13
     assert references <= (auth_expected | cp_expected)
     for path in references:
         assert path.is_file(), path
@@ -150,7 +150,7 @@ def test_captured_images_are_real_pngs_with_highlight_metadata() -> None:
         assert data[12:16] == b"IHDR"
         width, height = struct.unpack(">II", data[16:24])
         assert [width, height] == image["size_px"]
-        assert width >= 300 and height >= 300
+        assert width >= 300 and height >= (120 if image.get("capture_element") == "portal_control_crop" else 300)
         assert image["highlight_count"] > 0
         assert image["account_identifiers_masked"] is True
 
