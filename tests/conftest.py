@@ -3,6 +3,14 @@ from pathlib import Path
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def no_local_brand_deck(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep decks deterministic when a git-ignored brand deck exists locally."""
+    from easm_agent import report_design
+
+    monkeypatch.setattr(report_design, "REFERENCE_PATH", Path("missing-design-reference.pptx"))
+
+
 @pytest.fixture
 def legacy_report_template(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> None:
     """Exercise the saved five-sheet report contract, not the current default template."""

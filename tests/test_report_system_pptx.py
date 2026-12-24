@@ -3,12 +3,19 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 
+import pytest
 from openpyxl import Workbook, load_workbook
+from PIL import Image
 from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE_TYPE
+from pptx.oxml.ns import qn
+from pptx.util import Inches
 
+from easm_agent import report_design
 from easm_agent.report_pptx import DeckContext, presentation_template_path, write_presentation
 from easm_agent.report_system_data import (
     EVIDENCE,
@@ -208,12 +215,11 @@ def test_system_deck_follows_approved_template_and_api_evidence(tmp_path: Path) 
     cells = {shape.text_frame.text: shape for shape in deck.slides[3].shapes
              if shape.has_text_frame and re.fullmatch(r"\d\d", shape.text_frame.text)}
     assert len(cells) == 41
-    assert str(cells["01"].fill.fore_color.rgb) == "C00000"
-    assert str(cells["02"].fill.fore_color.rgb) == "D9D9D9"
-    assert str(cells["05"].fill.fore_color.rgb) == "0070C0"
-    with ZipFile(output) as package, ZipFile(presentation_template_path()) as source:
+    assert str(cells["01"].fill.fore_color.rgb) == "B4282E"
+    assert str(cells["02"].fill.fore_color.rgb) == "D5DEE4"
+    assert str(cells["05"].fill.fore_color.rgb) == "007F86"
+    with ZipFile(output) as package:
         assert not any(name.startswith("docMetadata/") for name in package.namelist())
-        assert package.read("ppt/slideMasters/slideMaster1.xml") == source.read("ppt/slideMasters/slideMaster1.xml")
 
 
 def test_system_deck_keeps_unchecked_items_unknown_without_manual_inputs(tmp_path: Path) -> None:
@@ -259,3 +265,54 @@ def test_composites_only_join_verified_target_ids_and_keep_unknowns(tmp_path: Pa
     assert (policy.yes, policy.evaluated, policy.unknown) == (("A01",), 1, 0)
     assert (usage.yes, usage.evaluated, usage.unknown) == ((), 0, 1)
     assert report.export()["agent_matrix"][0]["identity_ref"] == f"{FIELDS}!E4:K4"
+
+
+def design_reference(path: Path) -> None:
+    image = BytesIO()
+    Image.new("RGB", (8, 8), "#007F86").save(image, "PNG")
+    reference = Presentation()
+    cover = reference.slides.add_slide(reference.slide_layouts[6])
+    for box in ((7, 0, 3, 7), (0.8, 6.3, 1.8, 0.4), (3, 6.3, 1.2, 0.4)):
+        cover.shapes.add_picture(image, *(Inches(v) for v in box))
+    body = reference.slides.add_slide(reference.slide_layouts[6])
+    body.shapes.add_textbox(Inches(0.5), Inches(7.1), Inches(3), Inches(0.2)).text = "참고 | 바닥글"
+    reference.save(path)
+
+
+@pytest.mark.parametrize(("brand", "customer", "footer", "pictures"), [
+    (False, DeckContext().customer, "EASM 진단 프로젝트", 0),
+    (True, DeckContext().customer, "참고 | 바닥글", 3),
+    (True, "고객", "고객  |  EASM 진단 프로젝트", 3),
+])
+def test_report_design_is_always_applied_without_changing_content(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    brand: bool, customer: str, footer: str, pictures: int,
+) -> None:
+    workbook, plain, styled = tmp_path / "source.xlsx", tmp_path / "plain.pptx", tmp_path / "d.pptx"
+    collected_workbook(workbook)
+    if brand:
+        design_reference(tmp_path / "reference.pptx")
+        monkeypatch.setattr(report_design, "REFERENCE_PATH", tmp_path / "reference.pptx")
+    write_presentation(workbook, styled, DeckContext(customer=customer))
+    with monkeypatch.context() as patch:
+        patch.setattr(report_design, "apply_design", lambda *_: None)
+        write_presentation(workbook, plain, DeckContext(customer=customer))
+
+    before, after = Presentation(plain), Presentation(styled)
+
+    def slide_text(slide) -> list[str]:
+        return [node.text for node in slide._element.iter(qn("a:t")) if node.text]
+
+    assert after.slide_width > before.slide_width
+    for old, new in zip(before.slides, after.slides, strict=True):
+        assert slide_text(new) == [t for t in slide_text(old) if t.strip() != "/\xa0\xa010"]
+        assert old.has_notes_slide == new.has_notes_slide
+        if old.has_notes_slide:
+            assert new.notes_slide.notes_text_frame.text == old.notes_slide.notes_text_frame.text
+    fonts = {node.get("typeface") for slide in after.slides
+             for node in slide._element.iter(qn("a:latin"), qn("a:ea"))}
+    assert fonts == {"Arial"}
+    layout = after.slides[1].slide_layout
+    assert footer in [s.text_frame.text for s in layout.shapes if s.has_text_frame]
+    cover_pictures = [s for s in after.slides[0].shapes if s.shape_type == MSO_SHAPE_TYPE.PICTURE]
+    assert len(cover_pictures) == pictures

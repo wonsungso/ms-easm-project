@@ -407,6 +407,8 @@ python3 -m scripts.collect_assessment --require-complete
 easm-agent deck --output-dir output --customer "<고객사명>"
 ```
 
+- **보고 디자인:** 수집·`package`·`deck` 결과 PPT에 자동 적용합니다(색·Arial·글자 크기·바닥글). 본문 텍스트·표·노트는 바꾸지 않고 페이지 번호는 현재 쪽만 표시합니다. 로고·표지 이미지는 저장소에 넣지 않으며 `.easm-agent/design-reference.pptx`(git 제외)가 있으면 자동으로 가져옵니다.
+
 <details>
 <summary>참고 - 통합 수집 동작 · 위임 인증 · 점수 보정 규칙</summary>
 

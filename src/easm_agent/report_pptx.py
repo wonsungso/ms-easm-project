@@ -1011,6 +1011,10 @@ def write_presentation(workbook: Path, output: Path, context: DeckContext | None
         for info in archive.infolist():
             target.writestr(info, changed.get(info.filename, archive.read(info.filename)))
     output.write_bytes(payload.getvalue())
+    if len(slides) == 15:
+        from easm_agent.report_design import apply_design
+
+        apply_design(output, (context or DeckContext()).customer)
 
 
 def _populate_previous_template(source: bytes, slides: list[Slide], workbook: Path, context: DeckContext) -> None:
